@@ -39,6 +39,7 @@ import {
 import { arrayDifference, arrayUnion, min0 } from '@/lib/utils'
 import { useDeck, useDeckPids } from '@/features/deck/hooks'
 import supabase from '@/lib/supabase-client'
+import { writeSyncedRows } from '@/lib/collections/synced-row'
 import {
 	LanguageIsEmpty,
 	LanguageFilteredIsEmpty,
@@ -398,8 +399,9 @@ function ReviewPageContent() {
 			if (error) throw error
 			if (!data) throw new Error('No data returned from mutation')
 
-			// add new records to local db collections
-			void cardsCollection.utils.writeInsert(
+			// Upsert, not insert: the realtime frame for a new card can land first.
+			void writeSyncedRows(
+				cardsCollection,
 				data.newCards.map((c) => CardSchema.parse(c))
 			)
 			// Open the append-only progress log. The session row is already

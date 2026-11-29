@@ -1,5 +1,5 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { writeSyncedRow, type SyncedCollection } from './synced-row'
+import { writeRealtimeRow, type SyncedCollection } from './synced-row'
 
 /**
  * Fold a table's INSERT and UPDATE frames into its collection.
@@ -26,7 +26,7 @@ export function bindRows<T extends object, TKey extends string | number>(
 		// Ahead of the write's own check, so a route that never loaded this
 		// collection doesn't parse frames it will throw away.
 		if (!collection.isReady()) return
-		void writeSyncedRow(collection, parse(payload.new))
+		writeRealtimeRow(collection, parse(payload.new))
 	}
 	return (['INSERT', 'UPDATE'] as const).reduce(
 		(ch, event) =>

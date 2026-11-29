@@ -8,29 +8,20 @@ export type SyncedCollection<T extends object, TKey extends string | number> = {
 }
 
 /**
- * Write rows the server confirmed — a mutation's ack, or a realtime frame —
- * into a collection's synced layer. See docs/mutations.md.
+ * Write the rows a mutation's handler got back from the server into the
+ * collection's synced layer. See docs/mutations.md.
  */
 export async function writeSyncedRows<
 	T extends object,
 	TKey extends string | number,
 >(collection: SyncedCollection<T, TKey>, rows: Array<T>): Promise<void> {
-	// Dropped rather than rejected: a realtime callback has nowhere to put a
-	// rejection, and the collection's first fetch reads the committed row anyway.
-	if (!collection.isReady()) return
-	// A row we already hold re-runs every live query over the collection for
-	// nothing. Compared against `base`, not `get()`: inside a mutation handler
-	// get() returns the optimistic row, which already matches the server's, and
-	// skipping the write then reverts the row when the optimistic state drops.
-	const changed = rows.filter((row) => {
-		const current = collection.base.get(collection.getKeyFromItem(row))
-		return !current || !sameRow(row, current)
-	})
-	if (changed.length === 0) return
-	// One array, not one call per row: each call is a commit, and a commit
-	// copies the whole collection into the query cache and re-runs every live
-	// query over it.
-	await collection.utils.writeUpsert(changed)
+	if (rows.length === 0) return
+	// No "do we hold this row already?" check: the handler's row is the
+	// server's answer and must land. During the handler, get() shows the
+	// optimistic row and `base` hides accepted writes still queued, so either
+	// comparison can skip a write the screen needs. A first fetch still in
+	// flight keeps this row for its key.
+	await collection.utils.writeUpsert(rows)
 }
 
 /** One row's worth of {@link writeSyncedRows}. */
@@ -39,6 +30,27 @@ export function writeSyncedRow<T extends object, TKey extends string | number>(
 	row: T
 ): Promise<void> {
 	return writeSyncedRows(collection, [row])
+}
+
+/**
+ * Write a realtime frame's row into the collection's synced layer.
+ *
+ * Fire and forget: a realtime callback has nowhere to put a rejection.
+ */
+export function writeRealtimeRow<
+	T extends object,
+	TKey extends string | number,
+>(collection: SyncedCollection<T, TKey>, row: T): void {
+	// A raw write would start the fetch of a collection this route never
+	// loaded; that fetch reads the committed row anyway.
+	if (!collection.isReady()) return
+	// Most frames echo a write this client made and already holds, and a
+	// commit re-runs every live query over the collection.
+	const current = collection.base.get(collection.getKeyFromItem(row))
+	if (current && sameRow(row, current)) return
+	collection.utils.writeUpsert(row).catch((error: unknown) => {
+		console.error('Could not apply a realtime row', error)
+	})
 }
 
 /**

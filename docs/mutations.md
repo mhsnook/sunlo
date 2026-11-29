@@ -67,7 +67,7 @@ This is the exception, not the default. Most writes are safe to show immediately
 
 **Reasonable exceptions:**
 
-- **Realtime sync handlers** writing supabase channel events into a collection (`writeSyncedRow(chatMessagesCollection, row)` inside a `postgres_changes` callback) — that's sync, not a mutation.
+- **Realtime sync handlers** writing supabase channel events into a collection (`writeRealtimeRow(chatMessagesCollection, row)` inside a `postgres_changes` callback) — that's sync, not a mutation.
 - **Mutations that write several collections in one server round-trip** (e.g. `create_comment_with_phrases`, which writes the comment, its phrases and the links together) — `createOptimisticAction` keeps the optimistic writes across those collections atomic.
 
 ## Write the rows back instead of refetching
@@ -92,7 +92,10 @@ const { data } = await supabase
 	.throwOnError()
 const row = data?.[0]
 if (row)
-	writeSyncedRow(phraseTranslationsCollection, TranslationSchema.parse(row))
+	await writeSyncedRow(
+		phraseTranslationsCollection,
+		TranslationSchema.parse(row)
+	)
 
 // insert — one .select() returns every row the transaction sent
 const { data } = await supabase
@@ -100,7 +103,7 @@ const { data } = await supabase
 	.insert(submitted)
 	.select()
 	.throwOnError()
-writeSyncedRows(
+await writeSyncedRows(
 	phraseTranslationsCollection,
 	data?.map((row) => TranslationSchema.parse(row)) ?? []
 )
@@ -113,7 +116,10 @@ writeSyncedRows(
 
 ```typescript
 const current = phrasesCollection.get(m.original.id) ?? m.original
-writeSyncedRow(phrasesCollection, PhraseSchema.parse({ ...current, ...row }))
+await writeSyncedRow(
+	phrasesCollection,
+	PhraseSchema.parse({ ...current, ...row })
+)
 ```
 
 An insert into the same collection needs no spread, because the schema's defaults are already right for a row nobody has touched yet — a phrase you just created has no learners.
@@ -135,7 +141,8 @@ should(
 	rowMatches(changes, row),
 	{ submitted: changes, returned: row }
 )
-if (row) writeSyncedRow(cardReviewsCollection, CardReviewSchema.parse(row))
+if (row)
+	await writeSyncedRow(cardReviewsCollection, CardReviewSchema.parse(row))
 ```
 
 `rowMatches(submitted, row)` is that comparison: every field the handler submitted comes back unchanged on the server's row. A missing row passes (a soft delete may not be selectable back under RLS), and `created_at` / `updated_at` are the server's to set. `allRowsMatch(submitted, returned)` is the insert-handler form — one matching row back per row sent.
@@ -144,17 +151,23 @@ if (row) writeSyncedRow(cardReviewsCollection, CardReviewSchema.parse(row))
 
 ### One way into the synced layer
 
-Every write to the synced layer goes through `src/lib/collections/synced-row.ts`, whether the row came back on a mutation's ack or arrived as a realtime frame:
+Every write to the synced layer goes through `src/lib/collections/synced-row.ts`. It has one function for each source of a row:
 
 ```typescript
-writeSyncedRow(collection, row) // writeSyncedRows(collection, rows) for many
+// a mutation's ack, inside a handler or mutationFn
+await writeSyncedRow(collection, row) // writeSyncedRows(collection, rows) for many
+
+// a realtime frame
+writeRealtimeRow(collection, row)
 ```
+
+The two behave differently on purpose. `writeSyncedRows` always writes, because the handler's row is the server's answer, and the screen shows it once the optimistic state drops. It also lands while the collection's first fetch is still in flight. `writeRealtimeRow` skips a row the collection already holds, because most frames echo this client's own writes. It also drops a frame for a collection nothing has loaded, so a frame never starts a fetch.
 
 There is no helper for dropping a row, because nothing drops one — a removal sets a flag, and reaches the collection as an ordinary update. No collection configures an `onDelete` handler, so a stray `collection.delete()` throws `MissingDeleteHandlerError`. Which flag each table uses, and what a removed row still shows, is `docs/database.md`.
 
-Pass the whole row — the key comes from the collection's own `getKeyFromItem`. Prefer the plural form for a handler's ack, which usually has more than one row. The rest (upsert semantics, skipping a row already held, batching, and what happens on a collection that never loaded) is the function's business, not the caller's.
+Pass the whole row — the key comes from the collection's own `getKeyFromItem`. Prefer the plural form for a handler's ack, which usually has more than one row: it writes them in one commit.
 
-One thing the caller does owe it: **preload a collection in the route loader wherever its rows are displayed or written.** A write to a collection nothing has loaded is dropped, and the row waits for the next fetch.
+One thing the caller does owe it: **preload a collection in the route loader wherever its rows are displayed.** A realtime frame for a collection nothing has loaded is dropped, and the row waits for the next fetch.
 
 **Where the rule applies:** every persistence handler and every realtime binding. Two kinds of call site still use `collection.utils.*` directly, and both are deliberate:
 
@@ -167,7 +180,7 @@ A new site outside those two is a sign the row should go through the collection.
 
 A realtime frame arrives after the database commits, so it carries the truth and is safe to write into the synced layer. But a collection that is only correct once the frame lands is wrong until then, and stays wrong whenever the socket is down. Make the handler correct on its own; let realtime cover the writes made by other clients and other devices.
 
-Bind frames with `bindRows(channel, table, filter, collection, parse)` from `src/lib/collections/realtime.ts`, which folds INSERT and UPDATE through `writeSyncedRow` (above). Which channel a binding belongs on is a posture decision — see [Sync postures](#sync-postures--which-tables-sync-how).
+Bind frames with `bindRows(channel, table, filter, collection, parse)` from `src/lib/collections/realtime.ts`, which folds INSERT and UPDATE through `writeRealtimeRow` (above). Which channel a binding belongs on is a posture decision — see [Sync postures](#sync-postures--which-tables-sync-how).
 
 **INSERT and UPDATE frames are RLS-scoped; DELETE frames are not.** Supabase tests each subscriber's policies against the new row, so an insert or update reaches you only if you could have fetched that row yourself. It cannot do the same for a delete, because the row is already gone by then. So every delete on a published table reaches every subscriber of that table, whoever owned the row.
 
@@ -275,7 +288,7 @@ The posture is per-context, not per-table: `phrase` is Public Library content on
 
 1. Pick the posture: a new user table joins the `useUserRealtime` channel; a new detail route gets its own `use<Entity>Realtime` hook in its feature's `hooks.ts`; Public Library content gets nothing.
 2. Add the table to the `supabase_realtime` publication in a migration (idempotent DO-block pattern: `supabase/migrations/20260831120000_enable_realtime_for_thread_tables.sql`). A table not in the publication streams nothing, silently — and check `docs/database.md` first if the table soft-deletes, because the SELECT policy decides who hears the removal.
-3. Bind with `bindRows` and let `writeSyncedRow` do the writing. INSERT and UPDATE only.
+3. Bind with `bindRows` and let `writeRealtimeRow` do the writing. INSERT and UPDATE only.
 
 ## Query Configuration
 
