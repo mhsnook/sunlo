@@ -48,6 +48,12 @@ docs:
 - task: "Working on the AI coach at /coach — its tools, turn loop, prompt or /api/coach"
   load: "src/features/coach/docs.md"
 
+- task: "Changing a status, phase, stage or lifecycle flag (friendship, review stage, card status, soft delete, auth phases) or the guards on its transitions"
+  load: "docs/state-machines.md"
+
+- task: "Changing a crew lifecycle — agent status, runs, side-threads, cards, charter, weekly meeting, GitHub log, triage"
+  load: "apps/admin/docs/state-machines.md"
+
 - task: "Changing database schema, migrations, seeds, or RLS"
   load: "docs/database.md"
 
