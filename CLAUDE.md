@@ -74,6 +74,7 @@ pnpm dev:local          # the same with mocks and no remote bindings (what CI ru
 pnpm check              # typecheck with tsrs; `pnpm check:tsc` if tsrs has no binary for your OS
 pnpm lint               # oxlint, then eslint for the app and for apps/admin as two processes
 pnpm format             # oxfmt for TS/JS/CSS/MD/JSON; prettier only for SQL
+pnpm test:unit          # vitest unit tests (no dev server or supabase needed)
 pnpm scene [file]       # run scenetest specs (needs dev server + supabase running)
 pnpm admin:dev          # admin app and its Worker (apps/admin), one Vite server at http://localhost:5174
 
@@ -89,7 +90,7 @@ pnpm run schema         # regenerate base.sql — review the diff carefully
 - **Follow-up work after a merge goes on a NEW branch name, never the merged one.** Once a branch's PR merges, that branch is done — reusing its name re-attaches to the closed PR and clutters the branch list. Branch fresh off the default (`git checkout -B <new-name> origin/main`) and push that. The `guard-merged-branch-push.sh` pre-push hook enforces this.
 - **Never `vite build` without a populated `.env`.** Missing `VITE_SUPABASE_*` vars don't fail the build — they silently tree-shake the entire Supabase SDK (~640 KB) out of the bundle. Dummy-but-truthy values are fine; sanity-check with `grep -l GoTrueClient dist/client/assets/*.js`. Details: `docs/deployment.md`.
 - **`collection.utils.refetch()` is a full-table fetch.** Treat it like `useEffect`: a smell needing justification. Prefer `.select()` on the write / RPCs that return rows + `writeSyncedRow`/`writeSyncedRows`. If you're about to add one, stop and check with the human first.
-- **New tests are scenetest scenes** — markdown (`scenetest/scenes/*.spec.md`) by default, `test()` from `@scenetest/scenes` only when the flow needs Playwright mechanics markdown can't express. Never `@playwright/test`. Navigate by clicking, not by reloading (`openTo` is for the entry point only).
+- **A browser test is a scenetest scene, and isolated logic gets a vitest test.** Test a helper, a collection handler or a live-query fold with vitest, in a `*.test.ts` beside its code: it runs in milliseconds and needs no dev server or Supabase. Test a user flow with a scene: markdown (`scenetest/scenes/*.spec.md`) by default, `test()` from `@scenetest/scenes` only when the flow needs Playwright mechanics markdown can't express. Never `@playwright/test`. Navigate by clicking, not by reloading (`openTo` is for the entry point only).
 - **Format with oxfmt, never prettier** on TS/JS/CSS/MD/JSON (`npx oxfmt path/to/file.ts`); prettier is for SQL only. Tabs, not spaces. The pre-commit hook formats staged files automatically.
 - **Base UI, not Radix** for primitives: selected tabs get `data-active` (style with `data-[active]:`), not `data-state="active"`. Verify attribute names in `node_modules/@base-ui/react/esm/` types.
 - **`dark:` prefixes** — the semantic palettes flip their shade scale in dark mode, so `dark:` is only needed on a stock colour class like `bg-amber-600`. Full system: `docs/styling.md`.
