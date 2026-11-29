@@ -158,18 +158,19 @@ export const createPhraseWithTranslation =
 				created_at: now,
 				updated_at: now,
 			})
-			for (const c of cards) {
-				await cardsCollection.utils.writeInsert({
-					id: c.id,
-					phrase_id: phraseId,
-					lang,
-					uid,
-					status: 'active',
-					direction: c.direction,
-					created_at: now,
-					updated_at: now,
-				})
-			}
+			if (cards.length)
+				await cardsCollection.utils.writeInsert(
+					cards.map((c) => ({
+						id: c.id,
+						phrase_id: phraseId,
+						lang,
+						uid,
+						status: 'active' as const,
+						direction: c.direction,
+						created_at: now,
+						updated_at: now,
+					}))
+				)
 		},
 	})
 
@@ -337,54 +338,61 @@ export const bulkAddPhrases = createOptimisticAction<BulkAddPhrasesInput>({
 		// Sync confirmed rows into the collections before the optimistic state
 		// drops at the end of mutationFn.
 		const now = new Date().toISOString()
-		for (const t of newTags) {
-			await langTagsCollection.utils.writeInsert({
-				id: t.id,
-				name: t.name,
-				lang,
-				added_by: uid,
-				created_at: now,
-			})
-		}
-		for (const p of phrases) {
-			await phrasesCollection.utils.writeInsert({
-				id: p.phraseId,
-				lang,
-				text: p.text,
-				only_reverse: p.onlyReverse,
-				added_by: uid,
-				archived: false,
-				created_at: now,
-				avg_difficulty: null,
-				avg_stability: null,
-				count_learners: p.cards.length > 0 ? 1 : 0,
-			})
-			for (const t of p.translations) {
-				await phraseTranslationsCollection.utils.writeInsert({
+		if (newTags.length)
+			await langTagsCollection.utils.writeInsert(
+				newTags.map((t) => ({
 					id: t.id,
-					phrase_id: p.phraseId,
-					lang: t.lang,
-					text: t.text,
+					name: t.name,
+					lang,
+					added_by: uid,
+					created_at: now,
+				}))
+			)
+		if (phrases.length)
+			await phrasesCollection.utils.writeInsert(
+				phrases.map((p) => ({
+					id: p.phraseId,
+					lang,
+					text: p.text,
+					only_reverse: p.onlyReverse,
 					added_by: uid,
 					archived: false,
 					created_at: now,
-					updated_at: now,
-				})
-			}
-			for (const c of p.cards) {
-				await cardsCollection.utils.writeInsert({
-					id: c.id,
-					phrase_id: p.phraseId,
-					lang,
-					uid,
-					status: 'active',
-					direction: c.direction,
-					created_at: now,
-					updated_at: now,
-				})
-			}
-			await writeSyncedRows(
-				phraseTagLinksCollection,
+					avg_difficulty: null,
+					avg_stability: null,
+					count_learners: p.cards.length > 0 ? 1 : 0,
+				}))
+			)
+		const translations = phrases.flatMap((p) =>
+			p.translations.map((t) => ({
+				id: t.id,
+				phrase_id: p.phraseId,
+				lang: t.lang,
+				text: t.text,
+				added_by: uid,
+				archived: false,
+				created_at: now,
+				updated_at: now,
+			}))
+		)
+		if (translations.length)
+			await phraseTranslationsCollection.utils.writeInsert(translations)
+		const newCards = phrases.flatMap((p) =>
+			p.cards.map((c) => ({
+				id: c.id,
+				phrase_id: p.phraseId,
+				lang,
+				uid,
+				status: 'active' as const,
+				direction: c.direction,
+				created_at: now,
+				updated_at: now,
+			}))
+		)
+		if (newCards.length) await cardsCollection.utils.writeInsert(newCards)
+		await writeSyncedRows(
+			phraseTagLinksCollection,
+			phrases.flatMap((p) =>
 				p.tagLinks.map((link) => ({
 					id: link.linkId,
 					phrase_id: p.phraseId,
@@ -394,7 +402,7 @@ export const bulkAddPhrases = createOptimisticAction<BulkAddPhrasesInput>({
 					deleted: false,
 				}))
 			)
-		}
+		)
 	},
 })
 

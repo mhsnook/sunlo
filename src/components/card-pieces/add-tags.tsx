@@ -97,17 +97,17 @@ const addTagsAction = createOptimisticAction<AddTagsAction>({
 		// Sync the confirmed rows so they survive the action's optimistic-state
 		// drop at the end of mutationFn.
 		const now = new Date().toISOString()
-		for (const t of tags) {
-			if (t.isNew) {
-				await langTagsCollection.utils.writeInsert({
+		const newTags = tags.filter((t) => t.isNew)
+		if (newTags.length)
+			await langTagsCollection.utils.writeInsert(
+				newTags.map((t) => ({
 					id: t.tagId,
 					name: t.name,
 					lang,
 					added_by: uid,
 					created_at: now,
-				})
-			}
-		}
+				}))
+			)
 		await writeSyncedRows(phraseTagLinksCollection, confirmedLinks)
 	},
 })

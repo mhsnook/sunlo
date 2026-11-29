@@ -137,21 +137,21 @@ const bulkAddMessages = createOptimisticAction<{
 
 		// Sync confirmed rows (server filled message_id) before the optimistic
 		// state drops at the end of mutationFn.
-		for (const row of insertedRequests) {
-			const parsed = PhraseRequestSchema.parse(row)
-			await phraseRequestsCollection.utils.writeInsert(parsed)
-			if (parsed.message_id) {
-				await messagesCollection.utils.writeInsert({
-					id: parsed.message_id,
-					created_at: parsed.created_at,
-				})
-			}
-		}
-		for (const link of insertedLinks) {
+		const confirmedRequests = insertedRequests.map((row) =>
+			PhraseRequestSchema.parse(row)
+		)
+		if (confirmedRequests.length)
+			await phraseRequestsCollection.utils.writeInsert(confirmedRequests)
+		const messages = confirmedRequests.flatMap((request) =>
+			request.message_id
+				? [{ id: request.message_id, created_at: request.created_at }]
+				: []
+		)
+		if (messages.length) await messagesCollection.utils.writeInsert(messages)
+		if (insertedLinks.length)
 			await messageTagLinksCollection.utils.writeInsert(
-				MessageTagLinkSchema.parse(link)
+				insertedLinks.map((link) => MessageTagLinkSchema.parse(link))
 			)
-		}
 	},
 })
 

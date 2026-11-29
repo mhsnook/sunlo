@@ -467,11 +467,12 @@ export const createComment = createOptimisticAction<CreateCommentInput>({
 			comment_id: comment.id,
 			deleted: false,
 		})
-		for (const link of result.comment_phrase_links) {
+		if (result.comment_phrase_links.length)
 			await commentPhraseLinksCollection.utils.writeInsert(
-				CommentPhraseLinkSchema.parse(link)
+				result.comment_phrase_links.map((link) =>
+					CommentPhraseLinkSchema.parse(link)
+				)
 			)
-		}
 	},
 })
 
@@ -561,11 +562,10 @@ const updateCommentWithLinks = createOptimisticAction<UpdateCommentInput>({
 				)
 				.select()
 				.throwOnError()
-			for (const link of newLinks ?? []) {
+			if (newLinks?.length)
 				await commentPhraseLinksCollection.utils.writeInsert(
-					CommentPhraseLinkSchema.parse(link)
+					newLinks.map((link) => CommentPhraseLinkSchema.parse(link))
 				)
-			}
 		}
 	},
 })
