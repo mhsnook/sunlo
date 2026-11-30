@@ -904,6 +904,15 @@ declare
   v_current_status text;
   v_pending_by_me boolean;
 begin
+  -- Held until the transaction ends. The select below runs after the lock is
+  -- granted, so it sees an action that another transaction committed meanwhile.
+  perform pg_advisory_xact_lock(
+    hashtextextended(NEW.uid_less::text || NEW.uid_more::text, 0)
+  );
+
+  -- clock_timestamp, not now(): two actions in one transaction stay ordered.
+  NEW.created_at := clock_timestamp();
+
   -- Get current relationship state
   select
     status,
@@ -916,7 +925,8 @@ begin
   v_current_status := coalesce(v_current_status, 'unconnected');
   v_pending_by_me := coalesce(v_pending_by_me, false);
 
-  -- Validate and potentially transform action based on current state
+  -- Validate and potentially transform action based on current state.
+  -- src/features/social/friendship.ts mirrors these rules for the client.
   case NEW.action_type
     when 'invite' then
       if v_current_status = 'friends' then
@@ -1427,7 +1437,8 @@ from
 order by
 	"a"."uid_less",
 	"a"."uid_more",
-	"a"."created_at" desc;
+	"a"."created_at" desc,
+	"a"."id" desc;
 
 alter table "public"."friend_summary" owner to "postgres";
 
@@ -1944,6 +1955,25 @@ add constraint "feedback_pkey" primary key ("id");
 
 alter table only "public"."friend_request_action"
 add constraint "friend_request_action_pkey" primary key ("id");
+
+alter table "public"."friend_request_action"
+add constraint "friend_request_action_canonical_pair" check (
+	"uid_less" is not null
+	and "uid_more" is not null
+	and "uid_less" < "uid_more"
+) not valid;
+
+alter table "public"."friend_request_action"
+add constraint "friend_request_action_parties" check (
+	(
+		"uid_by" = "uid_less"
+		and "uid_for" = "uid_more"
+	)
+	or (
+		"uid_by" = "uid_more"
+		and "uid_for" = "uid_less"
+	)
+) not valid;
 
 alter table only "public"."language"
 add constraint "language_code2_key" unique ("lang");
