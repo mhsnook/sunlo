@@ -57,6 +57,7 @@ export type MessageTagLinkType = z.infer<typeof MessageTagLinkSchema>
 export const PhraseRequestUpvoteSchema = z.object({
 	request_id: z.string().uuid(),
 	deleted: z.boolean(),
+	updated_at: z.string().optional(),
 })
 
 export type PhraseRequestUpvoteType = z.infer<typeof PhraseRequestUpvoteSchema>
@@ -106,6 +107,7 @@ export const CommentPhraseLinkSchema = z.object({
 	uid: z.string().uuid(),
 	created_at: z.string(),
 	deleted: z.boolean().default(false),
+	updated_at: z.string().optional(),
 })
 
 export type CommentPhraseLinkType = z.infer<typeof CommentPhraseLinkSchema>
@@ -113,6 +115,7 @@ export type CommentPhraseLinkType = z.infer<typeof CommentPhraseLinkSchema>
 export const CommentUpvoteSchema = z.object({
 	comment_id: z.string().uuid(),
 	deleted: z.boolean(),
+	updated_at: z.string().optional(),
 })
 
 export type CommentUpvoteType = z.infer<typeof CommentUpvoteSchema>

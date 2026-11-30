@@ -38,6 +38,7 @@ export type Database = {
 					related_message_id: string | null
 					request_id: string | null
 					sender_uid: string
+					updated_at: string
 				}
 				Insert: {
 					content?: Json | null
@@ -52,6 +53,7 @@ export type Database = {
 					related_message_id?: string | null
 					request_id?: string | null
 					sender_uid?: string
+					updated_at?: string
 				}
 				Update: {
 					content?: Json | null
@@ -66,6 +68,7 @@ export type Database = {
 					related_message_id?: string | null
 					request_id?: string | null
 					sender_uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -156,6 +159,7 @@ export type Database = {
 					phrase_id: string
 					request_id: string
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					comment_id: string
@@ -165,6 +169,7 @@ export type Database = {
 					phrase_id: string
 					request_id: string
 					uid?: string
+					updated_at?: string
 				}
 				Update: {
 					comment_id?: string
@@ -174,6 +179,7 @@ export type Database = {
 					phrase_id?: string
 					request_id?: string
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -212,18 +218,21 @@ export type Database = {
 					created_at: string
 					deleted: boolean
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					comment_id: string
 					created_at?: string
 					deleted?: boolean
 					uid?: string
+					updated_at?: string
 				}
 				Update: {
 					comment_id?: string
 					created_at?: string
 					deleted?: boolean
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -518,6 +527,7 @@ export type Database = {
 					request_id: string | null
 					type: Database['public']['Enums']['notification_type']
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					actor_uid: string
@@ -529,6 +539,7 @@ export type Database = {
 					request_id?: string | null
 					type: Database['public']['Enums']['notification_type']
 					uid: string
+					updated_at?: string
 				}
 				Update: {
 					actor_uid?: string
@@ -540,6 +551,7 @@ export type Database = {
 					request_id?: string | null
 					type?: Database['public']['Enums']['notification_type']
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -731,18 +743,21 @@ export type Database = {
 					deleted: boolean
 					playlist_id: string
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					created_at?: string
 					deleted?: boolean
 					playlist_id: string
 					uid?: string
+					updated_at?: string
 				}
 				Update: {
 					created_at?: string
 					deleted?: boolean
 					playlist_id?: string
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -910,18 +925,21 @@ export type Database = {
 					deleted: boolean
 					request_id: string
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					created_at?: string
 					deleted?: boolean
 					request_id: string
 					uid?: string
+					updated_at?: string
 				}
 				Update: {
 					created_at?: string
 					deleted?: boolean
 					request_id?: string
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -955,6 +973,7 @@ export type Database = {
 					id: string
 					phrase_id: string
 					tag_id: string
+					updated_at: string
 				}
 				Insert: {
 					added_by?: string
@@ -963,6 +982,7 @@ export type Database = {
 					id?: string
 					phrase_id: string
 					tag_id: string
+					updated_at?: string
 				}
 				Update: {
 					added_by?: string
@@ -971,6 +991,7 @@ export type Database = {
 					id?: string
 					phrase_id?: string
 					tag_id?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -1102,6 +1123,7 @@ export type Database = {
 					phrase_id: string
 					playlist_id: string
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					created_at?: string
@@ -1112,6 +1134,7 @@ export type Database = {
 					phrase_id: string
 					playlist_id: string
 					uid?: string
+					updated_at?: string
 				}
 				Update: {
 					created_at?: string
@@ -1122,6 +1145,7 @@ export type Database = {
 					phrase_id?: string
 					playlist_id?: string
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
