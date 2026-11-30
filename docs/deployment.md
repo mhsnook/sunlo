@@ -22,6 +22,8 @@ Most work needs no collecting branch: branch from `main`, open the pull request 
 - **Keep a pull request to one change.** Split unrelated work into its own pull request. A fix found in review belongs in the same pull request as the change it fixes.
 - **A change ships with its tests.** CI runs the typecheck, lint, unit tests and the scenetest suite on every pull request. Merge only when they are green. A scene that fails intermittently is a bug to fix, not a check to rerun.
 
+The `sunlo-ship` skill (`.claude/skills/sunlo-ship/SKILL.md`) takes one open pull request through these rules: it reviews and fixes the pull request, waits for green CI, and merges it with its source branch's method. It never merges a pull request with a migration; it reports what a person must review instead.
+
 ## Pull requests with a migration
 
 Merging applies the migration to production, so review happens on the pull request. A migration pull request needs a little more than other pull requests:

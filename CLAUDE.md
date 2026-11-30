@@ -26,6 +26,12 @@ skills:
 - task: "Reviewing or improving codebase architecture — surfacing shallow modules, deepening seams, improving testability and AI-navigability"
   load: ".claude/skills/improve-codebase-architecture/SKILL.md"
 
+- task: "Taking an open pull request to done — reviewing it, fixing it, waiting for CI, and merging or closing it"
+  load: ".claude/skills/sunlo-ship/SKILL.md"
+
+- task: "Cutting a release — version bump, CHANGELOG entry, release PR"
+  load: ".claude/skills/sunlo-release-manager/SKILL.md"
+
 <!-- intent-skills:end -->
 
 docs:
