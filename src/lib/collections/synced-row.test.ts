@@ -399,5 +399,19 @@ describe('rows that arrive out of order', () => {
 			await settle()
 			expect(collection.get('a')?.name).toBe('learned')
 		})
+
+		// The frame for the write that produced the base row is identical to
+		// it. TanStack DB's own no-op check compares against the held row, so
+		// without the ordering check this frame lands after the held write.
+		it('skips a late frame identical to the base row', async () => {
+			const { collection, settle } = await holdingCollection()
+			writeRealtimeRow(collection, {
+				id: 'a',
+				name: 'active',
+				updated_at: first,
+			})
+			await settle()
+			expect(collection.get('a')?.name).toBe('learned')
+		})
 	})
 })
