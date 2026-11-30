@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { QueryClient } from '@tanstack/query-core'
 import { createCollection } from '@tanstack/db'
 import { queryCollectionOptions } from '@tanstack/query-db-collection'
-import { writeSyncedRow, writeSyncedRows, rowMatches } from './synced-row'
+import { writeRealtimeRow, writeSyncedRows, rowMatches } from './synced-row'
 
 type Row = { id: string; name: string; flags?: Record<string, boolean> }
 
@@ -18,17 +18,15 @@ const makeCollection = (rows: Array<Row> = []) =>
 		})
 	)
 
-describe('writeSyncedRow', () => {
-	it('drops the write when nothing has loaded the collection', () => {
+describe('writeRealtimeRow', () => {
+	it('drops the frame when nothing has loaded the collection', async () => {
 		const collection = makeCollection()
-		// The raw write is what it protects against.
-		expect(() =>
-			collection.utils.writeUpsert({ id: 'a', name: 'Anya' })
-		).toThrow()
-		expect(() =>
-			writeSyncedRow(collection, { id: 'a', name: 'Anya' })
-		).not.toThrow()
+		writeRealtimeRow(collection, { id: 'a', name: 'Anya' })
+		expect(collection.status).toBe('idle')
 		expect(collection.size).toBe(0)
+		// The raw write is what it protects against: it starts the fetch.
+		await collection.utils.writeUpsert({ id: 'a', name: 'Anya' })
+		expect(collection.status).not.toBe('idle')
 	})
 
 	it('writes a new or changed row, and skips one we already hold', async () => {
@@ -36,14 +34,16 @@ describe('writeSyncedRow', () => {
 		await collection.preload()
 
 		const upsert = vi.spyOn(collection.utils, 'writeUpsert')
-		writeSyncedRow(collection, { id: 'a', name: 'Anya' })
+		writeRealtimeRow(collection, { id: 'a', name: 'Anya' })
 		expect(upsert).not.toHaveBeenCalled()
 
-		writeSyncedRow(collection, { id: 'a', name: 'Anya Petrov' })
-		expect(collection.get('a')?.name).toBe('Anya Petrov')
+		writeRealtimeRow(collection, { id: 'a', name: 'Anya Petrov' })
+		await vi.waitFor(() =>
+			expect(collection.get('a')?.name).toBe('Anya Petrov')
+		)
 
-		writeSyncedRow(collection, { id: 'b', name: 'Bo' })
-		expect(collection.get('b')?.name).toBe('Bo')
+		writeRealtimeRow(collection, { id: 'b', name: 'Bo' })
+		await vi.waitFor(() => expect(collection.get('b')?.name).toBe('Bo'))
 	})
 
 	it('compares a jsonb column by value, not by reference', async () => {
@@ -53,65 +53,66 @@ describe('writeSyncedRow', () => {
 		await collection.preload()
 
 		const upsert = vi.spyOn(collection.utils, 'writeUpsert')
-		writeSyncedRow(collection, { id: 'a', name: 'Anya', flags: { beta: true } })
+		writeRealtimeRow(collection, {
+			id: 'a',
+			name: 'Anya',
+			flags: { beta: true },
+		})
 		expect(upsert).not.toHaveBeenCalled()
 
-		writeSyncedRow(collection, {
+		writeRealtimeRow(collection, {
 			id: 'a',
 			name: 'Anya',
 			flags: { beta: false },
 		})
-		expect(collection.get('a')?.flags).toEqual({ beta: false })
+		await vi.waitFor(() =>
+			expect(collection.get('a')?.flags).toEqual({ beta: false })
+		)
 	})
 })
 
 describe('writeSyncedRows', () => {
-	it('commits many rows once, and skips the ones that have not changed', async () => {
+	it("keeps a handler's write-back that matches the optimistic row", async () => {
+		let collection: ReturnType<typeof makeCollection>
+		collection = createCollection(
+			queryCollectionOptions({
+				id: `synced-row-test-${Math.random()}`,
+				queryKey: ['synced-row-test', Math.random()],
+				queryFn: () => Promise.resolve([{ id: 'a', name: 'Anya' }]),
+				getKey: (item: Row) => item.id,
+				queryClient: new QueryClient(),
+				startSync: false,
+				onUpdate: async ({ transaction }) => {
+					await writeSyncedRows(
+						collection,
+						transaction.mutations.map((m) => m.modified)
+					)
+				},
+			})
+		)
+		await collection.preload()
+		const tx = collection.update('a', (draft) => {
+			draft.name = 'Anya Petrov'
+		})
+		await tx.when('settled')
+		expect(collection.get('a')?.name).toBe('Anya Petrov')
+	})
+
+	it('commits every row in one write', async () => {
 		const collection = makeCollection([{ id: 'a', name: 'Anya' }])
 		await collection.preload()
 
-		const batch = vi.spyOn(collection.utils, 'writeBatch')
-		writeSyncedRows(collection, [
+		const upsert = vi.spyOn(collection.utils, 'writeUpsert')
+		const rows = [
 			{ id: 'a', name: 'Anya' },
 			{ id: 'b', name: 'Bo' },
 			{ id: 'c', name: 'Cy' },
-		])
-		expect(batch).toHaveBeenCalledTimes(1)
+		]
+		await writeSyncedRows(collection, rows)
+		expect(upsert).toHaveBeenCalledTimes(1)
+		expect(upsert).toHaveBeenCalledWith(rows)
 		expect(collection.get('b')?.name).toBe('Bo')
 		expect(collection.get('c')?.name).toBe('Cy')
-
-		// One changed row does not need a batch, and no changed row does not
-		// need a write at all.
-		batch.mockClear()
-		const upsert = vi.spyOn(collection.utils, 'writeUpsert')
-		writeSyncedRows(collection, [
-			{ id: 'a', name: 'Anya' },
-			{ id: 'b', name: 'Bo Zhang' },
-		])
-		expect(batch).not.toHaveBeenCalled()
-		expect(upsert).toHaveBeenCalledTimes(1)
-		expect(collection.get('b')?.name).toBe('Bo Zhang')
-
-		upsert.mockClear()
-		writeSyncedRows(collection, [{ id: 'a', name: 'Anya' }])
-		expect(upsert).not.toHaveBeenCalled()
-	})
-
-	it('drops the batch when nothing has loaded the collection', () => {
-		const collection = makeCollection()
-		// writeBatch opens its own sync context, so it throws on its own.
-		expect(() =>
-			collection.utils.writeBatch(() => {
-				collection.utils.writeUpsert({ id: 'a', name: 'Anya' })
-			})
-		).toThrow()
-		expect(() =>
-			writeSyncedRows(collection, [
-				{ id: 'a', name: 'Anya' },
-				{ id: 'b', name: 'Bo' },
-			])
-		).not.toThrow()
-		expect(collection.size).toBe(0)
 	})
 })
 
@@ -162,5 +163,73 @@ describe('rowMatches', () => {
 	it('does not treat null as an object', () => {
 		expect(rowMatches({ stability: null }, { stability: null })).toBe(true)
 		expect(rowMatches({ stability: null }, { stability: 3 })).toBe(false)
+	})
+})
+
+const deferred = <T>() => {
+	let resolve!: (value: T) => void
+	const promise = new Promise<T>((r) => (resolve = r))
+	return { promise, resolve }
+}
+
+describe('writeSyncedRows in a mutation handler', () => {
+	it('keeps the newer server row when two updates to one row overlap', async () => {
+		const replies: Array<ReturnType<typeof deferred<Row>>> = []
+		let collection: ReturnType<typeof makeCollection>
+		collection = createCollection(
+			queryCollectionOptions({
+				id: `synced-row-test-${Math.random()}`,
+				queryKey: ['synced-row-test', Math.random()],
+				queryFn: () => Promise.resolve([{ id: 'a', name: 'Anya' }]),
+				getKey: (item: Row) => item.id,
+				queryClient: new QueryClient(),
+				startSync: false,
+				onUpdate: async () => {
+					const reply = deferred<Row>()
+					replies.push(reply)
+					await writeSyncedRows(collection, [await reply.promise])
+				},
+			})
+		)
+		await collection.preload()
+		const first = collection.update('a', (draft) => {
+			draft.name = 'Anya Petrov'
+		})
+		const second = collection.update('a', (draft) => {
+			draft.name = 'Anya'
+		})
+		await vi.waitFor(() => expect(replies).toHaveLength(2))
+		replies[0]!.resolve({ id: 'a', name: 'Anya Petrov' })
+		replies[1]!.resolve({ id: 'a', name: 'Anya' })
+		await Promise.all([first.when('settled'), second.when('settled')])
+		expect(collection.get('a')?.name).toBe('Anya')
+	})
+
+	it('keeps a write-back that lands while the first fetch is in flight', async () => {
+		const firstFetch = deferred<Array<Row>>()
+		let collection: ReturnType<typeof makeCollection>
+		collection = createCollection(
+			queryCollectionOptions({
+				id: `synced-row-test-${Math.random()}`,
+				queryKey: ['synced-row-test', Math.random()],
+				queryFn: () => firstFetch.promise,
+				getKey: (item: Row) => item.id,
+				queryClient: new QueryClient(),
+				startSync: false,
+				onInsert: async ({ transaction }) => {
+					await writeSyncedRows(
+						collection,
+						transaction.mutations.map((m) => m.modified)
+					)
+				},
+			})
+		)
+		const loading = collection.preload()
+		const tx = collection.insert({ id: 'b', name: 'Bo' })
+		await tx.when('settled')
+		// The fetch read the table before the insert committed.
+		firstFetch.resolve([{ id: 'a', name: 'Anya' }])
+		await loading
+		expect(collection.get('b')?.name).toBe('Bo')
 	})
 })
