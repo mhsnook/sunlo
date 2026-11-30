@@ -1,6 +1,6 @@
 {
 	"name": "sunlo-tanstack",
-	"version": "0.36.0",
+	"version": "0.37.0",
 	"private": false,
 	"type": "module",
 	"scripts": {
