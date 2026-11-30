@@ -87,10 +87,11 @@ _3 September, 2026_
 ### Improvements
 ### Fixes
 ### Testing
+### Tooling
 ### Migrations
 ```
 
-Use only the sections that have content, in that order.
+Use only the sections that have content, in that order. Tooling is for changes to how we build, run and develop the app (the package manager, CI, local scripts), not to the app itself.
 
 ### Keep it short
 
