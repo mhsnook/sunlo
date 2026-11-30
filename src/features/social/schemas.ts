@@ -92,6 +92,7 @@ export const ChatMessageSchema = z.object({
 	related_message_id: z.string().uuid().nullable(),
 	lang: LangSchema,
 	read_at: z.string().nullable().default(null),
+	updated_at: z.string().optional(),
 })
 
 export type ChatMessageType = z.infer<typeof ChatMessageSchema>

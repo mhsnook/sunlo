@@ -22,6 +22,7 @@ export const DeckSchema = z.object({
 	preferred_translation_lang: LangSchema.nullable().default(null),
 	review_answer_mode: ReviewAnswerModeSchema.nullable().default(null),
 	intention: z.string().nullable().default(null),
+	updated_at: z.string().optional(),
 })
 
 export type DeckType = z.infer<typeof DeckSchema>

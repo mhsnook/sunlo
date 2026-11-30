@@ -54,6 +54,7 @@ header of `scripts/db-native.sh`.
 - **Primary keys**: Always UUID with `id uuid default gen_random_uuid() not null`
 - **Table names**: Singular (e.g., `phrase` not `phrases`)
 - **Timestamps**: Use `created_at timestamp with time zone default now() not null`
+- **`updated_at` on published tables**: a table in `supabase_realtime` that takes updates has `updated_at timestamp with time zone default now() not null` and the `set_updated_at` trigger (`before insert or update ... for each row`). The client orders the rows it receives by `updated_at` (see `docs/mutations.md`), so the column has to change on every write. The trigger stamps `clock_timestamp()` on update and caps an insert's value at the server clock. A trigger that checks which columns changed, like `guard_soft_delete_only`, must ignore `updated_at`. Append-only published tables (`friend_request_action`, `user_review_session`, `user_review_milestone`) need neither.
 - **User data**: Private tables use `uid` field with Row Level Security (RLS)
 - **Soft delete**: users mark rows `deleted` or `archived`, never hard delete (it messes with realtime — see Gotchas).
 - **Every row gets an `id`**, join tables included, so client collection keys are uniform. Where a pair must be unique, say so with a partial unique index over the live rows: `unique (a_id, b_id) where deleted = false`.
