@@ -1,6 +1,6 @@
 # Deployment Strategy
 
-Every change reaches `main` as one squash-merged pull request, and merging to `main` deploys it. There is no release branch.
+Every piece of work lands on `main` as one commit, and merging to `main` deploys it. `main`'s log reads as a list of changes, each one a unit of knowledge and context, some larger than others.
 
 A merge to `main` deploys two things, separately:
 
@@ -9,13 +9,14 @@ A merge to `main` deploys two things, separately:
 
 The two do not finish at the same moment. For a short time, the new app can run on the old schema, or the old app on the new schema. The rules for migrations below follow from that.
 
-## One pull request, one commit
+## One piece of work, one commit
 
-1. Branch from `main`.
-2. Open the pull request into `main`.
-3. Squash-merge it. The commit takes the pull request's title and description.
+Whether a pull request is squashed depends on its source branch, not its target:
 
-So `main` has exactly one commit per pull request, and its log reads as a list of changes. Do not worry about tidying a feature branch's own commits: the squash does that.
+- **A work branch is squash-merged.** A feature, fix or chore branch becomes one commit wherever it merges, into `main` or into a collecting branch. The commit takes the pull request's title and description, so do not worry about tidying the branch's own commits.
+- **A collecting branch is rebase-merged, never squashed.** A branch such as `develop` or `next-0.37` holds work that was already squashed, one commit per piece. Rebase keeps each of those commits on `main`. Folding a collecting branch into one commit is rare and deliberate, for a set of changes that only make sense together.
+
+Most work needs no collecting branch: branch from `main`, open the pull request into `main`, and squash-merge it.
 
 - **Never commit to `main` directly.** A version bump goes through a pull request too ([Releases](#releases)).
 - **Keep a pull request to one change.** Split unrelated work into its own pull request. A fix found in review belongs in the same pull request as the change it fixes.
@@ -48,7 +49,7 @@ Merging applies the migration to production, so review happens on the pull reque
 A release is a version number on `main`'s history, not a branch. Cut one when enough has shipped to name:
 
 1. Open a pull request into `main` that bumps the version in `package.json` and adds a `v<version>` entry to `CHANGELOG.md`. The entry covers every pull request merged since the last release tag. The `sunlo-release-manager` skill does this.
-2. Squash-merge it.
+2. Squash-merge it. It is a work branch with one change.
 3. Tag the merge commit: `git tag v<version>`.
 
 The version does not gate anything: every pull request is already in production when it merges.

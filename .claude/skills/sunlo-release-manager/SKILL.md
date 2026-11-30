@@ -16,7 +16,7 @@ A release is a version number on `main`'s history, not a branch. Every pull requ
 
 ## What the history looks like
 
-Every pull request is squash-merged into `main`, so `main` has one commit per pull request. The release covers every commit since the last release tag:
+Every piece of work lands on `main` as one commit: a work branch is squash-merged, and a collecting branch such as `next-0.37` is rebase-merged so each of its commits stays. The release covers every commit since the last release tag:
 
 ```bash
 git log --oneline <last-tag>..origin/main
