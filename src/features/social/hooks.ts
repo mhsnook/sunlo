@@ -21,6 +21,7 @@ import {
 } from './collections'
 import { mapArrays } from '@/lib/utils'
 import { relationsFull, type RelationsFullType } from './live'
+import { friendState, storedAction, type FriendState } from './friendship'
 
 export const useRelationFriends = (): UseLiveQueryResult<
 	RelationsFullType[]
@@ -76,13 +77,17 @@ export const FRIEND_ACTION_TOAST: Record<
 /** What `useFriendRequestAction` hands back to a button. */
 export type FriendRequestAction = {
 	act: (action_type: FriendRequestResponseType) => void
+	/** The relationship as it stands, which decides the actions to offer. */
+	state: FriendState
 	isPending: boolean
 	/** The last action the server stored, for a call site showing an outcome. */
 	lastAction: FriendRequestResponseType | null
 	error: Error | null
 }
 
-type ActionState = Omit<FriendRequestAction, 'act'> & { uid_for: uuid }
+type ActionState = Omit<FriendRequestAction, 'act' | 'state'> & {
+	uid_for: uuid
+}
 
 /** Nothing has been tried yet for this person. */
 const NO_ACTION_YET = {
@@ -110,9 +115,16 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 	})
 	const current: ActionState =
 		state.uid_for === uid_for ? state : { uid_for, ...NO_ACTION_YET }
+	const { data: relation } = useOneRelation(uid_for)
+	const friendship = friendState(relation, uid_for)
 
 	const act = (action_type: FriendRequestResponseType) => {
 		if (!uid_by || current.isPending) return
+		const check = storedAction(friendship, action_type)
+		if (!check.ok) {
+			toastNeutral(check.reason)
+			return
+		}
 		const [uid_less, uid_more] = [uid_by, uid_for].toSorted()
 		const id = crypto.randomUUID()
 		setState({ uid_for, isPending: true, lastAction: null, error: null })
@@ -168,6 +180,7 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 
 	return {
 		act,
+		state: friendship,
 		isPending: current.isPending,
 		lastAction: current.lastAction,
 		error: current.error,

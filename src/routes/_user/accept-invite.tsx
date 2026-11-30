@@ -78,16 +78,19 @@ function AcceptInvitePage() {
 								error={friendRequest.error}
 								text="Something went wrong"
 							/>
-						) : !friendRequest.lastAction ? (
+						) : friendRequest.lastAction === 'decline' ? (
+							<ShowDeclined />
+						) : friendRequest.state.status === 'friends' ? (
+							<ShowAccepted friend={friend} />
+						) : friendRequest.state.status === 'pending' &&
+						  friendRequest.state.invitedBy === 'them' ? (
 							<AcceptInviteForm
 								profile={profile}
 								friend={friend}
 								friendRequest={friendRequest}
 							/>
-						) : friendRequest.lastAction === 'accept' ? (
-							<ShowAccepted friend={friend} />
 						) : (
-							<ShowDeclined />
+							<ShowInviteClosed />
 						)}
 					</CardContent>
 				</Card>
@@ -185,5 +188,14 @@ const ShowDeclined = () => (
 			<h2 className="h4">Invitation ignored</h2>
 			<p>We won't show you this invitation again.</p>
 		</div>
+	</Callout>
+)
+
+const ShowInviteClosed = () => (
+	<Callout>
+		<p>This invitation is no longer open. It may have been cancelled.</p>
+		<Link to="/friends" className={buttonVariants({ variant: 'neutral' })}>
+			Go to your friends
+		</Link>
 	</Callout>
 )
