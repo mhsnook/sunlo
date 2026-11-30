@@ -161,7 +161,7 @@ await writeSyncedRow(collection, row) // writeSyncedRows(collection, rows) for m
 writeRealtimeRow(collection, row)
 ```
 
-The two behave differently on purpose. `writeSyncedRows` always writes, because the handler's row is the server's answer, and the screen shows it once the optimistic state drops. It also lands while the collection's first fetch is still in flight. `writeRealtimeRow` skips a row the collection already holds, because most frames echo this client's own writes. It also drops a frame for a collection nothing has loaded, so a frame never starts a fetch.
+The two behave differently on purpose. `writeSyncedRows` always writes, because the handler's row is the server's answer, and the screen shows it once the optimistic state drops. It also lands while the collection's first fetch is still in flight. `writeRealtimeRow` drops a frame for a collection nothing has loaded, so a frame never starts a fetch, and it logs a write that fails instead of throwing. Most frames echo this client's own writes, and writing them costs little: TanStack DB publishes no change for a row identical to the one it holds, so no live query re-runs.
 
 There is no helper for dropping a row, because nothing drops one — a removal sets a flag, and reaches the collection as an ordinary update. No collection configures an `onDelete` handler, so a stray `collection.delete()` throws `MissingDeleteHandlerError`. Which flag each table uses, and what a removed row still shows, is `docs/database.md`.
 

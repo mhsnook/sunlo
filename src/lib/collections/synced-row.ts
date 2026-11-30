@@ -1,7 +1,5 @@
-export type SyncedCollection<T extends object, TKey extends string | number> = {
+export type SyncedCollection<T extends object> = {
 	isReady: () => boolean
-	base: { get: (key: TKey) => T | undefined }
-	getKeyFromItem: (item: T) => TKey
 	utils: {
 		writeUpsert: (data: T | Array<T>) => Promise<void>
 	}
@@ -11,10 +9,10 @@ export type SyncedCollection<T extends object, TKey extends string | number> = {
  * Write the rows a mutation's handler got back from the server into the
  * collection's synced layer. See docs/mutations.md.
  */
-export async function writeSyncedRows<
-	T extends object,
-	TKey extends string | number,
->(collection: SyncedCollection<T, TKey>, rows: Array<T>): Promise<void> {
+export async function writeSyncedRows<T extends object>(
+	collection: SyncedCollection<T>,
+	rows: Array<T>
+): Promise<void> {
 	if (rows.length === 0) return
 	// No "do we hold this row already?" check: the handler's row is the
 	// server's answer and must land. During the handler, get() shows the
@@ -25,8 +23,8 @@ export async function writeSyncedRows<
 }
 
 /** One row's worth of {@link writeSyncedRows}. */
-export function writeSyncedRow<T extends object, TKey extends string | number>(
-	collection: SyncedCollection<T, TKey>,
+export function writeSyncedRow<T extends object>(
+	collection: SyncedCollection<T>,
 	row: T
 ): Promise<void> {
 	return writeSyncedRows(collection, [row])
@@ -37,17 +35,13 @@ export function writeSyncedRow<T extends object, TKey extends string | number>(
  *
  * Fire and forget: a realtime callback has nowhere to put a rejection.
  */
-export function writeRealtimeRow<
-	T extends object,
-	TKey extends string | number,
->(collection: SyncedCollection<T, TKey>, row: T): void {
+export function writeRealtimeRow<T extends object>(
+	collection: SyncedCollection<T>,
+	row: T
+): void {
 	// A raw write would start the fetch of a collection this route never
 	// loaded; that fetch reads the committed row anyway.
 	if (!collection.isReady()) return
-	// Most frames echo a write this client made and already holds, and a
-	// commit re-runs every live query over the collection.
-	const current = collection.base.get(collection.getKeyFromItem(row))
-	if (current && sameRow(row, current)) return
 	collection.utils.writeUpsert(row).catch((error: unknown) => {
 		console.error('Could not apply a realtime row', error)
 	})
@@ -85,10 +79,6 @@ export function allRowsMatch(
 const fields = (value: object) => Object.entries(value)
 const read = (value: object, field: string) =>
 	(value as Record<string, unknown>)[field]
-
-/** Every field of `row`, timestamps included, against the row we hold. */
-const sameRow = (row: object, current: object) =>
-	fields(row).every(([field, value]) => sameValue(value, read(current, field)))
 
 /** Deep equality: a jsonb column matches whatever key order it arrives in. */
 function sameValue(a: unknown, b: unknown): boolean {

@@ -29,13 +29,9 @@ describe('writeRealtimeRow', () => {
 		expect(collection.status).not.toBe('idle')
 	})
 
-	it('writes a new or changed row, and skips one we already hold', async () => {
+	it('writes a new or changed row', async () => {
 		const collection = makeCollection([{ id: 'a', name: 'Anya' }])
 		await collection.preload()
-
-		const upsert = vi.spyOn(collection.utils, 'writeUpsert')
-		writeRealtimeRow(collection, { id: 'a', name: 'Anya' })
-		expect(upsert).not.toHaveBeenCalled()
 
 		writeRealtimeRow(collection, { id: 'a', name: 'Anya Petrov' })
 		await vi.waitFor(() =>
@@ -46,20 +42,23 @@ describe('writeRealtimeRow', () => {
 		await vi.waitFor(() => expect(collection.get('b')?.name).toBe('Bo'))
 	})
 
-	it('compares a jsonb column by value, not by reference', async () => {
+	// The helper writes every frame, and most frames echo a row the
+	// collection already holds. This pins the TanStack DB behaviour that makes
+	// that cheap: an identical row publishes no change, so no live query
+	// re-runs.
+	it('publishes no change for a frame identical to the row held', async () => {
 		const collection = makeCollection([
 			{ id: 'a', name: 'Anya', flags: { beta: true } },
 		])
 		await collection.preload()
+		const changes = vi.fn()
+		collection.subscribeChanges(changes)
 
-		const upsert = vi.spyOn(collection.utils, 'writeUpsert')
 		writeRealtimeRow(collection, {
 			id: 'a',
 			name: 'Anya',
 			flags: { beta: true },
 		})
-		expect(upsert).not.toHaveBeenCalled()
-
 		writeRealtimeRow(collection, {
 			id: 'a',
 			name: 'Anya',
@@ -68,6 +67,7 @@ describe('writeRealtimeRow', () => {
 		await vi.waitFor(() =>
 			expect(collection.get('a')?.flags).toEqual({ beta: false })
 		)
+		expect(changes).toHaveBeenCalledTimes(1)
 	})
 })
 
