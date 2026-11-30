@@ -1,6 +1,9 @@
-# Testing with Scenetest
+# Testing
 
-**Always write new tests as scenetest specs** unless a specific limitation prevents it. Scenetest specs are readable markdown files that describe user journeys at a high level — they're easier to write, easier to review, and keep browser orchestration separate from state assertions.
+Two kinds of test cover the app:
+
+- **Isolated logic is a vitest test.** A helper, a collection handler or a live-query fold gets a `*.test.ts` beside its code, run with `pnpm test:unit`. Vitest runs in milliseconds and needs no dev server or Supabase, so prefer it for anything that does not need a browser. `src/lib/collections/synced-row.test.ts` and `src/features/deck/collections.test.ts` are examples.
+- **A user flow in the browser is a scenetest spec.** Scenetest replaces raw Playwright for every browser test. Scenetest specs are readable markdown files that describe user journeys at a high level — they're easier to write, easier to review, and keep browser orchestration separate from state assertions.
 
 ```bash
 # Run all scenetest specs
