@@ -46,9 +46,20 @@ gh api "$R/pulls/$N/commits?per_page=100" --jq '.[] | "\(.sha[0:7]) \(.commit.me
 gh api $R/compare/<base>...<head-ref> --jq '{ahead_by,behind_by}'
 ```
 
-`gh pr …` fails in Claude Code cloud sessions, because those sessions refuse GraphQL. Use `gh api` (REST) for everything. `mergeable` can read `null` on the first call while GitHub computes it; read it again.
+Most `gh pr …` commands fail in Claude Code cloud sessions, because those sessions refuse GraphQL (`gh pr diff` works). Use `gh api` (REST) for everything else. `mergeable` can read `null` on the first call while GitHub computes it; read it again.
 
 Record these for the decision trace: the head SHA, the base, whether a file under `supabase/migrations/` changed, whether the head is behind its base, and whether the PR changes `package.json`'s `version` (a release PR, see step 8).
+
+**Find open pull requests that touch the same files.** Another open pull request may already fix what the review is about to find:
+
+```bash
+gh api "$R/pulls?state=open&per_page=100" --jq '.[].number' | while read -r M; do
+  [ "$M" = "$N" ] && continue
+  gh api "$R/pulls/$M/files?per_page=100" --jq ".[].filename | \"#$M \(.)\""
+done | grep -Ff <(gh api "$R/pulls/$N/files?per_page=100" --jq '.[].filename')
+```
+
+Read the overlapping pull request's change to those files before step 4. The PR's own description often names it.
 
 ## 2. Read CI
 
@@ -112,7 +123,7 @@ Sort every finding into one of three piles:
 
 - **Fix now:** a correctness bug this PR introduces; a broken `CLAUDE.md` hard rule; a cleanup inside lines this PR already changes. Keep each fix small.
 - **To-do:** a pre-existing bug, a refactor beyond the diff, a test the PR could have had but does not need to merge, a bundle increase the PR does not explain. Anything that would widen the PR past one change goes here.
-- **Drop:** a finding you checked and found wrong. Name it in the trace with the reason, so a reader sees it was considered.
+- **Drop:** a finding you checked and found wrong, or one that an overlapping open pull request already handles (step 1). Name it in the trace with the reason or the pull request, so a reader sees it was considered.
 
 A finding you cannot confirm or refute goes into **To-do** if it is low-stakes, and to the maintainer as a question before the merge if it could be a user-visible bug or data loss.
 
