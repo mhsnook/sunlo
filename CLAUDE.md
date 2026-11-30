@@ -51,7 +51,7 @@ docs:
 - task: "Changing database schema, migrations, seeds, or RLS"
   load: "docs/database.md"
 
-- task: "Deciding whether a PR targets main or next-<version>; cutting a release; version bumps; production builds"
+- task: "Opening a PR that carries a migration; cutting a release; version bumps; production builds"
   load: "docs/deployment.md"
 
 - task: "Changing the admin crew — apps/admin/worker/crew, apps/admin/.flue, apps/admin/shared/crew.ts, CrewRoom migrations, new agents"
@@ -85,7 +85,7 @@ pnpm run schema         # regenerate base.sql — review the diff carefully
 
 ## Hard rules
 
-- **Migrations only reach `main` via a `next-<version>` → `main` release merge.** Two questions before opening a PR: (1) branch created from `next-<version>`? → PR into it, no matter what you touched. (2) PR touches a migration file? → PR into it. Otherwise → `main`. Full strategy: `docs/deployment.md`.
+- **Every change lands on `main` as one squash-merged PR.** Branch from `main`, PR into `main`, never commit to `main` directly, so `main` has one commit per PR. Merging deploys: Workers Builds ships the app and the Supabase integration applies new migrations to production, not at the same instant. So a migration must be additive (it works with the app before it and after it); a drop or rename waits for a later PR. Migration PRs, releases and version bumps: `docs/deployment.md`.
 - **CI pushes are usually rejected.** GitHub refuses a push that changes `.github/workflows/` from a Claude session, because its token lacks the `workflow` scope. So hand CI changes to the maintainer as a patch in the chat (`git format-patch origin/main`), and they push it.
 - **Follow-up work after a merge goes on a NEW branch name, never the merged one.** Once a branch's PR merges, that branch is done — reusing its name re-attaches to the closed PR and clutters the branch list. Branch fresh off the default (`git checkout -B <new-name> origin/main`) and push that. The `guard-merged-branch-push.sh` pre-push hook enforces this.
 - **Never `vite build` without a populated `.env`.** Missing `VITE_SUPABASE_*` vars don't fail the build — they silently tree-shake the entire Supabase SDK (~640 KB) out of the bundle. Dummy-but-truthy values are fine; sanity-check with `grep -l GoTrueClient dist/client/assets/*.js`. Details: `docs/deployment.md`.

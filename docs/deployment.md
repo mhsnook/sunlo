@@ -1,51 +1,62 @@
 # Deployment Strategy
 
-We use **trunk-based development with a migration gate** — two deployment tracks, not two long-lived branches.
+Every change reaches `main` as one squash-merged pull request, and merging to `main` deploys it. There is no release branch.
 
-## The two tracks
+A merge to `main` deploys two things, separately:
 
-| Track                                | Trigger                  | Risk profile                       | Ceremony                                      |
-| ------------------------------------ | ------------------------ | ---------------------------------- | --------------------------------------------- |
-| **Fast track** (UI-only)             | PR merges to `main`      | Low blast radius, reversible       | Deploy at will, drop a one-liner in changelog |
-| **Migration track** (schema changes) | PR into `next-<version>` | Expensive to reverse, needs review | Human review gate, batch release notes        |
+- **The app and its Worker.** Workers Builds builds `main` and runs `wrangler deploy`. See [Cloudflare](#cloudflare).
+- **New migrations.** The Supabase GitHub integration applies them to the production database.
 
-## The migration branch is named after the version it will ship
+The two do not finish at the same moment. For a short time, the new app can run on the old schema, or the old app on the new schema. The rules for migrations below follow from that.
 
-The migration-track branch is **named after the version it lands as**, not a bare `next`:
+## One pull request, one commit
 
-- `next-0.28` → lands the v0.28 version bump + changelog entry.
-- `next-0.28.1` → a patch release; include the patch segment in the branch name.
+1. Branch from `main`.
+2. Open the pull request into `main`.
+3. Squash-merge it. The commit takes the pull request's title and description.
 
-The version comes from the current `package.json` `version` and the latest `CHANGELOG.md` heading — the open migration branch is the **next** of those. Naming the branch this way means the branch, the version bump it carries, and the changelog section it will add all share one identifier, so the deployment log reads cleanly.
+So `main` has exactly one commit per pull request, and its log reads as a list of changes. Do not worry about tidying a feature branch's own commits: the squash does that.
 
-**CI matches these by glob.** `.github/workflows/test.yaml` triggers on `next` and `next-*` (push) and `next`, `next-*`, `main` (PR base). The glob is load-bearing: Actions matches branch filters literally, so dropping `next-*` would silently skip _all_ CI on a `next-0.28` branch and on every PR targeting it. If you adopt a name the glob doesn't cover, update the workflow first.
+- **Never commit to `main` directly.** A version bump goes through a pull request too ([Releases](#releases)).
+- **Keep a pull request to one change.** Split unrelated work into its own pull request. A fix found in review belongs in the same pull request as the change it fixes.
+- **A change ships with its tests.** CI runs the typecheck, lint, unit tests and the scenetest suite on every pull request. Merge only when they are green. A scene that fails intermittently is a bug to fix, not a check to rerun.
 
-## Decision rule
+## Pull requests with a migration
 
-> **Two questions, in order:**
->
-> 1. **Was this branch created from `next-<version>`?**
->    - **Yes** → PR into the open `next-<version>` branch, regardless of what your own changes touch. The base branch already carries unreleased migrations waiting for the next release cut; merging your branch into `main` would smuggle those past the migration-track QA + CI gate.
->    - **No** → continue to question 2.
-> 2. **Does this PR touch a migration file?**
->    - **No** → merge to `main`, deploy when ready.
->    - **Yes** → PR into the open `next-<version>` branch, hold for review, merge `next-<version>` → `main` when the batch is ready.
+Merging applies the migration to production, so review happens on the pull request. A migration pull request needs a little more than other pull requests:
 
-The point of the gate is that **migrations only ever reach `main` through a `next-<version>` → `main` release merge** — never as a side effect of a UI PR whose branch happened to start from `next-<version>`. If you're unsure where your branch started, `git merge-base HEAD origin/next-<version>` vs `git merge-base HEAD origin/main` will tell you.
+1. **The migration is additive.** It must work with the app version before it and the one after it, because the app and the database deploy separately. These changes are safe in one pull request:
+   - a new table, view, function or trigger
+   - a new column that is nullable or has a default
+   - a new index (on a large table, check how long the build locks it)
+   - a looser constraint or a wider RLS policy
 
-## Workflow
+   These changes need two pull requests: first stop the app from using the old shape, then remove it in a later pull request.
+   - dropping or renaming a column, table or function
+   - changing a column's type
+   - adding `not null` or a tighter check constraint to a column the app writes
+   - narrowing an RLS policy the app relies on
 
-1. **Feature without migration** → PR → merge to `main` → deploy → one-liner changelog entry (doesn't need to be same day)
-2. **Feature with migration** → PR into `next-<version>` → accumulates with other migration PRs → human reviews full picture → merge `next-<version>` into `main` → deploy → write proper release notes
-3. **Version bumps** → only when cutting a `next-<version>` → `main` release. Bump `package.json` and add the `v<version>` changelog heading to match the branch name. Tag these merges with `git tag` (e.g. `v0.28`).
+   To rename a column, for example: add the new column and have the app write both and read the new one, then drop the old column in a later pull request.
+
+2. **The migration has a green preview database.** The `Supabase Preview` check applies the migration to the pull request's preview branch. The scenetest suite in CI replays every migration on a local Supabase.
+3. **A person reviews the migration file**, and the regenerated `base.sql` and `src/types/supabase.ts` (`pnpm db-reset && pnpm types && pnpm schema`; see `docs/database.md`).
+4. **The description says how to undo it**, or says that it cannot be undone because it deletes data. It also lists any step a person must do by hand after the merge, such as setting a role's password.
+
+## Releases
+
+A release is a version number on `main`'s history, not a branch. Cut one when enough has shipped to name:
+
+1. Open a pull request into `main` that bumps the version in `package.json` and adds a `v<version>` entry to `CHANGELOG.md`. The entry covers every pull request merged since the last release tag. The `sunlo-release-manager` skill does this.
+2. Squash-merge it.
+3. Tag the merge commit: `git tag v<version>`.
+
+The version does not gate anything: every pull request is already in production when it merges.
 
 ## Guidelines
 
-- **Don't let the `next-<version>` branch get stale.** If it's been open >2 weeks, either ship it or break the migrations into smaller pieces.
-- **Tag `next-<version>` → `main` merges** even informally — `git tag` is cheap and makes the deployment log reconstructable.
-- **Check the PR base before merging, not after.** Auto-created PRs (from the Claude Code UI, `gh pr create` without `--base`, etc.) default to the repo's default branch — usually `main`. If your branch was based on `next-<version>`, the PR will silently target the wrong branch until you change it. Check `base:` in the PR header.
-- **Changelog has two modes**: a running "Recent changes" section for fast-track items, and named/versioned release entries (`v0.28`) for migration-track batches.
-- **Ship UI, architect the database.** UI changes should flow fast; schema changes deserve ceremony.
+- **Check the pull request's base before merging.** It should be `main`. A pull request created from an old branch can still point somewhere else.
+- **Ship UI fast, and take care with the database.** The care goes into each migration pull request, not into batching changes together.
 
 ## Cloudflare
 
@@ -84,7 +95,7 @@ For a PR, the workflow waits for the `Supabase Preview` check, then picks the Su
 
 Workers Builds defaults to Node 24, which matches `engines`.
 
-**The admin Worker's database connection.** `sunlo-admin` reads the database as `admin_reader`, a read-only role that the migration `20261023120000_admin_reader_role.sql` creates without a password. The Worker connects through a Hyperdrive config, never to Supabase directly: Supabase signs its database certificates with its own CA, which a Worker's TLS socket cannot verify, and from Cloudflare's network that handshake hangs instead of failing. After the release that carries the migration merges, three steps by hand, once per database:
+**The admin Worker's database connection.** `sunlo-admin` reads the database as `admin_reader`, a read-only role that the migration `20261023120000_admin_reader_role.sql` creates without a password. The Worker connects through a Hyperdrive config, never to Supabase directly: Supabase signs its database certificates with its own CA, which a Worker's TLS socket cannot verify, and from Cloudflare's network that handshake hangs instead of failing. After the pull request that carries the migration merges, three steps by hand, once per database:
 
 1. In the Supabase SQL editor, set the password: `alter role admin_reader password '<a long random password>';`
 2. Create the Hyperdrive config from `apps/admin`, with the direct connection string (Project Settings › Database › Connection string › Direct connection, port 5432, user `admin_reader`) and that password. Hyperdrive checks the credentials before it saves them, and prints the config's id:
@@ -95,7 +106,7 @@ Workers Builds defaults to Node 24, which matches `engines`.
 
 3. Put that id in `apps/admin/wrangler.jsonc` under `hyperdrive[0].id` and merge it. Workers Builds binds the config on the next deploy.
 
-**The embedder's database connection.** The `embed-corpus-row` Edge Function writes `search_corpus` as `corpus_writer`, a role that the migration `20261106120000_corpus_writer_role.sql` creates without a password. It can read, insert and update that one table and nothing else. The function reads the source rows with the anon key. Until the role has a password and the function has its connection string, every call is skipped, so new and edited rows get no embedding. So do these steps right after the release that carries the migration merges:
+**The embedder's database connection.** The `embed-corpus-row` Edge Function writes `search_corpus` as `corpus_writer`, a role that the migration `20261106120000_corpus_writer_role.sql` creates without a password. It can read, insert and update that one table and nothing else. The function reads the source rows with the anon key. Until the role has a password and the function has its connection string, every call is skipped, so new and edited rows get no embedding. So do these steps right after the pull request that carries the migration merges:
 
 1. Make a password that is safe inside a URL, such as `openssl rand -hex 32` (base64 output has `/` and `+`, which break the connection string in step 2). In the Supabase SQL editor, set it: `alter role corpus_writer password '<password>';`
 2. Save the transaction pooler URL as an Edge Function secret (Project Settings › Database › Connection string › Transaction pooler, port 6543), with the user `corpus_writer.<project-ref>`:
