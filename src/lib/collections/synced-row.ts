@@ -1,5 +1,7 @@
-export type SyncedCollection<T extends object> = {
+export type SyncedCollection<T extends object, TKey extends string | number> = {
 	isReady: () => boolean
+	getKeyFromItem: (item: T) => TKey
+	_state: { getAcceptedSyncedRow: (key: TKey) => T | undefined }
 	utils: {
 		writeUpsert: (data: T | Array<T>) => Promise<void>
 	}
@@ -9,22 +11,23 @@ export type SyncedCollection<T extends object> = {
  * Write the rows a mutation's handler got back from the server into the
  * collection's synced layer. See docs/mutations.md.
  */
-export async function writeSyncedRows<T extends object>(
-	collection: SyncedCollection<T>,
-	rows: Array<T>
-): Promise<void> {
-	if (rows.length === 0) return
-	// No "do we hold this row already?" check: the handler's row is the
-	// server's answer and must land. During the handler, get() shows the
-	// optimistic row and `base` hides accepted writes still queued, so either
-	// comparison can skip a write the screen needs. A first fetch still in
-	// flight keeps this row for its key.
-	await collection.utils.writeUpsert(rows)
+export async function writeSyncedRows<
+	T extends object,
+	TKey extends string | number,
+>(collection: SyncedCollection<T, TKey>, rows: Array<T>): Promise<void> {
+	// The handler's rows are the server's answer, so they land unless a
+	// newer version of the same row got here first. No "do we hold this row
+	// already?" check: get() shows the optimistic row, so it would skip a
+	// write the screen needs. A first fetch still in flight keeps the row for
+	// its key.
+	const current = rows.filter((row) => !isStale(collection, row))
+	if (current.length === 0) return
+	await collection.utils.writeUpsert(current)
 }
 
 /** One row's worth of {@link writeSyncedRows}. */
-export function writeSyncedRow<T extends object>(
-	collection: SyncedCollection<T>,
+export function writeSyncedRow<T extends object, TKey extends string | number>(
+	collection: SyncedCollection<T, TKey>,
 	row: T
 ): Promise<void> {
 	return writeSyncedRows(collection, [row])
@@ -35,17 +38,61 @@ export function writeSyncedRow<T extends object>(
  *
  * Fire and forget: a realtime callback has nowhere to put a rejection.
  */
-export function writeRealtimeRow<T extends object>(
-	collection: SyncedCollection<T>,
-	row: T
-): void {
+export function writeRealtimeRow<
+	T extends object,
+	TKey extends string | number,
+>(collection: SyncedCollection<T, TKey>, row: T): void {
 	// A raw write would start the fetch of a collection this route never
 	// loaded; that fetch reads the committed row anyway.
 	if (!collection.isReady()) return
+	if (isStale(collection, row)) return
 	collection.utils.writeUpsert(row).catch((error: unknown) => {
 		console.error('Could not apply a realtime row', error)
 	})
 }
+
+/**
+ * Is `row` an earlier version than the one the collection holds? A realtime
+ * frame can arrive after the HTTP response of a later write, and a slow
+ * response after a later write's frame. Only rows that both carry
+ * `updated_at` can say; any other row writes.
+ */
+function isStale<T extends object, TKey extends string | number>(
+	collection: SyncedCollection<T, TKey>,
+	row: T
+): boolean {
+	const incoming = read(row, 'updated_at')
+	if (typeof incoming !== 'string') return false
+	const held = acceptedRow(collection, collection.getKeyFromItem(row))
+	const current = held && read(held, 'updated_at')
+	if (typeof current !== 'string') return false
+	return compareTimestamps(incoming, current) < 0
+}
+
+/**
+ * The synced row once every write TanStack DB has accepted applies. Not
+ * get(), which shows the optimistic row and its client clock, and not
+ * `base` or `_state.syncedData`: while a transaction persists, an accepted
+ * write is held, and those still show the row from before it.
+ */
+function acceptedRow<T extends object, TKey extends string | number>(
+	collection: SyncedCollection<T, TKey>,
+	key: TKey
+): T | undefined {
+	// oxlint-disable-next-line no-underscore-dangle -- no public read of this
+	return collection._state.getAcceptedSyncedRow(key)
+}
+
+/** An unparseable timestamp compares equal, so its row still writes. */
+function compareTimestamps(a: string, b: string): number {
+	const millis = Date.parse(a) - Date.parse(b)
+	if (Number.isNaN(millis)) return 0
+	return millis || microseconds(a) - microseconds(b)
+}
+
+/** Postgres keeps the microseconds that `Date.parse` drops. */
+const microseconds = (timestamp: string) =>
+	Number(/\.\d{3}(\d{0,3})/.exec(timestamp)?.[1]?.padEnd(3, '0') ?? 0)
 
 /**
  * Does the server's row carry every field we submitted? `created_at` and

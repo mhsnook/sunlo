@@ -233,3 +233,171 @@ describe('writeSyncedRows in a mutation handler', () => {
 		expect(collection.get('b')?.name).toBe('Bo')
 	})
 })
+
+describe('rows that arrive out of order', () => {
+	type Stamped = { id: string; name: string; updated_at?: string | null }
+	const first = '2026-11-26T10:00:01.000000+00:00'
+	const second = '2026-11-26T10:00:02.000000+00:00'
+
+	const makeStamped = (rows: Array<Stamped>, onUpdate?: () => Promise<void>) =>
+		createCollection(
+			queryCollectionOptions({
+				id: `synced-row-test-${Math.random()}`,
+				queryKey: ['synced-row-test', Math.random()],
+				queryFn: () => Promise.resolve(rows),
+				getKey: (item: Stamped) => item.id,
+				queryClient: new QueryClient(),
+				startSync: false,
+				onUpdate,
+			})
+		)
+
+	it('skips a frame older than the row a later write left', async () => {
+		const collection = makeStamped([
+			{ id: 'a', name: 'active', updated_at: '2026-11-26T10:00:00+00:00' },
+		])
+		await collection.preload()
+
+		await writeSyncedRows(collection, [
+			{ id: 'a', name: 'learned', updated_at: second },
+		])
+		writeRealtimeRow(collection, {
+			id: 'a',
+			name: 'skipped',
+			updated_at: first,
+		})
+		await writeSyncedRows(collection, [
+			{ id: 'a', name: 'skipped', updated_at: first },
+		])
+		expect(collection.get('a')).toMatchObject({
+			name: 'learned',
+			updated_at: second,
+		})
+	})
+
+	it('writes a row with the same timestamp, or a newer one', async () => {
+		const collection = makeStamped([
+			{ id: 'a', name: 'Anya', updated_at: first },
+		])
+		await collection.preload()
+
+		await writeSyncedRows(collection, [
+			{ id: 'a', name: 'Anya P', updated_at: first },
+		])
+		expect(collection.get('a')?.name).toBe('Anya P')
+
+		writeRealtimeRow(collection, {
+			id: 'a',
+			name: 'Anya Q',
+			updated_at: second,
+		})
+		await vi.waitFor(() => expect(collection.get('a')?.name).toBe('Anya Q'))
+	})
+
+	it('orders two writes inside the same millisecond', async () => {
+		const collection = makeStamped([
+			{
+				id: 'a',
+				name: 'later',
+				updated_at: '2026-11-26T10:00:00.123457+00:00',
+			},
+		])
+		await collection.preload()
+
+		await writeSyncedRows(collection, [
+			{
+				id: 'a',
+				name: 'earlier',
+				updated_at: '2026-11-26T10:00:00.123456+00:00',
+			},
+		])
+		expect(collection.get('a')?.name).toBe('later')
+	})
+
+	it('writes when either row has no timestamp', async () => {
+		const collection = makeStamped([
+			{ id: 'a', name: 'Anya', updated_at: null },
+			{ id: 'b', name: 'Bo', updated_at: second },
+		])
+		await collection.preload()
+
+		await writeSyncedRows(collection, [
+			{ id: 'a', name: 'Anya P', updated_at: first },
+			{ id: 'b', name: 'Bo Z' },
+		])
+		expect(collection.get('a')?.name).toBe('Anya P')
+		expect(collection.get('b')?.name).toBe('Bo Z')
+	})
+
+	it('writes the ack even when the optimistic row has a later clock', async () => {
+		const clientClock = '2026-11-26T10:05:00.000Z'
+		const collection = makeStamped(
+			[{ id: 'a', name: 'active', updated_at: first }],
+			async () => {
+				expect(collection.get('a')?.updated_at).toBe(clientClock)
+				await writeSyncedRows(collection, [
+					{ id: 'a', name: 'learned', updated_at: second },
+				])
+			}
+		)
+		await collection.preload()
+
+		const tx = collection.update('a', (draft) => {
+			draft.name = 'learned'
+			draft.updated_at = clientClock
+		})
+		await tx.when('settled')
+		expect(collection.get('a')).toMatchObject({
+			name: 'learned',
+			updated_at: second,
+		})
+	})
+
+	// While a transaction persists, TanStack DB accepts a sync write but holds
+	// it until the transaction settles. The check must see the held row.
+	describe('while another write is held', () => {
+		const holdingCollection = async () => {
+			const persisting = deferred<void>()
+			const collection = makeStamped(
+				[{ id: 'a', name: 'active', updated_at: first }],
+				() => persisting.promise
+			)
+			await collection.preload()
+			const tx = collection.update('a', (draft) => {
+				draft.name = 'optimistic'
+			})
+			await writeSyncedRows(collection, [
+				{ id: 'a', name: 'learned', updated_at: second },
+			])
+			const settle = async () => {
+				persisting.resolve()
+				await tx.when('settled')
+			}
+			return { collection, settle }
+		}
+
+		it('skips a late realtime frame older than the held row', async () => {
+			const { collection, settle } = await holdingCollection()
+			writeRealtimeRow(collection, {
+				id: 'a',
+				name: 'stale frame',
+				updated_at: '2026-11-26T10:00:01.500000+00:00',
+			})
+			await settle()
+			expect(collection.get('a')?.name).toBe('learned')
+		})
+
+		it('skips a late ack older than the held row', async () => {
+			const { collection, settle } = await holdingCollection()
+			await writeSyncedRows(collection, [
+				{
+					id: 'a',
+					name: 'stale ack',
+					updated_at: '2026-11-26T10:00:01.500000+00:00',
+				},
+			])
+			await settle()
+			expect(collection.get('a')?.name).toBe('learned')
+		})
+	})
+})

@@ -15,11 +15,11 @@ import { writeRealtimeRow, type SyncedCollection } from './synced-row'
  * arrive as UPDATE frames; a hard delete waits for the next full fetch.
  * See docs/mutations.md.
  */
-export function bindRows<T extends object>(
+export function bindRows<T extends object, TKey extends string | number>(
 	channel: RealtimeChannel,
 	table: string,
 	filter: string,
-	collection: SyncedCollection<T>,
+	collection: SyncedCollection<T, TKey>,
 	parse: (row: unknown) => T
 ): RealtimeChannel {
 	const handle = (payload: { new: unknown }) => {
