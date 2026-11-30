@@ -19,6 +19,7 @@ export const NotificationSchema = z.object({
 	phrase_id: z.string().uuid().nullable(),
 	read_at: z.string().nullable(),
 	created_at: z.string(),
+	updated_at: z.string().optional(),
 })
 
 export type NotificationType = z.infer<typeof NotificationSchema>
