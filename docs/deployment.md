@@ -7,59 +7,62 @@ A merge to `main` deploys two things, separately:
 - **The app and its Worker.** Workers Builds builds `main` and runs `wrangler deploy`. See [Cloudflare](#cloudflare).
 - **New migrations.** The Supabase GitHub integration applies them to the production database.
 
-The two do not finish at the same moment. For a short time, the new app can run on the old schema, or the old app on the new schema. The rules for migrations below follow from that.
+The two do not finish at the same moment. For a few seconds, the new app can run on the old schema, or the old app on the new schema. Every deploy accepts that skew, and the migration rules below keep it harmless where they can.
 
-## One piece of work, one commit
+## Branches and merges
 
-Whether a pull request is squashed depends on its source branch, not its target:
+A pull request merges into its target branch, and its source branch decides how:
 
-- **A work branch is squash-merged.** A feature, fix or chore branch becomes one commit wherever it merges, into `main` or into a collecting branch. The commit takes the pull request's title and description, so do not worry about tidying the branch's own commits.
-- **A collecting branch is rebase-merged, never squashed.** A branch such as `develop` or `next-0.37` holds work that was already squashed, one commit per piece. Rebase keeps each of those commits on `main`. Folding a collecting branch into one commit is rare and deliberate, for a set of changes that only make sense together.
+- **A work branch is squash-merged.** A feature, fix or chore branch becomes one commit in its target, `main` or a collecting branch. The squash absorbs the churn on the branch, so its own commits need no tidying. The commit takes the pull request's title and description.
+- **A collecting branch keeps its commits.** A branch such as `develop` or `next-0.37` already holds one squashed commit per pull request. Merge it with a rebase, or with a merge commit when a rebase does not apply cleanly.
+- **`main` is the last collecting branch.** Each commit on it is one pull request's work.
 
-Most work needs no collecting branch: branch from `main`, open the pull request into `main`, and squash-merge it.
+Most work needs no collecting branch: branch from `main`, open the pull request into `main`, and squash-merge it. Use a collecting branch only when landing the work one pull request at a time would cause problems for users, such as a migration that cannot be made additive, or changes that must deploy together while a person watches. Its merge into `main` is that deploy, at a time someone chooses.
+
+**CI matches branch names by glob.** `.github/workflows/test.yaml` and `pr-checks.yaml` run for pull requests into `main`, `next` and `next-*`, and `test.yaml` also runs on pushes to `next` and `next-*`. Actions matches branch filters literally, so a collecting branch whose name the globs do not cover gets no CI. Update the workflows before you use a new name.
 
 - **Never commit to `main` directly.** A version bump goes through a pull request too ([Releases](#releases)).
 - **Keep a pull request to one change.** Split unrelated work into its own pull request. A fix found in review belongs in the same pull request as the change it fixes.
 - **A change ships with its tests.** CI runs the typecheck, lint, unit tests and the scenetest suite on every pull request. Merge only when they are green. A scene that fails intermittently is a bug to fix, not a check to rerun.
 
-The `sunlo-ship` skill (`.claude/skills/sunlo-ship/SKILL.md`) takes one open pull request through these rules: it reviews and fixes the pull request, waits for green CI, and merges it with its source branch's method. It never merges a pull request with a migration; it reports what a person must review instead.
+The `sunlo-ship` skill (`.claude/skills/sunlo-ship/SKILL.md`) takes one open pull request through these rules: it reviews and fixes the pull request, waits for green CI, and merges it with its source branch's method. It never merges a migration into `main` and never lands a collecting branch; for those, it reports what a person must review instead.
 
 ## Pull requests with a migration
 
-Merging applies the migration to production, so review happens on the pull request. A migration pull request needs a little more than other pull requests:
+Merging into `main` applies the migration to production, so a person reviews it before that merge. A migration pull request into a collecting branch deploys nothing when it merges, so it can merge after its checks pass, and the person reviews the migrations once, when the collecting branch lands on `main`.
 
-1. **The migration is additive.** It must work with the app version before it and the one after it, because the app and the database deploy separately. These changes are safe in one pull request:
+1. **Make the migration additive where you can.** An additive migration works with the app version before it and the one after it, so the skew does no harm. These changes are additive:
    - a new table, view, function or trigger
    - a new column that is nullable or has a default
    - a new index (on a large table, check how long the build locks it)
    - a looser constraint or a wider RLS policy
 
-   These changes need two pull requests: first stop the app from using the old shape, then remove it in a later pull request.
+   These changes are not:
    - dropping or renaming a column, table or function
    - changing a column's type
    - adding `not null` or a tighter check constraint to a column the app writes
    - narrowing an RLS policy the app relies on
 
-   To rename a column, for example: add the new column and have the app write both and read the new one, then drop the old column in a later pull request.
+   Where you can, split one of these into two pull requests: first stop the app from using the old shape, then remove it. To rename a column, for example: add the new column and have the app write both and read the new one, then drop the old column in a later pull request. Where a split is not worth it, say in the description what breaks during the skew. If that would hurt users, use a collecting branch.
 
 2. **The migration has a green preview database.** The `Supabase Preview` check applies the migration to the pull request's preview branch. The scenetest suite in CI replays every migration on a local Supabase.
 3. **A person reviews the migration file**, and the regenerated `base.sql` and `src/types/supabase.ts` (`pnpm db-reset && pnpm types && pnpm schema`; see `docs/database.md`).
-4. **The description says how to undo it**, or says that it cannot be undone because it deletes data. It also lists any step a person must do by hand after the merge, such as setting a role's password.
+4. **New tables and columns have seed rows**, with dates relative to `current_date` (`docs/database.md`, "Seed Data Conventions"). `pnpm seeds:data` turns rows you created locally into seed SQL.
+5. **The description says how to undo it**, or says that it cannot be undone because it deletes data. It also lists any step a person must do by hand after the merge, such as setting a role's password or running a backfill script.
 
 ## Releases
 
-A release is a version number on `main`'s history, not a branch. Cut one when enough has shipped to name:
+A release is a version number on `main`'s history. It is separate from collecting branches: cut one whenever enough has shipped to name, whether the work came straight to `main` or through a collecting branch.
 
-1. Open a pull request into `main` that bumps the version in `package.json` and adds a `v<version>` entry to `CHANGELOG.md`. The entry covers every pull request merged since the last release tag. The `sunlo-release-manager` skill does this.
-2. Squash-merge it. It is a work branch with one change.
-3. Tag the merge commit: `git tag v<version>`.
+1. The `sunlo-release-manager` skill bumps the version in `package.json` and writes a `v<version>` entry in `CHANGELOG.md` for every pull request since the last release tag. The bump lands like any other change, usually as a work branch into `main`. If a collecting branch is about to land, the bump can go on that branch instead.
+2. Tag the commit that carries the bump: `git tag v<version>`. In Sunlo a tag has no side effects, because nothing builds or deploys from one, so an agent may push the tag.
 
 The version does not gate anything: every pull request is already in production when it merges.
 
 ## Guidelines
 
-- **Check the pull request's base before merging.** It should be `main`. A pull request created from an old branch can still point somewhere else.
-- **Ship UI fast, and take care with the database.** The care goes into each migration pull request, not into batching changes together.
+- **Check the pull request's base before merging.** A pull request created from an old branch can still point somewhere it should not.
+- **Ship UI fast, and take care with the database.** The care goes into each migration pull request. A collecting branch is for the rare deploy that an additive migration cannot make safe.
 
 ## Cloudflare
 

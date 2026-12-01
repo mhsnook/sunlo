@@ -1,82 +1,37 @@
 ---
 name: Sunlo Release Manager
-description: 'Cut a Sunlo release from main: check the schema artifacts, run the gates, bump the version, write the CHANGELOG entry for every PR since the last release tag, and open the release PR. Carries the changelog voice rules. Triggers: cut 0.37, prep the release, prepare a new release, write the changelog.'
-version: 2.0.0
+description: 'Cut a Sunlo release: list what shipped since the last tag, look for missing tests and seeds across it, write the CHANGELOG entry in its voice, bump the version, and tag. Separate from landing a collecting branch, which sunlo-ship prepares. Triggers: cut 0.37, prep the release, prepare a new release, write the changelog.'
+version: 3.0.0
 ---
 
 # Sunlo Release Manager
 
-Cut a release from `main`: check the schema artifacts, run the gates, bump the version, write the changelog entry, and open the release pull request.
+A release names what already shipped. Every pull request is in production when it merges to `main`, so a release gates nothing: it is a version number, a changelog entry and a tag. Cut one whenever enough has shipped to name.
 
-Invoke when the developer says _"cut 0.37,"_ _"prep the release"_ or similar.
+A release is separate from a collecting branch (`next-0.37`). Landing a collecting branch is a deploy, and `sunlo-ship` prepares it. Cut a release before or after that, or with no collecting branch at all.
 
-**This skill never merges and never tags.** The developer squash-merges the release pull request and tags the merge commit `v<version>`. Say so when you hand off.
+## 1. List what shipped
 
-A release is a version number on `main`'s history, not a branch. Every pull request is already in production when it merges, so the release only names what shipped. `docs/deployment.md` has the rest.
-
-## What the history looks like
-
-Every piece of work lands on `main` as one commit: a work branch is squash-merged, and a collecting branch such as `next-0.37` is rebase-merged so each of its commits stays. The release covers every commit since the last release tag:
-
-```bash
-git log --oneline <last-tag>..origin/main
-```
-
-## 1. Read the state
+Everything since the last release tag:
 
 ```bash
 git fetch origin main --tags
-git describe --tags --abbrev=0 origin/main        # the last release tag
 git log --oneline "$(git describe --tags --abbrev=0 origin/main)"..origin/main
 ```
 
-Also check for open pull requests that are about to merge. If one is close, say so and let the developer decide whether to wait for it.
+If a collecting branch is about to land, its commits belong in this release too: `git log --oneline origin/main..origin/next-<version>`.
 
-## 2. Check the schema artifacts
+## 2. Look for gaps
 
-Only when a pull request since the last tag added a migration. Each migration pull request should have regenerated them; this catches one that did not.
+Each pull request was reviewed on its own. Look across the whole range for what slipped between them, and report it rather than fixing it here:
 
-```bash
-pnpm db-reset && pnpm types && pnpm schema
-```
+- behavior that shipped without a test (`CLAUDE.md`: vitest for isolated logic, scenetest for browser flows)
+- new tables or columns without seed rows (`docs/database.md`, "Seed Data Conventions")
+- a manual step after a migration that nobody has done yet, such as a role password or a backfill
 
-**Review the `base.sql` diff closely.** A regeneration can silently drop the `supabase_realtime` publication list — `docs/database.md` warns about this and `src/lib/realtime-publication.test.ts` only catches part of it.
+## 3. Write the changelog entry
 
-Without Docker (a Claude Code web session), `scripts/db-native.sh` validates that migrations apply and seeds load, but its `dump` and `types` go through `pg_dump` and a standalone `postgres-meta`, so the output is **not** byte-identical. Hand-edit `base.sql` and `src/types/supabase.ts` to match, and tell the developer they want a real regeneration locally before merging.
-
-## 3. Run the gates
-
-```bash
-pnpm format          # oxfmt for TS/JS/CSS/MD/JSON, prettier for SQL
-pnpm check           # tsrs -b
-pnpm lint            # oxlint then eslint
-pnpm test:unit       # vitest
-pnpm scene           # needs supabase running + a dev server
-```
-
-Report the lint warning count against the previous release's count rather than calling a standing warning a failure.
-
-Then the build, which has a footgun (`docs/deployment.md`, "Build Environment Footgun"):
-
-```bash
-cp .env.example .env        # its local-default VITE_SUPABASE_* values are enough
-pnpm build
-grep -l GoTrueClient dist/client/assets/*.js    # must match, or the SDK got tree-shaken out
-```
-
-Do not proceed on a failing gate. A skipped gate goes in the hand-off, named.
-
-## 4. Bump the version
-
-Bump the minor version (`0.36.0` → `0.37.0`) unless the developer names a version. Use the version they name when they do, such as a patch release (`0.36.1`).
-
-Edit `package.json` only. `pnpm-lock.yaml` does not record the root version, so `pnpm install` changes nothing — do not stage it.
-
-## 5. Write the changelog entry
-
-The entry covers every pull request since the last release tag (step 1).
-
-Add the entry above the previous version heading in `CHANGELOG.md`:
+The entry covers every commit from step 1. Add the entry above the previous version heading in `CHANGELOG.md`:
 
 ```markdown
 ## v0.37 - <Theme naming the two or three things that actually landed>
@@ -122,25 +77,20 @@ Every important change should have tests, so tests alone are not news. Include t
 
 ✅ Added a new unit test to fail when a published table violates our soft-delete policy.
 
-## 6. Commit and open the pull request
+## 4. Bump the version and tag
+
+Bump the minor version in `package.json` (`0.36.0` → `0.37.0`) unless the maintainer names one. Edit `package.json` only; `pnpm-lock.yaml` does not record the root version.
+
+The bump and the changelog entry land like any other change: as a work branch into `main`, through `sunlo-ship`. If a collecting branch is about to land, they can go on that branch instead.
+
+Then tag the commit that carries the bump, and push the tag:
 
 ```bash
-git checkout -b release-v<version> origin/main
-git add package.json CHANGELOG.md
-git commit -m "Bump to v<version> and write its changelog entry"
-git push -u origin release-v<version>
+git tag v<version> <commit> && git push origin v<version>
 ```
 
-Open the pull request into `main`. If a pull request merges to `main` while it is open, rebase onto `origin/main`, re-run `pnpm check` and `pnpm test:unit`, and add a changelog bullet for the new pull request.
+In Sunlo a tag has no side effects: nothing builds or deploys from one. So tag it yourself once the bump is on `main`. In a repo where a tag triggers a build or a publish, ask first.
 
-## 7. Hand off
+## 5. Hand off
 
-Report, briefly:
-
-- the version prepared, and the one-line-per-PR list going into it
-- every gate that ran, with its result — and every gate that did not run, with why
-- anything deferred, and whether you opened a follow-up issue for it
-
-Then remind the developer that squash-merging the release pull request and `git tag v<version>` on its merge commit are theirs to do.
-
-Offer a follow-up issue for anything the release leaves undone. Title it for the work, not the release — "Misc cleanups from release" tells a triager nothing.
+Report briefly: the version, the one-line-per-PR list in it, the gaps from step 2, and whether the tag is pushed. Offer a follow-up issue for each gap, titled for the work, not the release: "Misc cleanups from release" tells a triager nothing.
