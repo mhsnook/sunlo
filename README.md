@@ -157,7 +157,7 @@ in the main production path where Workers AI is configured.
 `supabase db reset` wipes `search_corpus`. Repopulate with:
 
 ```bash
-pnpm tsx scripts/backfill-search-corpus.ts
+node scripts/backfill-search-corpus.ts
 ```
 
 This calls Workers AI directly (requires `CLOUDFLARE_ACCOUNT_ID` and
