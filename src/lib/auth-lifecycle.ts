@@ -1,12 +1,9 @@
 import { failed } from '@scenetest/checks/react'
 import { queryClient } from '@/lib/query-client'
-import supabase from '@/lib/supabase-client'
-import { toastError } from '@/components/ui/sonner'
 import { myProfileCollection } from '@/features/profile/collections'
 import { decksCollection, cardsCollection } from '@/features/deck/collections'
 import { friendRequestActionsCollection } from '@/features/social/collections'
 import { resetUiPrefs } from '@/lib/ui-prefs'
-import { createGuestNameClaim } from '@/lib/guest-name-claim'
 import {
 	PERSISTED_COLLECTIONS,
 	attachMirror,
@@ -17,23 +14,19 @@ import {
 
 /**
  * Force-reload a collection the shell needs before render. preload() loads a
- * cold or cleaned-up collection; but profile and decks are kept syncing
- * logged-out by their localStorage mirror, so they can be parked `ready` but
- * empty — preload() no-ops on `ready`, so cleanup()+preload() forces a fresh
- * sync. Safe because this runs in the _user loader before the shell mounts, so
- * no live query depends on the collection (the mirror's plain subscription
- * doesn't poison).
+ * cold collection; but profile and decks are kept syncing logged-out by their
+ * localStorage mirror, so they can be parked `ready` but empty, and preload()
+ * no-ops on `ready`. Not cleanup()+preload(): cleanup() rejects while a live
+ * query reads the collection, which the coach page has mounted when a visitor
+ * signs in.
  */
 const reloadFresh = async (c: {
 	size: number
 	preload: () => Promise<unknown>
-	cleanup: () => Promise<unknown>
+	reload: () => Promise<unknown>
 }): Promise<void> => {
 	await c.preload()
-	if (c.size === 0) {
-		await c.cleanup()
-		await c.preload()
-	}
+	if (c.size === 0) await c.reload()
 }
 
 /**
@@ -119,27 +112,7 @@ class AuthLifecycle {
 
 		void friendRequestActionsCollection.preload()
 		void cardsCollection.preload()
-		void claimGuestUsername(userId)
 	}
 }
-
-const claimGuestUsername = createGuestNameClaim({
-	currentUser: async () =>
-		(await supabase.auth.getSession()).data.session?.user ?? null,
-	profileUsername: (userId) => myProfileCollection.get(userId)?.username,
-	writeUsername: (userId, name) =>
-		myProfileCollection.update(userId, { optimistic: false }, (draft) => {
-			draft.username = name
-			draft.updated_at = new Date().toISOString()
-		}).isPersisted.promise,
-	clearPendingName: () =>
-		supabase.auth.updateUser({ data: { username: null } }),
-	nameTaken: (name) =>
-		toastError(
-			`Someone took the name “${name}” before you confirmed your email. Choose another on your profile page.`
-		),
-	writeFailed: (error) =>
-		console.error('Could not save the display name from sign-up', error),
-})
 
 export const authLifecycle = new AuthLifecycle()

@@ -136,10 +136,10 @@ Local `.env` is loaded automatically. You need all four vars:
 
 ```bash
 # Full populate — text + text_normalized + embedding (hits Workers AI):
-pnpm tsx scripts/backfill-search-corpus.ts
+node scripts/backfill-search-corpus.ts
 
 # Re-normalize without re-embedding (skips Workers AI entirely):
-pnpm tsx scripts/backfill-search-corpus.ts --normalize-only
+node scripts/backfill-search-corpus.ts --normalize-only
 ```
 
 Required env vars:
@@ -169,7 +169,7 @@ VITE_SUPABASE_URL="https://<ref>.supabase.co" \
 SUPABASE_SERVICE_ROLE_KEY="<service-role-key>" \
 CLOUDFLARE_ACCOUNT_ID="..." \
 CLOUDFLARE_API_TOKEN="..." \
-pnpm tsx scripts/backfill-search-corpus.ts
+node scripts/backfill-search-corpus.ts
 ```
 
 The upsert is idempotent on `(source_type, source_id)`, so re-runs

@@ -307,7 +307,7 @@ alter function "public"."guard_anonymous_profile" () owner to "postgres";
 
 create or replace function "public"."guard_soft_delete_only" () returns "trigger" language "plpgsql" as $$
 begin
-  if (to_jsonb(old) - 'deleted') is distinct from (to_jsonb(new) - 'deleted') then
+  if (to_jsonb(old) - 'deleted' - 'updated_at') is distinct from (to_jsonb(new) - 'deleted' - 'updated_at') then
     raise exception 'This row is immutable except for its deleted flag';
   end if;
   return new;
@@ -696,6 +696,19 @@ alter function "public"."search_by_trigram" (
 	"cursor_id" "uuid"
 ) owner to "postgres";
 
+create or replace function "public"."set_updated_at" () returns "trigger" language "plpgsql" as $$
+begin
+	if tg_op = 'INSERT' then
+		new.updated_at := least(coalesce(new.updated_at, clock_timestamp()), clock_timestamp());
+	else
+		new.updated_at := clock_timestamp();
+	end if;
+	return new;
+end;
+$$;
+
+alter function "public"."set_updated_at" () owner to "postgres";
+
 create or replace function "public"."skip_stale_corpus_upsert" () returns "trigger" language "plpgsql" as $$
 begin
 	if tg_op = 'UPDATE' and new.vectorized_at < old.vectorized_at then
@@ -884,24 +897,6 @@ $$;
 
 alter function "public"."update_phrase_translation_updated_at" () owner to "postgres";
 
-create or replace function "public"."update_user_card_review_updated_at" () returns "trigger" language "plpgsql" as $$
-begin
-  new.updated_at = now();
-  return new;
-end;
-$$;
-
-alter function "public"."update_user_card_review_updated_at" () owner to "postgres";
-
-create or replace function "public"."update_user_deck_updated_at" () returns "trigger" language "plpgsql" as $$
-begin
-  NEW.updated_at = now();
-  return NEW;
-end;
-$$;
-
-alter function "public"."update_user_deck_updated_at" () owner to "postgres";
-
 create or replace function "public"."validate_friend_request_action" () returns "trigger" language "plpgsql" security definer
 set
 	"search_path" to 'public' as $$
@@ -1007,6 +1002,7 @@ create table if not exists "public"."chat_message" (
 	"request_id" "uuid",
 	"playlist_id" "uuid",
 	"read_at" timestamp with time zone,
+	"updated_at" timestamp with time zone default "now" () not null,
 	constraint "uids_are_different" check (("sender_uid" <> "recipient_uid"))
 );
 
@@ -1033,7 +1029,8 @@ create table if not exists "public"."comment_phrase_link" (
 	"phrase_id" "uuid" not null,
 	"uid" "uuid" default "auth"."uid" () not null,
 	"created_at" timestamp with time zone default "now" () not null,
-	"deleted" boolean default false not null
+	"deleted" boolean default false not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."comment_phrase_link" owner to "postgres";
@@ -1042,7 +1039,8 @@ create table if not exists "public"."comment_upvote" (
 	"comment_id" "uuid" not null,
 	"uid" "uuid" default "auth"."uid" () not null,
 	"created_at" timestamp with time zone default "now" () not null,
-	"deleted" boolean default false not null
+	"deleted" boolean default false not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."comment_upvote" owner to "postgres";
@@ -1268,7 +1266,8 @@ create table if not exists "public"."playlist_phrase_link" (
 	"order" double precision,
 	"href" "text",
 	"created_at" timestamp with time zone default "now" () not null,
-	"deleted" boolean default false not null
+	"deleted" boolean default false not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."playlist_phrase_link" owner to "postgres";
@@ -1576,6 +1575,7 @@ create table if not exists "public"."notification" (
 	"phrase_id" "uuid",
 	"read_at" timestamp with time zone,
 	"created_at" timestamp with time zone default "now" () not null,
+	"updated_at" timestamp with time zone default "now" () not null,
 	constraint "notification_no_self_notify" check (("uid" <> "actor_uid"))
 );
 
@@ -1587,7 +1587,8 @@ create table if not exists "public"."phrase_tag" (
 	"created_at" timestamp with time zone default "now" () not null,
 	"added_by" "uuid" default "auth"."uid" () not null,
 	"deleted" boolean default false not null,
-	"id" "uuid" default "gen_random_uuid" () not null
+	"id" "uuid" default "gen_random_uuid" () not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."phrase_tag" owner to "postgres";
@@ -1654,7 +1655,8 @@ create table if not exists "public"."phrase_playlist_upvote" (
 	"playlist_id" "uuid" not null,
 	"uid" "uuid" default "auth"."uid" () not null,
 	"created_at" timestamp with time zone default "now" () not null,
-	"deleted" boolean default false not null
+	"deleted" boolean default false not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."phrase_playlist_upvote" owner to "postgres";
@@ -1674,7 +1676,8 @@ create table if not exists "public"."phrase_request_upvote" (
 	"request_id" "uuid" not null,
 	"uid" "uuid" default "auth"."uid" () not null,
 	"created_at" timestamp with time zone default "now" () not null,
-	"deleted" boolean default false not null
+	"deleted" boolean default false not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."phrase_request_upvote" owner to "postgres";
@@ -2266,6 +2269,58 @@ after insert or delete or update of "text",
 "phrase_id" on "public"."phrase_translation" for each statement
 execute function "public"."trigger_refresh_search_text_index" ();
 
+create or replace trigger "set_updated_at"
+before insert or update on "public"."chat_message" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."comment_phrase_link" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."comment_upvote" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."notification" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."phrase_playlist_upvote" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."phrase_request_upvote" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."phrase_tag" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."playlist_phrase_link" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."request_comment" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."user_card" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."user_card_review" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."user_deck" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."user_profile" for each row
+execute function "public"."set_updated_at" ();
+
 create or replace trigger "skip_stale_corpus_upsert"
 before update on "public"."search_corpus" for each row
 execute function "public"."skip_stale_corpus_upsert" ();
@@ -2302,14 +2357,6 @@ execute function "public"."update_phrase_translation_updated_at" ();
 create or replace trigger "trigger_validate_friend_request_action"
 before insert on "public"."friend_request_action" for each row
 execute function "public"."validate_friend_request_action" ();
-
-create or replace trigger "update_user_card_review_updated_at"
-before update on "public"."user_card_review" for each row
-execute function "public"."update_user_card_review_updated_at" ();
-
-create or replace trigger "update_user_deck_updated_at"
-before update on "public"."user_deck" for each row
-execute function "public"."update_user_deck_updated_at" ();
 
 alter table only "public"."admin_user"
 add constraint "admin_user_uid_fkey" foreign key ("uid") references "auth"."users" ("id") on delete cascade;
@@ -3536,6 +3583,12 @@ grant all on function "public"."halfvec_typmod_in" ("cstring" []) to "authentica
 
 grant all on function "public"."halfvec_typmod_in" ("cstring" []) to "service_role";
 
+grant all on function "public"."set_updated_at" () to "anon";
+
+grant all on function "public"."set_updated_at" () to "authenticated";
+
+grant all on function "public"."set_updated_at" () to "service_role";
+
 grant all on function "public"."sparsevec_in" ("cstring", "oid", integer) to "postgres";
 
 grant all on function "public"."sparsevec_in" ("cstring", "oid", integer) to "anon";
@@ -4662,18 +4715,6 @@ grant all on function "public"."update_phrase_translation_updated_at" () to "ano
 grant all on function "public"."update_phrase_translation_updated_at" () to "authenticated";
 
 grant all on function "public"."update_phrase_translation_updated_at" () to "service_role";
-
-grant all on function "public"."update_user_card_review_updated_at" () to "anon";
-
-grant all on function "public"."update_user_card_review_updated_at" () to "authenticated";
-
-grant all on function "public"."update_user_card_review_updated_at" () to "service_role";
-
-grant all on function "public"."update_user_deck_updated_at" () to "anon";
-
-grant all on function "public"."update_user_deck_updated_at" () to "authenticated";
-
-grant all on function "public"."update_user_deck_updated_at" () to "service_role";
 
 grant all on function "public"."validate_friend_request_action" () to "anon";
 

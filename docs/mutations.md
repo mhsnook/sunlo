@@ -2,7 +2,7 @@
 
 ## Mutations Pattern
 
-**Standard:** define persistence on the collection itself via `onInsert / onUpdate` handlers (always soft delete or archive with row updates, because the realtime slicing and RLS are funny about deletes), then call `collection.insert / update` from components. The optimistic update lands in the same tick; throwing from the handler rolls it back automatically. Attach success/error UX to the returned `Transaction.isPersisted.promise`.
+**Standard:** define persistence on the collection itself via `onInsert / onUpdate` handlers (always soft delete or archive with row updates, because the realtime slicing and RLS are funny about deletes), then call `collection.insert / update` from components. The optimistic update lands in the same tick; throwing from the handler rolls it back automatically. Attach success/error UX to the returned transaction's `tx.when('settled')`.
 
 ```typescript
 // features/<domain>/collections.ts — persistence lives here
@@ -14,13 +14,12 @@ export const cardsCollection = createCollection(
 			const { data } = await supabase
 				.from('user_card')
 				.insert(rows) // one request, however many rows the transaction sent
-				.select() // ask for the rows back so we can skip the refetch
+				.select() // ask for the rows back so the handler can write them
 				.throwOnError()
-			writeSyncedRows(
+			await writeSyncedRows(
 				cardsCollection,
 				data?.map((row) => CardSchema.parse(row)) ?? []
 			)
-			return { refetch: false } // the rows are written back; skip the reload
 		},
 	})
 )
@@ -40,7 +39,7 @@ const addCard = (phrase: PhraseType, status: CardStatus) => {
 			updated_at: nowIso,
 		}))
 	)
-	tx.isPersisted.promise.then(
+	tx.when('settled').then(
 		() => toastSuccess(STATUS_TOAST_MESSAGES[status]),
 		(err) => {
 			toastError('Failed to add this card to your deck')
@@ -54,11 +53,13 @@ The component subscribes to the collection via `useLiveQuery`, so the card appea
 
 A handler that updates rather than inserts can only batch when every row takes the same column values — `groupUpdatesByChanges` finds those groups. Otherwise it sends one request per mutation inside a `Promise.all`.
 
+Batching also keeps rows that belong together consistent. Each request is one statement, and the server applies all of it or none of it. When two requests split one change and only the first succeeds, the handler throws. The client then rolls back both rows, but the server keeps the first write. Pass `groupUpdatesByChanges` a scope to keep such rows in one group. `cardsCollection` scopes by `uid` and `phrase_id`, so a phrase's forward and reverse cards change in one request.
+
 See `src/components/card-pieces/card-status-dropdown.tsx` for the call site this example is drawn from. See also the [TanStack DB optimistic-mutations skill](../node_modules/@tanstack/db/skills/db-core/mutations-optimistic/SKILL.md) for `createOptimisticAction` (multi-collection atomic mutations) and `createPacedMutations` (auto-save / debounce / throttle).
 
 ### When the optimistic state is worse than waiting
 
-`collection.insert / update` take `{ optimistic: false }`. The handler still runs and the transaction still resolves through `isPersisted.promise`; the row just never enters the optimistic layer, so it appears when the handler writes the server's row back.
+`collection.insert / update` take `{ optimistic: false }`. The handler still runs and the transaction still resolves through `tx.when('settled')`; the row just never enters the optimistic layer, so it appears when the handler writes the server's row back.
 
 Reach for it when a rollback would be more confusing than a wait. Friend requests are the case in the app today: `validate_friend_request_action` rejects several transitions, and a relationship that reads "friends" for a moment and then reads "unconnected" again is a worse thing to show than a button that waits and then reports the error. `useFriendRequestAction` writes non-optimistically and holds its own `pendingAction` for the spinner.
 
@@ -66,14 +67,14 @@ This is the exception, not the default. Most writes are safe to show immediately
 
 **Reasonable exceptions:**
 
-- **Realtime sync handlers** writing supabase channel events into a collection (`writeSyncedRow(chatMessagesCollection, row)` inside a `postgres_changes` callback) — that's sync, not a mutation.
+- **Realtime sync handlers** writing supabase channel events into a collection (`writeRealtimeRow(chatMessagesCollection, row)` inside a `postgres_changes` callback) — that's sync, not a mutation.
 - **Mutations that write several collections in one server round-trip** (e.g. `create_comment_with_phrases`, which writes the comment, its phrases and the links together) — `createOptimisticAction` keeps the optimistic writes across those collections atomic.
 
-## Write the rows back, then skip the refetch
+## Write the rows back instead of refetching
 
-Returning all affected rows from the supabase API and writing them back to the collection with `writeSyncedRows` allows us to skip refetching the whole table after mutations (`{ refetch: false }`).
+A Query Collection does not reload its table when a handler returns. The handler asks the supabase API for every affected row with `.select()`, and awaits `writeSyncedRows` to write them into the collection. This keeps the collection current without a full-table fetch.
 
-A collection holds two layers. The optimistic layer carries your change from the moment you make it. The synced layer holds what the server last told us. When the transaction ends, the optimistic overlay drops and the user sees only the synced layer, so we have to write back the server's affected rows when we skip the refetch or else the UI will drop all traces of the newly mutated row.
+A collection holds two layers. The optimistic layer carries your change from the moment you make it. The synced layer holds what the server last told us. When the transaction ends, the optimistic overlay drops and the user sees only the synced layer, so the handler has to write back the server's affected rows before it returns, or else the UI drops all traces of the newly mutated row.
 
 Trust the server's row over your local copy. "The optimistic value already matches the server" is an assumption, not a fact — check it with `should()` rather than build on it.
 
@@ -91,7 +92,10 @@ const { data } = await supabase
 	.throwOnError()
 const row = data?.[0]
 if (row)
-	writeSyncedRow(phraseTranslationsCollection, TranslationSchema.parse(row))
+	await writeSyncedRow(
+		phraseTranslationsCollection,
+		TranslationSchema.parse(row)
+	)
 
 // insert — one .select() returns every row the transaction sent
 const { data } = await supabase
@@ -99,7 +103,7 @@ const { data } = await supabase
 	.insert(submitted)
 	.select()
 	.throwOnError()
-writeSyncedRows(
+await writeSyncedRows(
 	phraseTranslationsCollection,
 	data?.map((row) => TranslationSchema.parse(row)) ?? []
 )
@@ -112,7 +116,10 @@ writeSyncedRows(
 
 ```typescript
 const current = phrasesCollection.get(m.original.id) ?? m.original
-writeSyncedRow(phrasesCollection, PhraseSchema.parse({ ...current, ...row }))
+await writeSyncedRow(
+	phrasesCollection,
+	PhraseSchema.parse({ ...current, ...row })
+)
 ```
 
 An insert into the same collection needs no spread, because the schema's defaults are already right for a row nobody has touched yet — a phrase you just created has no learners.
@@ -123,18 +130,19 @@ The old rule leaned on "our optimistic value matches the server." Several handle
 
 ```typescript
 const { data } = await supabase
-	.from('user_card')
+	.from('user_card_review')
 	.update(changes)
 	.eq('id', id)
 	.select()
 	.throwOnError()
 const row = data?.[0]
 should(
-	`user_card ${id} server row matches the submitted update`,
+	`user_card_review ${id} server row matches the submitted update`,
 	rowMatches(changes, row),
 	{ submitted: changes, returned: row }
 )
-if (row) writeSyncedRow(cardsCollection, CardSchema.parse(row))
+if (row)
+	await writeSyncedRow(cardReviewsCollection, CardReviewSchema.parse(row))
 ```
 
 `rowMatches(submitted, row)` is that comparison: every field the handler submitted comes back unchanged on the server's row. A missing row passes (a soft delete may not be selectable back under RLS), and `created_at` / `updated_at` are the server's to set. `allRowsMatch(submitted, returned)` is the insert-handler form — one matching row back per row sent.
@@ -143,17 +151,23 @@ if (row) writeSyncedRow(cardsCollection, CardSchema.parse(row))
 
 ### One way into the synced layer
 
-Every write to the synced layer goes through `src/lib/collections/synced-row.ts`, whether the row came back on a mutation's ack or arrived as a realtime frame:
+Every write to the synced layer goes through `src/lib/collections/synced-row.ts`. It has one function for each source of a row:
 
 ```typescript
-writeSyncedRow(collection, row) // writeSyncedRows(collection, rows) for many
+// a mutation's ack, inside a handler or mutationFn
+await writeSyncedRow(collection, row) // writeSyncedRows(collection, rows) for many
+
+// a realtime frame
+writeRealtimeRow(collection, row)
 ```
+
+The two behave differently on purpose. `writeSyncedRows` writes the handler's rows whatever the collection shows, because they are the server's answer, and the screen shows them once the optimistic state drops. They also land while the collection's first fetch is still in flight. `writeRealtimeRow` drops a frame for a collection nothing has loaded, so a frame never starts a fetch, and it logs a write that fails instead of throwing. Most frames echo this client's own writes, and writing them costs little: TanStack DB publishes no change for a row identical to the one it holds, so no live query re-runs.
 
 There is no helper for dropping a row, because nothing drops one — a removal sets a flag, and reaches the collection as an ordinary update. No collection configures an `onDelete` handler, so a stray `collection.delete()` throws `MissingDeleteHandlerError`. Which flag each table uses, and what a removed row still shows, is `docs/database.md`.
 
-Pass the whole row — the key comes from the collection's own `getKeyFromItem`. Prefer the plural form for a handler's ack, which usually has more than one row. The rest (upsert semantics, skipping a row already held, batching, and what happens on a collection that never loaded) is the function's business, not the caller's.
+Pass the whole row — the key comes from the collection's own `getKeyFromItem`. Prefer the plural form for a handler's ack, which usually has more than one row: it writes them in one commit.
 
-One thing the caller does owe it: **preload a collection in the route loader wherever its rows are displayed or written.** A write to a collection nothing has loaded is dropped, and the row waits for the next fetch.
+One thing the caller does owe it: **preload a collection in the route loader wherever its rows are displayed.** A realtime frame for a collection nothing has loaded is dropped, and the row waits for the next fetch.
 
 **Where the rule applies:** every persistence handler and every realtime binding. Two kinds of call site still use `collection.utils.*` directly, and both are deliberate:
 
@@ -166,7 +180,9 @@ A new site outside those two is a sign the row should go through the collection.
 
 A realtime frame arrives after the database commits, so it carries the truth and is safe to write into the synced layer. But a collection that is only correct once the frame lands is wrong until then, and stays wrong whenever the socket is down. Make the handler correct on its own; let realtime cover the writes made by other clients and other devices.
 
-Bind frames with `bindRows(channel, table, filter, collection, parse)` from `src/lib/collections/realtime.ts`, which folds INSERT and UPDATE through `writeSyncedRow` (above). Which channel a binding belongs on is a posture decision — see [Sync postures](#sync-postures--which-tables-sync-how).
+Bind frames with `bindRows(channel, table, filter, collection, parse)` from `src/lib/collections/realtime.ts`, which folds INSERT and UPDATE through `writeRealtimeRow` (above). Which channel a binding belongs on is a posture decision — see [Sync postures](#sync-postures--which-tables-sync-how).
+
+**Rows can arrive out of order.** The ack for a later write often lands before the frame of an earlier one, and a slow ack can land after a later write's frame. Both helpers skip a row whose `updated_at` is older than the row the collection holds, so a late row cannot undo a newer write. Equal timestamps still write, and so does a row without `updated_at`. "Holds" means the row once every write TanStack DB has accepted applies (`_state.getAcceptedSyncedRow`). It is not `collection.get()`, which shows the optimistic row and the client's clock. It is not `base` either: while a transaction persists, TanStack DB holds an accepted write back, and `base` still shows the row from before it. The check needs the server to bump `updated_at` on every write: see `set_updated_at` in `docs/database.md`.
 
 **INSERT and UPDATE frames are RLS-scoped; DELETE frames are not.** Supabase tests each subscriber's policies against the new row, so an insert or update reaches you only if you could have fetched that row yourself. It cannot do the same for a delete, because the row is already gone by then. So every delete on a published table reaches every subscriber of that table, whoever owned the row.
 
@@ -193,8 +209,8 @@ The phrases domain uses two named collections instead of an `*Active` suffix, be
 
 - **Persistence lives on the collection** via `onInsert/onUpdate` handlers; call sites use `collection.insert / update` for optimistic local state
 - **Throw from the handler** to roll the optimistic state back
-- **Write the server's rows back before returning `{ refetch: false }`** — a handler that skips the refetch without writing the rows leaves the user looking at the pre-mutation row. See [Write the rows back, then skip the refetch](#write-the-rows-back-then-skip-the-refetch)
-- **Wire success/error toasts to `Transaction.isPersisted.promise`** at the call site — `onSuccess` errors won't masquerade as mutation errors anymore
+- **Await the write-back of the server's rows before the handler returns** — a handler that writes nothing back leaves the user looking at the pre-mutation row. See [Write the rows back instead of refetching](#write-the-rows-back-instead-of-refetching)
+- **Wire success/error toasts to `tx.when('settled')`** at the call site — `onSuccess` errors won't masquerade as mutation errors anymore
 - **Subscribe to collection state with `useLiveQuery`** so the UI reflects the optimistic value (and snaps back on rollback) without ad-hoc local state
 - For a mutation that writes several collections in one round-trip, see `createOptimisticAction` in the TanStack DB optimistic-mutations skill
 
@@ -211,7 +227,7 @@ Both go away when persistence moves onto the collection. The call site becomes o
 
 ```typescript
 const tx = phrasesCollection.insert({ id: crypto.randomUUID(), ...values })
-tx.isPersisted.promise.then(
+tx.when('settled').then(
 	() => toastSuccess('Created!'),
 	(err) => {
 		toastError('Failed to create')
@@ -229,7 +245,7 @@ Forms use **TanStack Form** through the app's composed hook — `useAppForm` fro
 1. Define a Zod schema for validation and pass it to the form's `validators`
 2. Create the form with `useAppForm({ defaultValues, validators, onSubmit })`
 3. Build fields from the pre-wired components registered in `form-hook.ts` — `form.AppField` with `EmailInput` / `PasswordInput` / `TextInput` / `TextareaInput`, plus `FormAlert` and `SubmitButton` form components
-4. In `onSubmit`, call the collection mutation (`collection.insert/update`) and wire toasts to `tx.isPersisted.promise`
+4. In `onSubmit`, call the collection mutation (`collection.insert/update`) and wire toasts to `tx.when('settled')`
 5. Copy an existing form (e.g. `src/components/requests/request-form.tsx`, `src/components/login-card-body.tsx`) rather than wiring from scratch
 
 ## Sync postures — which tables sync how
@@ -274,7 +290,7 @@ The posture is per-context, not per-table: `phrase` is Public Library content on
 
 1. Pick the posture: a new user table joins the `useUserRealtime` channel; a new detail route gets its own `use<Entity>Realtime` hook in its feature's `hooks.ts`; Public Library content gets nothing.
 2. Add the table to the `supabase_realtime` publication in a migration (idempotent DO-block pattern: `supabase/migrations/20260831120000_enable_realtime_for_thread_tables.sql`). A table not in the publication streams nothing, silently — and check `docs/database.md` first if the table soft-deletes, because the SELECT policy decides who hears the removal.
-3. Bind with `bindRows` and let `writeSyncedRow` do the writing. INSERT and UPDATE only.
+3. Bind with `bindRows` and let `writeRealtimeRow` do the writing. INSERT and UPDATE only.
 
 ## Query Configuration
 

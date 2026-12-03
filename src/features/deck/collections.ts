@@ -1,4 +1,4 @@
-import { createCollection } from '@tanstack/react-db'
+import { BasicIndex, createCollection } from '@tanstack/react-db'
 import { queryCollectionOptions } from '@tanstack/query-db-collection'
 import { DeckSchema, type DeckType, CardSchema, type CardType } from './schemas'
 import { queryClient } from '@/lib/query-client'
@@ -9,6 +9,7 @@ import {
 	writeSyncedRow,
 	writeSyncedRows,
 } from '@/lib/collections/synced-row'
+import { groupUpdatesByChanges } from '@/lib/collections/group-updates'
 import { should } from '@scenetest/checks/react'
 import { sortDecksByCreation } from '@/lib/utils'
 import type { TablesUpdate } from '@/types/supabase'
@@ -29,6 +30,8 @@ export const decksCollection = createCollection(
 		},
 		getKey: (item: DeckType) => item.lang,
 		queryClient,
+		autoIndex: 'eager',
+		defaultIndexType: BasicIndex,
 		startSync: false,
 		schema: DeckSchema,
 		onInsert: async ({ transaction }) => {
@@ -49,8 +52,7 @@ export const decksCollection = createCollection(
 				),
 				{ submitted: langs, returned }
 			)
-			writeSyncedRows(decksCollection, returned)
-			return { refetch: false }
+			await writeSyncedRows(decksCollection, returned)
 		},
 		onUpdate: async ({ transaction }) => {
 			await Promise.all(
@@ -71,10 +73,9 @@ export const decksCollection = createCollection(
 						rowMatches(changes, row),
 						{ submitted: changes, returned: row }
 					)
-					if (row) writeSyncedRow(decksCollection, DeckSchema.parse(row))
+					if (row) await writeSyncedRow(decksCollection, DeckSchema.parse(row))
 				})
 			)
-			return { refetch: false }
 		},
 	})
 )
@@ -91,6 +92,8 @@ export const cardsCollection = createCollection(
 		},
 		getKey: (item: CardType) => item.id,
 		queryClient,
+		autoIndex: 'eager',
+		defaultIndexType: BasicIndex,
 		startSync: false,
 		schema: CardSchema,
 		onInsert: async ({ transaction }) => {
@@ -106,29 +109,46 @@ export const cardsCollection = createCollection(
 				allRowsMatch(rows, returned),
 				{ submitted: rows, returned }
 			)
-			writeSyncedRows(cardsCollection, returned)
-			return { refetch: false }
+			await writeSyncedRows(cardsCollection, returned)
 		},
 		onUpdate: async ({ transaction }) => {
 			await Promise.all(
-				transaction.mutations.map(async (m) => {
-					const changes = m.changes as TablesUpdate<'user_card'>
-					const { data } = await supabase
-						.from('user_card')
-						.update(changes)
-						.eq('id', m.original.id)
+				groupUpdatesByChanges(
+					transaction.mutations,
+					(m) => `${m.original.uid}:${m.original.phrase_id}`
+				).map(async ({ changes, keys, mutations }) => {
+					const submitted = changes as TablesUpdate<'user_card'>
+					const card = mutations[0]!.original
+					const request = supabase.from('user_card').update(submitted)
+					// A group of two holds both directions of the phrase, and
+					// `(uid, phrase_id, direction)` is unique, so this filter matches
+					// no card outside the transaction.
+					const { data } = await (
+						keys.length > 1
+							? request.eq('uid', card.uid).eq('phrase_id', card.phrase_id)
+							: request.eq('id', card.id)
+					)
 						.select()
 						.throwOnError()
-					const row = data?.[0]
-					should(
-						`user_card ${m.original.id} server row matches the submitted update`,
-						rowMatches(changes, row),
-						{ submitted: changes, returned: row }
+					const rows = data?.map((row) => CardSchema.parse(row)) ?? []
+					for (const row of rows)
+						should(
+							`user_card ${row.id} server row matches the submitted update`,
+							rowMatches(submitted, row),
+							{ submitted, returned: row }
+						)
+					// Write before throwing: a row that did match is the server's
+					// truth, and the rollback leaves the synced layer showing it.
+					await writeSyncedRows(cardsCollection, rows)
+					const missing = keys.filter(
+						(key) => !rows.some((row) => row.id === key)
 					)
-					if (row) writeSyncedRow(cardsCollection, CardSchema.parse(row))
+					if (missing.length > 0)
+						throw new Error(
+							`user_card update matched no server row for ${missing.join(', ')}`
+						)
 				})
 			)
-			return { refetch: false }
 		},
 	})
 )

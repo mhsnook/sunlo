@@ -65,6 +65,7 @@ export const PhraseTagLinkSchema = z.object({
 	created_at: z.string(),
 	added_by: z.string().uuid(),
 	deleted: z.boolean().default(false),
+	updated_at: z.string().optional(),
 })
 
 export type PhraseTagLinkType = z.infer<typeof PhraseTagLinkSchema>

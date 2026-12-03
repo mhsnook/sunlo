@@ -10,6 +10,7 @@ export const PlaylistPhraseLinkSchema = z.object({
 	href: z.string().nullable(),
 	created_at: z.string(),
 	deleted: z.boolean().default(false),
+	updated_at: z.string().optional(),
 })
 
 export type PlaylistPhraseLinkType = z.infer<typeof PlaylistPhraseLinkSchema>
@@ -35,6 +36,7 @@ export type PhrasePlaylistType = z.infer<typeof PhrasePlaylistSchema>
 export const PhrasePlaylistUpvoteSchema = z.object({
 	playlist_id: z.string().uuid(),
 	deleted: z.boolean(),
+	updated_at: z.string().optional(),
 })
 
 export type PhrasePlaylistUpvoteType = z.infer<

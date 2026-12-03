@@ -1,5 +1,34 @@
 # Change Log
 
+## v0.37 - TanStack DB 1.0; Realtime Rows in Order; Guests Sign Up in Place
+
+_30 November, 2026_
+
+### Refactors
+
+- TanStack DB 1.0 #890. Every collection now indexes the fields its queries filter, join and sort on, so production no longer logs index warnings.
+
+### Improvements
+
+- Guests sign up in place #883, from a blocked action, from the coach, or when the coach sends them to a page.
+- The coach's deck as a stack that cards fly into #884
+
+### Fixes
+
+- #894 applies rows from realtime and from the server's replies in order, so a late row can no longer bring back a card's old status.
+- #886 saves a phrase's two cards in one request, so a failed save can no longer leave the two directions disagreeing.
+
+### Tooling
+
+- pnpm 12, with an explicit allow-list for dependency build scripts
+- `.env.example` carries local Supabase's anon key #880, so a build from it keeps the Supabase SDK.
+- The dev server pre-bundles the dependencies it used to find late #885.
+- `scripts/db-native.sh` stubs the `storage` schema, so the anonymous-visitors migration applies on native Postgres.
+
+### Migrations
+
+- `20261130120000_stamp_updated_at_on_published_tables.sql` — keeps `updated_at` current on every realtime table that takes updates, and adds the column to the eight that lacked it
+
 ## v0.36 - The AI Coach, Open to Guests; Feedback with Crew Triage; The Admin Crew
 
 _26 November, 2026_

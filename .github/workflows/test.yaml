@@ -2,12 +2,12 @@ name: Tests
 
 on:
   push:
-    # Version-named release branches (next-0.28, next-0.28.1) plus bare `next`.
+    # Collecting branches (develop/<topic>), older next-* branches, bare `next`.
     # Globs are required here — Actions matches branch filters literally otherwise,
     # so a plain `next` would silently skip CI on every `next-*` branch.
-    branches: [next, 'next-*']
+    branches: [next, 'next-*', 'develop/**']
   pull_request:
-    branches: [next, 'next-*', main]
+    branches: [next, 'next-*', 'develop/**', main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
@@ -116,6 +116,44 @@ jobs:
           rm -rf scenetest/.reports
           pnpm scene:ci
 
+      # A push run posts no PR comment, so the log is its only record of
+      # which assertion failed.
+      - name: Print failed scenetest assertions
+        if: ${{ !cancelled() }}
+        run: |
+          node <<'JS'
+          const fs = require('fs');
+          const path = require('path');
+          const dir = 'scenetest/.reports';
+          const files = fs.existsSync(dir)
+            ? fs.readdirSync(dir).filter((f) => f.endsWith('.json'))
+                .map((f) => ({ f, mtime: fs.statSync(path.join(dir, f)).mtimeMs }))
+                .sort((a, b) => b.mtime - a.mtime)
+            : [];
+          if (files.length === 0) {
+            console.log('No scenetest JSON report found.');
+            process.exit(0);
+          }
+          const report = JSON.parse(fs.readFileSync(path.join(dir, files[0].f), 'utf8'));
+          const failed = report.scenes.filter(
+            (sc) => sc.status !== 'completed' || sc.assertions.some((a) => !a.result)
+          );
+          if (failed.length === 0) {
+            console.log('All scenes passed.');
+            process.exit(0);
+          }
+          for (const sc of failed) {
+            const status = sc.status === 'completed' ? 'ASSERTION FAILED' : sc.status.toUpperCase();
+            console.log(`::error file=${sc.file}::${sc.name} — ${status}`);
+            if (sc.error) console.log(`  error: ${sc.error.replace(/\s+/g, ' ').slice(0, 1000)}`);
+            for (const a of sc.assertions.filter((a) => !a.result)) {
+              const loc = a.location ? ` (${a.location.file}:${a.location.line})` : '';
+              const actor = a.actor ? ` [${a.actor}]` : '';
+              console.log(`  ✗ ${a.description}${actor}${loc}`);
+            }
+          }
+          JS
+
       - name: Comment scenetest results on PR
         if: github.event_name == 'pull_request' && !cancelled()
         uses: actions/github-script@v7
@@ -197,6 +235,9 @@ jobs:
         with:
           name: scenetest-report
           path: scenetest/.reports/
+          # .reports is a dot-directory, and upload-artifact skips hidden
+          # files by default, which uploaded nothing.
+          include-hidden-files: true
           retention-days: 30
 
       - name: Fail job if scenetest failed
