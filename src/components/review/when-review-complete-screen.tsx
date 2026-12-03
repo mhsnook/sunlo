@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { Card, CardContent, CardTitle } from '@/components/ui/card'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { SuccessCheckmark } from '@/components/success-checkmark'
@@ -7,10 +6,7 @@ import {
 	useReviewLang,
 	useReviewDayString,
 } from '@/features/review/store'
-import {
-	useReviewsTodayStats,
-	useUpdateReviewStage,
-} from '@/features/review/hooks'
+import { useReviewsTodayStats, useStageDecision } from '@/features/review/hooks'
 import { Link } from '@tanstack/react-router'
 import { BarChart3, Plus, Newspaper, Search } from 'lucide-react'
 import { ReviewShareButton } from './review-share-button'
@@ -20,19 +16,7 @@ export function WhenComplete() {
 	const dayString = useReviewDayString()
 	const actions = useReviewActions()
 	const { data: stats } = useReviewsTodayStats(lang, dayString)
-	const updateStage = useUpdateReviewStage(lang, dayString)
-
-	const stage = stats.stage
-
-	const showWhich =
-		stats.unreviewed && stage < 2 ? 'a' : stats.again && stage < 5 ? 'b' : 'c'
-
-	// When the user naturally finishes (no skip button), persist stage 5
-	useEffect(() => {
-		if (showWhich === 'c' && stage < 5) {
-			updateStage(5)
-		}
-	}, [showWhich, stage])
+	const decide = useStageDecision(lang, dayString)
 
 	return (
 		<Card
@@ -40,7 +24,7 @@ export function WhenComplete() {
 			data-testid="review-complete-page"
 		>
 			<CardContent className="flex grow flex-col justify-center gap-6">
-				{showWhich === 'a' ? (
+				{stats.screen === 'go-back' ? (
 					<>
 						<CardTitle
 							className="text-center"
@@ -60,10 +44,8 @@ export function WhenComplete() {
 							size="lg"
 							data-testid="review-skipped-cards-button"
 							onClick={() => {
-								// Move the cursor before stage 2 lands. If this screen re-rendered
-								// at stage 2 first, the effect above could mark the session finished.
 								actions.gotoIndex(stats.firstUnreviewedIndex)
-								updateStage(2)
+								decide('go-back', stats)
 							}}
 						>
 							Review Skipped cards ({stats.unreviewed})
@@ -72,14 +54,12 @@ export function WhenComplete() {
 							size="lg"
 							variant="neutral"
 							data-testid="skip-review-step-2-button"
-							onClick={() => {
-								updateStage(3)
-							}}
+							onClick={() => decide('skip-go-back', stats)}
 						>
 							Skip step 2
 						</Button>
 					</>
-				) : showWhich === 'b' ? (
+				) : stats.screen === 'again' ? (
 					<>
 						<CardTitle
 							className="text-center"
@@ -98,7 +78,7 @@ export function WhenComplete() {
 							data-testid="review-again-cards-button"
 							onClick={() => {
 								actions.gotoIndex(stats.firstAgainIndex)
-								updateStage(4)
+								decide('review-again', stats)
 							}}
 						>
 							Review cards ({stats.again})
@@ -128,9 +108,7 @@ export function WhenComplete() {
 							variant="neutral"
 							size="lg"
 							data-testid="skip-review-step-3-button"
-							onClick={() => {
-								updateStage(5)
-							}}
+							onClick={() => decide('finish', stats)}
 						>
 							Skip step 3
 						</Button>

@@ -27,12 +27,11 @@ export function ContinueReview({
 }: ContinueReviewProps) {
 	const initLocalReviewState = useInitialiseReviewStore()
 
-	const progressString =
-		reviewStats.stage === 5
-			? `All ${reviewStats.complete} cards complete!`
-			: reviewStats.stage >= 3
-				? `${reviewStats.again} remaining out of ${reviewStats.count} cards today`
-				: `${reviewStats.complete} reviewed out of ${reviewStats.count} cards today`
+	const progressString = reviewStats.done
+		? `All ${reviewStats.complete} cards complete!`
+		: reviewStats.stage >= 3
+			? `${reviewStats.again} remaining out of ${reviewStats.count} cards today`
+			: `${reviewStats.complete} reviewed out of ${reviewStats.count} cards today`
 	return (
 		<Card>
 			<CardHeader>

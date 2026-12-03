@@ -3,7 +3,7 @@ import type { pids } from '@/types/main'
 import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { toastSuccess } from '@/components/ui/sonner'
+import { toastError, toastSuccess } from '@/components/ui/sonner'
 import { toManifestEntry, type ManifestEntry } from '@/features/review/manifest'
 import { directionsForPhrase } from '@/features/deck/card-directions'
 import { useDeckCardsWithReviews } from '@/features/deck/hooks'
@@ -47,7 +47,7 @@ import {
 import { NotEnoughCards } from '@/components/review/not-enough-cards'
 import { SelectPhrasesToAddToReview } from '@/components/review/select-phrases-to-add-to-review'
 import { useUserId } from '@/lib/use-auth'
-import { insertMilestone, useReviewsTodayStats } from '@/features/review/hooks'
+import { useReviewsTodayStats } from '@/features/review/hooks'
 import { ContinueReview } from '@/components/review/continue-review'
 import { WhenComplete } from '@/components/review/when-review-complete-screen'
 import { useCompositePids } from '@/hooks/composite-pids'
@@ -395,24 +395,16 @@ function ReviewPageContent() {
 				newCards,
 			}
 		},
-		onSettled: (data, error) => {
-			if (error) throw error
-			if (!data) throw new Error('No data returned from mutation')
-
+		onError: (error) => {
+			sessionJustCreatedRef.current = false
+			toastError(`Couldn't start today's review: ${error.message}`)
+		},
+		onSuccess: (data) => {
 			// Upsert, not insert: the realtime frame for a new card can land first.
 			void writeSyncedRows(
 				cardsCollection,
 				data.newCards.map((c) => CardSchema.parse(c))
 			)
-			// Open the append-only progress log. The session row is already
-			// persisted, so the milestone's FK is satisfied. Fire-and-forget.
-			insertMilestone({
-				uid: userId!,
-				lang,
-				day_session: dayString,
-				event: 'session_started',
-				stage: 1,
-			})
 			initLocalReviewState(lang, dayString, data.countCards)
 			const toastMessage =
 				data.countCardsAlreadyExisted > 0
@@ -433,7 +425,7 @@ function ReviewPageContent() {
 	// The ref keeps this page's own new session from redirecting it away
 	// mid-mutation.
 	if (stats?.count && !sessionJustCreatedRef.current)
-		return stats.complete === stats.count || stats.stage >= 5 ? (
+		return stats.done ? (
 			<WhenComplete />
 		) : currentCardIndex !== -1 ? (
 			// cursor already initialised (mid-session in this tab) → resume directly

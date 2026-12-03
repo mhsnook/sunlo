@@ -11,7 +11,7 @@ import {
 import {
 	useReviewDay,
 	useReviewsTodayStats,
-	useUpdateReviewStage,
+	useStageDecision,
 } from '@/features/review/hooks'
 import { getIndexOfNextValidCard } from '@/features/review/review-utils'
 import { Loader } from '@/components/ui/loader'
@@ -75,7 +75,7 @@ function FlashCardReviewSession({
 	const stats = useReviewsTodayStats(lang, dayString).data
 	const reviewStage = stats.stage
 	const { gotoNext, gotoPrevious, gotoIndex } = useReviewActions()
-	const updateStage = useUpdateReviewStage(lang, dayString)
+	const decide = useStageDecision(lang, dayString)
 	const nextValidIndex = getIndexOfNextValidCard(
 		reviewStage,
 		manifest,
@@ -91,7 +91,7 @@ function FlashCardReviewSession({
 	// it outright rather than cycling back onto the remaining Again cards.
 	const handleSkipForToday = () => {
 		if (reviewStage >= 3) {
-			updateStage(5)
+			decide('finish', stats)
 			gotoIndex(manifest.length)
 		} else {
 			gotoIndex(nextValidIndex)
