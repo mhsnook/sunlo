@@ -1,39 +1,31 @@
 <!--
 The squash commit on `main` takes this title and description, so write both for someone who reads `git log` a year from now.
-One pull request is one change (docs/deployment.md, "Pull requests").
 Delete each section that does not apply, and delete these comments.
 -->
 
-<!-- Start with the problem: what was wrong or missing, and how a learner or a developer met it. Then say what this pull request changes. -->
-
-## Changes
-
-<!--
-One bullet per change, ordered for review.
-If the commits are worth reading one at a time, rename this section "Commits, in review order" and number them.
-If this is a `develop/` branch landing on `main`, say to rebase it or merge it, never squash it.
--->
+<!-- What was wrong or missing, and what this pull request changes. -->
 
 ## Migration
 
-<!-- docs/database.md, "Migrations that deploy safely". Delete this section if nothing under `supabase/` changes. -->
+<!-- docs/database.md, "Migrations that deploy safely". -->
 
-- **Additive:** yes, or no and why it is safe to land.
 - **Undo:** how to undo it, or "cannot be undone, because it deletes …".
-- **Seeds:**
-- **`base.sql` and `src/types/supabase.ts`:** regenerated with the Supabase CLI, or edited by hand and why.
+- [ ] The migration is additive, or this description says why it is safe to land.
+- [ ] Seeds updated, or not needed.
+- [ ] `base.sql` and `src/types/supabase.ts` regenerated with the Supabase CLI, or this description says why they were edited by hand.
 
 ## After the merge
 
-<!-- Steps a person must do by hand: a role password, a backfill script, a dashboard setting. -->
+<!-- One checkbox per step a person must do by hand: a role password, a backfill script, a dashboard setting. -->
 
-## Checks
+## New states
 
 <!--
-What you ran and what it showed. CI runs the full suite, so list what CI cannot tell a reviewer.
-For each new test, say whether it fails without the change. A test that cannot fail checks nothing.
+The states, or kinds of state, that this change adds to the app, and how each one is checked.
+A new state brings neighbours with it: its loading state, its error state, how it looks signed out or offline.
+Name those too, and say which test covers each. If nothing covers one yet, list it under "Verify by hand" or in a follow-up comment.
 -->
 
-Not verified:
+## Verify by hand
 
-<!-- What a reviewer or CI still needs to confirm: a scene you did not run, a flow you did not click through. -->
+<!-- One checkbox per check that a reviewer must do, because no test or CI run covers it. -->
