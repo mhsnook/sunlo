@@ -160,6 +160,26 @@ $$;
 
 alter function "public"."cascade_soft_delete_comment" () owner to "postgres";
 
+create or replace function "public"."claim_guest_username" () returns "trigger" language "plpgsql" security definer as $$
+declare
+	pending text := nullif(btrim(new.raw_user_meta_data ->> 'username'), '');
+begin
+	if pending is not null then
+		update "public"."user_profile"
+		set "username" = pending
+		where "uid" = new.id and "username" is null;
+	end if;
+	return new;
+exception
+	-- An error here would also fail the email confirmation. If someone took the
+	-- name first, the profile keeps no name, and onboarding asks for one.
+	when unique_violation or check_violation then
+		return new;
+end;
+$$;
+
+alter function "public"."claim_guest_username" () owner to "postgres";
+
 create or replace function "public"."create_comment_with_phrases" (
 	"p_request_id" "uuid",
 	"p_content" "text",
@@ -3898,6 +3918,12 @@ grant all on function "public"."cascade_soft_delete_comment" () to "anon";
 grant all on function "public"."cascade_soft_delete_comment" () to "authenticated";
 
 grant all on function "public"."cascade_soft_delete_comment" () to "service_role";
+
+grant all on function "public"."claim_guest_username" () to "anon";
+
+grant all on function "public"."claim_guest_username" () to "authenticated";
+
+grant all on function "public"."claim_guest_username" () to "service_role";
 
 grant all on function "public"."cosine_distance" ("public"."halfvec", "public"."halfvec") to "postgres";
 
