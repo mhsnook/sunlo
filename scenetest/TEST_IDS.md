@@ -56,7 +56,7 @@ natural wrapper element to label.
 | `request-new-link`                | data-testid | Set-new-password page     | Link to /forgot-password from the invalid-link card                                                                     |
 | `forgot-password-form`            | data-testid | Forgot-password page      | Recovery-request form (scope `email-input` / `submit-button`)                                                           |
 | `password-reset-form`             | data-testid | Set-new-password page     | New-password form (scope `password-input` / `submit-button`)                                                            |
-| `password-reset-continue`         | data-testid | Set-new-password page     | After the password, goes on to onboarding with the `referrer`                                                           |
+| `password-reset-continue`         | data-testid | Set-new-password page     | After the password, goes on to the `next` path                                                                          |
 | `email-input`                     | data-testid | Form fields               | Email input                                                                                                             |
 | `password-input`                  | data-testid | Form fields               | Password input                                                                                                          |
 | `submit-button`                   | data-testid | Form submit               | Generic submit button (scope by parent form when ambiguous)                                                             |

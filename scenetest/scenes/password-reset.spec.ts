@@ -78,16 +78,18 @@ test('a recovery link lets the user set a new password', async ({ actor }) => {
 })
 
 // A guest who signs up from a friend's invite gets a link to
-// /set-new-password?referrer=<friend>. After the password, they go on to
-// onboarding, which ends in a chat with that friend.
-test('a link with a referrer goes on to onboarding', async ({ actor }) => {
+// /set-new-password?next=/getting-started?referrer=<friend>. After the
+// password, they go on to onboarding, which ends in a chat with that friend.
+test('a link with a next path goes on there after the password', async ({
+	actor,
+}) => {
 	const email = 'sunloapp+pwreferrer@gmail.com'
 	const referrer = 'cf1f69ce-10fa-4059-8fd4-3c6dcef9ba18'
 	const user = await actor('visitor')
 
 	const link = await recoveryLink(
 		email,
-		`/set-new-password?referrer=${referrer}`
+		`/set-new-password?${new URLSearchParams({ next: `/getting-started?referrer=${referrer}` })}`
 	)
 
 	await user

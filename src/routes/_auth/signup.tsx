@@ -29,7 +29,7 @@ import {
 } from '@/components/fields/user-role-field'
 import { GuestSignupForm } from '@/components/guest-signup/guest-signup-form'
 import { signupLeads } from '@/components/guest-signup/reasons'
-import { validateReferrerSearch } from './-referrer-search'
+import { validateReferrerSearch } from '../-referrer-search'
 
 export const Route = createFileRoute('/_auth/signup')({
 	validateSearch: validateReferrerSearch,
@@ -80,6 +80,9 @@ function AccountSignUp() {
 	const { hasAccount } = useAuth()
 	const navigate = Route.useNavigate()
 
+	const redirect = new URL('/getting-started', window.location.origin)
+	if (referrer) redirect.searchParams.set('referrer', referrer)
+
 	const signupMutation = useMutation({
 		mutationKey: ['signup'],
 		mutationFn: async ({ email, password, user_role }: FormInputs) => {
@@ -87,7 +90,7 @@ function AccountSignUp() {
 				email,
 				password,
 				options: {
-					emailRedirectTo: `${window.location.origin}/getting-started${referrer ? `?referrer=${referrer}` : ''}`,
+					emailRedirectTo: redirect.href,
 					data: { role: user_role || 'learner' },
 				},
 			})

@@ -47,7 +47,11 @@ async function convertGuest(
 	// Supabase refuses a password until the email is verified, so the
 	// confirmation link goes to the page that sets one.
 	const redirect = new URL('/set-new-password', window.location.origin)
-	if (referrer) redirect.searchParams.set('referrer', referrer)
+	if (referrer)
+		redirect.searchParams.set(
+			'next',
+			`/getting-started?${new URLSearchParams({ referrer })}`
+		)
 	const { data, error } = await supabase.auth.updateUser(
 		{ email, data: { role: user_role, username } },
 		{ emailRedirectTo: redirect.href }
