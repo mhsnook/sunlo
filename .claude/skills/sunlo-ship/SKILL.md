@@ -85,7 +85,7 @@ Invoking this skill on a feature branch's pull request lets it push fixes to tha
 - **`gh pr …` mostly fails** in cloud sessions, because GraphQL is refused. Use `gh api` (REST).
 - **Judge CI by check runs only.** The combined commit status often reads `pending` forever, because nothing in this repo posts statuses.
 - **Merge the tree CI tested.** If the branch is behind its target, bring it up to date and let CI run again. Pass the checked head SHA to the merge call, so a later push makes the merge fail. One exception: if CI is green and you then push a change to docs only, merge without waiting for a new CI run.
-- **The squash commit takes the PR's title and description.** The repo's default squash message is the branch's commit messages, so set both explicitly.
+- **The squash commit takes the PR's title and description.** The repo's default squash message is the branch's commit messages, so set both explicitly. Remove the template's `<!-- -->` guidance comments from the description first: they are hidden on the PR page, but the commit message keeps them.
 - **Waiting for CI:** in a cloud session, subscribe to the pull request's activity and end the turn, rather than sleeping.
 
 ## Closing
