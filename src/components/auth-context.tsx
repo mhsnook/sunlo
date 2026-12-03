@@ -2,6 +2,7 @@ import {
 	type PropsWithChildren,
 	useState,
 	useRef,
+	useEffect,
 	useEffectEvent,
 	useLayoutEffect,
 } from 'react'
@@ -83,6 +84,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
 		}
 	}, [])
 
+	const pendingEmail = sessionState?.user.new_email ?? null
+	useEffect(() => {
+		if (!pendingEmail) return
+		// The link may be opened on another device. This tab's cached session
+		// keeps new_email and is_anonymous until it refreshes, up to an hour.
+		const refreshWhenVisible = () => {
+			if (document.visibilityState === 'visible')
+				void supabase.auth.refreshSession()
+		}
+		document.addEventListener('visibilitychange', refreshWhenVisible)
+		return () =>
+			document.removeEventListener('visibilitychange', refreshWhenVisible)
+	}, [pendingEmail])
+
 	const isAuth = sessionState?.user.role === 'authenticated'
 	const isAnonymous = sessionState?.user.is_anonymous ?? false
 	const value = isLoaded
@@ -95,7 +110,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 				isAdmin,
 				isAnonymous,
 				hasAccount: isAuth && !isAnonymous,
-				pendingEmail: sessionState?.user.new_email ?? null,
+				pendingEmail,
 				isLoaded: true,
 				connectionError,
 			} as AuthLoaded)

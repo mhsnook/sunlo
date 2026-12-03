@@ -28,7 +28,7 @@ type GuestSignupInputs = z.infer<typeof GuestSignupSchema>
 
 // A guest's username change is refused until they confirm their email
 // (guard_anonymous_profile), so the name waits in the auth user's metadata.
-// createGuestNameClaim (guest-name-claim.ts) writes it to the profile afterwards.
+// The claim_guest_username trigger copies it to the profile on confirmation.
 async function convertGuest(
 	{ email, username, user_role }: GuestSignupInputs,
 	referrer: string | undefined
