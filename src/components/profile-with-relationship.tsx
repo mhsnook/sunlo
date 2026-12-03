@@ -15,7 +15,7 @@ export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 	return !profile ? null : (
 		<AvatarIconRow {...profile}>
 			<div className="relative flex flex-row gap-2">
-				{friendRequest.isPending ? (
+				{friendRequest.isPending || state.status === 'unknown' ? (
 					<IconSizedLoader />
 				) : state.status === 'unconnected' ? (
 					<Button

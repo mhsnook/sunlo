@@ -20,6 +20,7 @@
 		"format": "oxfmt . && prettier --write 'supabase/**/*.sql'",
 		"check": "tsrs -b && tsrs --noEmit -p packages/shared",
 		"check:tsc": "tsc -b && tsc --noEmit -p packages/shared",
+		"check:tla": "scripts/check-tla.sh",
 		"format:check": "oxfmt --check . && prettier --check 'supabase/**/*.sql'",
 		"scene": "scenetest --no-panel",
 		"scene:ui": "scenetest",

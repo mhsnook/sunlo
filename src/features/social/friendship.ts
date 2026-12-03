@@ -6,20 +6,32 @@ import type { FriendRequestResponseType, FriendSummaryType } from './schemas'
  * here mirror `validate_friend_request_action` in the database, which stays the
  * authority: the client uses them to offer only the actions the server accepts.
  * A change to one needs the same change to the other, and `friendship.test.ts`
- * lists every case.
+ * lists every case. `docs/specs/friendship.tla` models both, with two clients
+ * whose local copies lag behind the server.
+ *
+ * `unknown` is the client's own state, with no server equivalent: the local
+ * copy has not loaded, so the client cannot tell "no history" from "not here
+ * yet". It offers no actions.
  */
 export type FriendState =
+	| { status: 'unknown' }
 	| { status: 'unconnected' }
 	| { status: 'pending'; invitedBy: 'me' | 'them' }
 	| { status: 'friends' }
 
-export function friendState(
+export type FriendSummaryView = {
+	isReady: boolean
 	summary:
 		| Pick<FriendSummaryType, 'status' | 'most_recent_uid_by'>
 		| null
-		| undefined,
+		| undefined
+}
+
+export function friendState(
+	{ isReady, summary }: FriendSummaryView,
 	otherUid: uuid
 ): FriendState {
+	if (!isReady) return { status: 'unknown' }
 	if (!summary || summary.status === 'unconnected')
 		return { status: 'unconnected' }
 	if (summary.status === 'friends') return { status: 'friends' }
@@ -33,6 +45,8 @@ export function allowedActions(
 	state: FriendState
 ): Array<FriendRequestResponseType> {
 	switch (state.status) {
+		case 'unknown':
+			return []
 		case 'unconnected':
 			return ['invite']
 		case 'friends':
@@ -52,6 +66,7 @@ export function storedAction(
 ):
 	| { ok: true; action: FriendRequestResponseType }
 	| { ok: false; reason: string } {
+	if (state.status === 'unknown') return { ok: false, reason: STILL_LOADING }
 	if (
 		action === 'invite' &&
 		state.status === 'pending' &&
@@ -61,6 +76,8 @@ export function storedAction(
 	if (allowedActions(state).includes(action)) return { ok: true, action }
 	return { ok: false, reason: REFUSALS[action](state) }
 }
+
+const STILL_LOADING = 'Still loading this friendship. Try again in a moment.'
 
 const REFUSALS: Record<
 	FriendRequestResponseType,

@@ -1,0 +1,152 @@
+[
+	{
+		"state": "friends",
+		"action": "accept",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "friends",
+		"action": "cancel",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "friends",
+		"action": "decline",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "friends",
+		"action": "invite",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "friends",
+		"action": "remove",
+		"stored": "remove",
+		"offered": true
+	},
+	{
+		"state": "pendingByMe",
+		"action": "accept",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "pendingByMe",
+		"action": "cancel",
+		"stored": "cancel",
+		"offered": true
+	},
+	{
+		"state": "pendingByMe",
+		"action": "decline",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "pendingByMe",
+		"action": "invite",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "pendingByMe",
+		"action": "remove",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "pendingByThem",
+		"action": "accept",
+		"stored": "accept",
+		"offered": true
+	},
+	{
+		"state": "pendingByThem",
+		"action": "cancel",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "pendingByThem",
+		"action": "decline",
+		"stored": "decline",
+		"offered": true
+	},
+	{
+		"state": "pendingByThem",
+		"action": "invite",
+		"stored": "accept",
+		"offered": true
+	},
+	{
+		"state": "pendingByThem",
+		"action": "remove",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "unconnected",
+		"action": "accept",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "unconnected",
+		"action": "cancel",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "unconnected",
+		"action": "decline",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "unconnected",
+		"action": "invite",
+		"stored": "invite",
+		"offered": true
+	},
+	{
+		"state": "unconnected",
+		"action": "remove",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "unknown",
+		"action": "accept",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "unknown",
+		"action": "cancel",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "unknown",
+		"action": "decline",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "unknown",
+		"action": "invite",
+		"stored": "refuse",
+		"offered": false
+	},
+	{
+		"state": "unknown",
+		"action": "remove",
+		"stored": "refuse",
+		"offered": false
+	}
+]

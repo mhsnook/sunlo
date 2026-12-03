@@ -20,7 +20,7 @@ import {
 	friendRequestActionsCollection,
 } from './collections'
 import { mapArrays } from '@/lib/utils'
-import { relationsFull, type RelationsFullType } from './live'
+import { friendSummaries, relationsFull, type RelationsFullType } from './live'
 import { friendState, storedAction, type FriendState } from './friendship'
 
 export const useRelationFriends = (): UseLiveQueryResult<
@@ -115,8 +115,14 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 	})
 	const current: ActionState =
 		state.uid_for === uid_for ? state : { uid_for, ...NO_ACTION_YET }
-	const { data: relation } = useOneRelation(uid_for)
-	const friendship = friendState(relation, uid_for)
+	const { data: summary, isReady } = useLiveQuery({
+		query: (q) =>
+			q
+				.from({ summary: friendSummaries })
+				.where(({ summary }) => eq(summary.uid, uid_for))
+				.findOne(),
+	})
+	const friendship = friendState({ isReady, summary }, uid_for)
 
 	const act = (action_type: FriendRequestResponseType) => {
 		if (!uid_by || current.isPending) return

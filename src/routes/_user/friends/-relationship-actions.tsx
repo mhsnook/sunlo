@@ -11,7 +11,9 @@ export function RelationshipActions({ uid_for }: { uid_for: uuid }) {
 	const userId = useUserId()
 	const action = useFriendRequestAction(uid_for)
 	const { state } = action
-	return !userId ? null : state.status === 'unconnected' ? (
+	return !userId ? null : state.status === 'unknown' ? (
+		<IconSizedLoader />
+	) : state.status === 'unconnected' ? (
 		<Button
 			data-testid="add-friend-button"
 			onClick={() => action.act('invite')}

@@ -58,7 +58,7 @@ function AcceptInvitePage() {
 
 	return (
 		<main className="w-app flex h-screen flex-col justify-center p-2 pb-20">
-			{isLoading ? (
+			{isLoading || friendRequest.state.status === 'unknown' ? (
 				<Loader />
 			) : (
 				<Card>
