@@ -26,6 +26,12 @@ skills:
 - task: "Reviewing or improving codebase architecture — surfacing shallow modules, deepening seams, improving testability and AI-navigability"
   load: ".claude/skills/improve-codebase-architecture/SKILL.md"
 
+- task: "Landing a branch — reviewing an open PR, fixing it, waiting for CI, and merging or closing it; or preparing a collecting branch for its merge to main"
+  load: ".claude/skills/sunlo-ship/SKILL.md"
+
+- task: "Cutting a release — version bump, CHANGELOG entry, tag"
+  load: ".claude/skills/sunlo-release-manager/SKILL.md"
+
 <!-- intent-skills:end -->
 
 docs:
@@ -48,10 +54,10 @@ docs:
 - task: "Working on the AI coach at /coach — its tools, turn loop, prompt or /api/coach"
   load: "src/features/coach/docs.md"
 
-- task: "Changing database schema, migrations, seeds, or RLS"
+- task: "Changing database schema, migrations, seeds, or RLS; opening a PR that carries a migration"
   load: "docs/database.md"
 
-- task: "Deciding whether a PR targets main or next-<version>; cutting a release; version bumps; production builds"
+- task: "Choosing a branch or merge method; what a merge to main deploys; previews; production builds"
   load: "docs/deployment.md"
 
 - task: "Changing the admin crew — apps/admin/worker/crew, apps/admin/.flue, apps/admin/shared/crew.ts, CrewRoom migrations, new agents"
@@ -85,7 +91,7 @@ pnpm run schema         # regenerate base.sql — review the diff carefully
 
 ## Hard rules
 
-- **Migrations only reach `main` via a `next-<version>` → `main` release merge.** Two questions before opening a PR: (1) branch created from `next-<version>`? → PR into it, no matter what you touched. (2) PR touches a migration file? → PR into it. Otherwise → `main`. Full strategy: `docs/deployment.md`.
+- **Each piece of work lands on `main` as one commit.** A feature, fix or chore branch is squash-merged into its target, `main` or a collecting branch (`develop/<topic>`). A collecting branch already holds one commit per PR, so it lands with a rebase or a merge commit. Never commit to `main` directly. Merging to `main` deploys: Workers Builds ships the app and the Supabase integration applies new migrations, a few seconds apart. Make migrations additive where you can, so that skew does no harm (`docs/database.md`). Branches and releases: `docs/deployment.md`.
 - **CI pushes are usually rejected.** GitHub refuses a push that changes `.github/workflows/` from a Claude session, because its token lacks the `workflow` scope. So hand CI changes to the maintainer as a patch in the chat (`git format-patch origin/main`), and they push it.
 - **Follow-up work after a merge goes on a NEW branch name, never the merged one.** Once a branch's PR merges, that branch is done — reusing its name re-attaches to the closed PR and clutters the branch list. Branch fresh off the default (`git checkout -B <new-name> origin/main`) and push that. The `guard-merged-branch-push.sh` pre-push hook enforces this.
 - **Never `vite build` without a populated `.env`.** Missing `VITE_SUPABASE_*` vars don't fail the build — they silently tree-shake the entire Supabase SDK (~640 KB) out of the bundle. Dummy-but-truthy values are fine; sanity-check with `grep -l GoTrueClient dist/client/assets/*.js`. Details: `docs/deployment.md`.
