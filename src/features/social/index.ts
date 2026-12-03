@@ -25,6 +25,14 @@ export {
 // Live collections — the friend-summary fold over the action log
 export { friendSummaries, relationsFull, type RelationsFullType } from './live'
 
+// The relationship state machine — mirrors validate_friend_request_action
+export {
+	friendState,
+	allowedActions,
+	storedAction,
+	type FriendState,
+} from './friendship'
+
 // Hooks
 export {
 	useRelationFriends,

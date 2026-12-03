@@ -53,19 +53,17 @@ stateDiagram-v2
 
 **Guards.** The BEFORE INSERT trigger `validate_friend_request_action` (base.sql) raises on every transition outside the diagram. An `invite` into a pending request from the other side is rewritten to `accept`. RLS on insert requires `uid_by = auth.uid()` and that the caller is one side of the pair.
 
-**Client.** `useFriendRequestAction` (`src/features/social/hooks.ts`) sorts the two uids, inserts without an optimistic write, and drops a second click while one is pending. The buttons for each state are in `src/routes/_user/friends/-relationship-actions.tsx` and `src/components/profile-with-relationship.tsx`. `src/routes/_user/accept-invite.tsx` offers accept and decline whatever the state is, and relies on the trigger to refuse.
+**Client.** `src/features/social/friendship.ts` holds the same rules as pure functions: `friendState` reads a summary into `unconnected`, `pending` (with `invitedBy`) or `friends`; `allowedActions` lists what each state offers; `storedAction` returns what the trigger would store, or its refusal. `friendship.test.ts` lists every state and action, so a change to the trigger needs the same change there. `useFriendRequestAction` (`src/features/social/hooks.ts`) returns the `state`, checks `storedAction` before it inserts, sorts the two uids, and inserts without an optimistic write. The buttons in `-relationship-actions.tsx`, `profile-with-relationship.tsx` and `accept-invite.tsx` all render from that `state`.
 
 **Terminal states.** None. A pair that is `unconnected` can always invite again.
 
+**Ordering.** The trigger takes a per-pair advisory lock before it reads the current state, so it checks concurrent actions one after the other. It stamps `created_at` with `clock_timestamp()`, whatever the client sent. The view breaks a tie in `created_at` by `id`, as the client fold does. Two `NOT VALID` check constraints keep each new row on its canonical pair key (`uid_less < uid_more`), with `uid_by` and `uid_for` as its two members.
+
 **Known gaps.**
 
-- No `CHECK (uid_less < uid_more)`. A reversed pair is a second pair key with its own history. `are_friends()` checks both orders, so a `remove` on one key leaves a friendship recorded on the other.
-- No check that the two uids differ, so a self-invite can be stored.
-- `created_at` is client-writable. The view orders only by `created_at desc`, so a row stamped in the future stays the newest row and freezes the pair.
-- The view breaks no ties, but the client fold breaks ties by `id`. Two actions in one transaction share `now()`, so the server and the client can disagree.
-- No lock. Two concurrent inserts are both validated against the same snapshot.
+- Rows written before `20261201120000_guard_friend_request_actions.sql` are not checked against the pair-key constraints until someone runs `validate constraint`. A reversed pair among them is a second pair key with its own history.
 - `remove` leaves existing `chat_message` rows readable. Only new messages check `are_friends`.
-- `profile-with-relationship.tsx` has no remove action for `friends`, unlike `-relationship-actions.tsx`.
+- `profile-with-relationship.tsx` has no remove action for `friends`, unlike `-relationship-actions.tsx`. This looks deliberate for a compact row.
 
 ## 2. Review session stage
 
