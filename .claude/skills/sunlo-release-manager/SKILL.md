@@ -1,6 +1,6 @@
 ---
 name: Sunlo Release Manager
-description: 'Cut a Sunlo release: list what shipped since the last tag, look for missing tests and seeds across it, write the CHANGELOG entry in its voice, bump the version, and tag. Separate from landing a collecting branch, which sunlo-ship prepares. Triggers: cut 0.37, prep the release, prepare a new release, write the changelog.'
+description: 'Cut a Sunlo release: list what shipped since the last tag, look for missing tests (or over-testing) and seeds across it, write the CHANGELOG entry in its voice, bump the version, and tag. Separate from landing features or collecting branches, which sunlo-ship prepares. Triggers: cut 0.37, cut a new release, prep the release, prepare a new release, write the changelog.'
 version: 3.0.0
 ---
 
@@ -8,7 +8,7 @@ version: 3.0.0
 
 A release names what already shipped. Every pull request is in production when it merges to `main`, so a release gates nothing: it is a version number, a changelog entry and a tag. Cut one whenever enough has shipped to name.
 
-A release is separate from a collecting branch (`next-0.37`). Landing a collecting branch is a deploy, and `sunlo-ship` prepares it. Cut a release before or after that, or with no collecting branch at all.
+A release is separate from a collecting branch (`develop/0.38`, `develop/some-bigger-feature`). Landing a collecting branch is a deploy, and `sunlo-ship` prepares it. Cut a release before or after that, or with no collecting branch at all. On a collecting branch, the release commit can be one un-squashed commit so it lands on main as one commit.
 
 ## 1. List what shipped
 
@@ -19,7 +19,7 @@ git fetch origin main --tags
 git log --oneline "$(git describe --tags --abbrev=0 origin/main)"..origin/main
 ```
 
-If a collecting branch is about to land, its commits belong in this release too: `git log --oneline origin/main..origin/next-<version>`.
+If a collecting branch is about to land, its commits belong in this release too: `git log --oneline origin/main..origin/develop/<name>`.
 
 ## 2. Look for gaps
 
@@ -28,6 +28,10 @@ Each pull request was reviewed on its own. Look across the whole range for what 
 - behavior that shipped without a test (`CLAUDE.md`: vitest for isolated logic, scenetest for browser flows)
 - new tables or columns without seed rows (`docs/database.md`, "Seed Data Conventions")
 - a manual step after a migration that nobody has done yet, such as a role password or a backfill
+- over-testing where we may have written more expensive tests in feature development than are needed to prevent regressions
+- un-documented state machines (see `docs/state-machines.md`)
+- cross-module architectural concerns not documented in `docs/architecture.md`
+- single-module implementation concerns inappropriately documented in `docs/architecture.md` -- keep that file high-level, propose other docs like `src/<feature-folder>/readme.md` or `docs/<concern>.md`
 
 ## 3. Write the changelog entry
 
@@ -46,23 +50,32 @@ _3 September, 2026_
 ### Migrations
 ```
 
-Use only the sections that have content, in that order. Tooling is for changes to how we build, run and develop the app (the package manager, CI, local scripts), not to the app itself.
+If you like, it's fine to use different headings, e.g. in a release where the vast majority of the work concerns a single feature area or milestone or epic, you might instead do this:
+
+```markdown
+_3 September, 2026_
+
+### New User Journey Management System
+
+- brief explanation (#234, #235, #236)
+- general outline (#237, #238, #239)
+
+### Refactors
+### Fixes
+### Migrations
+```
+
+Use only the sections that have content, and feel free to adapt the categories as you deem fit; take guidance more from previous releases, so our style evolves with the content. Tooling is for changes to how we build, run and develop the app (the package manager, CI, local scripts), not to the app itself.
 
 ### Keep it short
 
-**One or two sentences per bullet.** A third is a smell; reach for it only on exceedingly gnarly work. The PR is one click away — do not reconstruct its reasoning, its mechanism, or its call-site counts.
+**Use imperative commit-subject style for each bullet.** The PR is one click away — do not reconstruct its reasoning, its mechanism, or its call-site counts. The best bullet is "verb object location" with about 2 words for each part, and a PR number:
 
-The best bullet is three words and a PR number:
+✅ Add realtime threads to DMs #790
+✅ Finish soft deletes for public content #787
+✅ Exclude archived content from reading surfaces #794
 
-✅ Realtime threads #790
-✅ Finish soft deletes #787
-✅ #794 keeps archived phrases and translations off the reading surfaces.
-
-❌ Any of those plus the RLS-frame mechanics, the table names, the trigger names, the view names, and how many read sites changed.
-
-### Name the subject in every clause
-
-Write "`phrasesFull` drops archived rows and `phrasesComposed` keeps them" — never "the pair", "one of them", "both halves", "that one". A reader should not have to work out which thing a clause is about.
+**Name the subject in every clause.** Write "Drop archived rows from `phrasesFull` but not `phrasesComposed`" — not "the pair", "one of them", "both halves", "that one". A reader should not have to work out which thing a clause is about.
 
 ### Migrations: describe the change, not the schema
 
@@ -76,13 +89,13 @@ The filename carries the technical detail and a reader can open the file.
 
 Every important change should have tests, so tests alone are not news. Include the section only when the way we test changed — a scenetest upgrade that changes how assertions work — or when the range of coverage moved notably. One new unit test is one line, or nothing.
 
-✅ Added a new unit test to fail when a published table violates our soft-delete policy.
+✅ Added unit tests to fail when violating our soft-delete policy #621
 
 ## 4. Bump the version and tag
 
-Bump the minor version in `package.json` (`0.36.0` → `0.37.0`) unless the maintainer names one. Edit `package.json` only; `pnpm-lock.yaml` does not record the root version.
+Bump the minor version in `package.json` (`0.36.0` → `0.37.0`) unless the maintainer names a different type of version change. Edit `package.json` only; `pnpm-lock.yaml` does not record the root version.
 
-The bump and the changelog entry land like any other change: as a work branch into `main`, through `sunlo-ship`. If a collecting branch is about to land, they can go on that branch instead.
+The bump and the changelog entry land like any other change: as a feature branch into `main`, through `sunlo-ship`. If a collecting branch is about to land, they can go on that branch instead.
 
 Then tag the commit that carries the bump, and push the tag:
 

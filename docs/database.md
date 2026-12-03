@@ -22,6 +22,29 @@ pnpm db-reset      # supabase db reset
 
 The whole schema is one file, `supabase/schemas/base.sql`. Migrations live in `supabase/migrations/`, and seed files (`supabase/seeds/seed-*.sql`) load in alphabetical order.
 
+## Migrations that deploy safely
+
+A merge to `main` applies new migrations to production a few seconds before or after the new app goes live (`docs/deployment.md`). Some migrations are harmless. Others can lose data, cause downtime, or be impossible to undo, such as one that folds two tables' data together.
+
+1. **Make the migration additive where you can.** An additive migration works with the app version before it and the one after it, so the skew does no harm. These changes are additive:
+   - a new table, view, function or trigger
+   - a new column that is nullable or has a default
+   - a new index (on a large table, check how long the build locks it)
+   - a looser constraint or a wider RLS policy
+
+   These changes are not:
+   - dropping or renaming a column, table or function
+   - changing a column's type
+   - adding `not null` or a tighter check constraint to a column the app writes
+   - narrowing an RLS policy the app relies on
+
+   If the change cannot be additive and the skew would hurt users, land it through a collecting branch (`docs/deployment.md`, "Branches").
+
+2. **The migration has a green preview database.** The `Supabase Preview` check applies the migration to the pull request's preview branch. The scenetest suite in CI replays every migration on a local Supabase.
+3. **A person reviews the migration file**, and the regenerated `base.sql` and `src/types/supabase.ts`, before it reaches `main`.
+4. **New tables and columns have seed rows** ([Seed Data Conventions](#seed-data-conventions)).
+5. **The pull request description says how to undo the migration**, or says that it cannot be undone because it deletes data. It also lists any step a person must do by hand after the merge, such as setting a role's password or running a backfill script.
+
 ## Web sessions / no Docker: validating migrations natively
 
 The workflow above needs `supabase start`, which runs the stack as Docker
