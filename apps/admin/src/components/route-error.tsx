@@ -8,7 +8,10 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
 	return (
 		<main className="mx-auto w-full max-w-md space-y-4 px-4 pt-[15dvh]">
 			<ShowError show>
-				<p>This page did not load: {error.message}</p>
+				<p>
+					This page did not load:{' '}
+					{error instanceof Error ? error.message : String(error)}
+				</p>
 			</ShowError>
 			<div className="flex gap-2">
 				<Button

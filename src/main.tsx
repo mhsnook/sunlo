@@ -36,7 +36,7 @@ const router = createRouter({
 	),
 	defaultErrorComponent: ({ error, reset }) => (
 		<ShowError show={!!error}>
-			<p>Error: {error?.message}</p>
+			<p>Error: {error instanceof Error ? error.message : String(error)}</p>
 			<Button variant="red-soft" onClick={() => reset()}>
 				Refresh the page
 			</Button>
