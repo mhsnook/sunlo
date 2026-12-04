@@ -18,15 +18,7 @@ call stays editable.
 as an inert diff, edit the `INERT` list at the top of it — no workflow change,
 and no patch.
 
-## `pending-workflow-change.patch`
-
-A workflow change waiting for the maintainer, when one exists. Apply it from
-your own clone, then delete it:
-
-```bash
-git am .github/ci/pending-workflow-change.patch
-git rm .github/ci/pending-workflow-change.patch
-git commit -m "ci: drop the applied patch"
-```
-
-The file is absent when nothing is pending.
+A workflow change that still has to go through the maintainer belongs in the
+chat that produced it, as a diff they can read before applying. `*.gitignore`
+ignores `*.patch`, so a patch file dropped in this directory is invisible to
+`git add` and never reaches the branch.
