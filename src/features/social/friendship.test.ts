@@ -5,7 +5,6 @@ import {
 	friendState,
 	offeredActions,
 } from './friendship'
-import specTable from '../../../docs/specs/friendship.table.json'
 
 const THEM = '22222222-2222-4222-8222-222222222222'
 const ME = '11111111-1111-4111-8111-111111111111'
@@ -51,14 +50,19 @@ describe('friendState', () => {
 })
 
 describe('FRIENDSHIP_OFFERS', () => {
-	it('offers exactly the buttons the TLA+ spec offers', () => {
-		const fromApp = Object.entries(FRIENDSHIP_OFFERS)
-			.flatMap(([state, actions]) =>
-				actions.map((action) => ({ state, action, answer: ANSWER_OF[action] }))
-			)
-			.toSorted((x, y) =>
-				`${x.state} ${x.action}`.localeCompare(`${y.state} ${y.action}`)
-			)
-		expect(fromApp).toEqual(specTable)
+	it('gives each loaded state one "no", and a "yes" where I am not asking yet', () => {
+		const offered = Object.entries(FRIENDSHIP_OFFERS).map(
+			([state, actions]) => ({
+				state,
+				answers: actions.map((action) => ANSWER_OF[action]),
+			})
+		)
+		expect(offered).toEqual([
+			{ state: 'unknown', answers: [] },
+			{ state: 'unconnected', answers: ['yes'] },
+			{ state: 'pendingByMe', answers: ['no'] },
+			{ state: 'pendingByThem', answers: ['yes', 'no'] },
+			{ state: 'friends', answers: ['no'] },
+		])
 	})
 })

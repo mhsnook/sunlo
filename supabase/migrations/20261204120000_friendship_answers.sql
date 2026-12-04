@@ -3,7 +3,7 @@
 -- Each person owns one answer about the pair: "yes" (invite, accept) or "no"
 -- (cancel, decline, remove). A "yes" counts while it is newer than every
 -- "no" in the pair, and two people are friends when both have a "yes" that
--- counts. docs/specs/friendship.tla is the model of this design.
+-- counts.
 --
 -- 1. The validation trigger goes. The server stores every action, so the
 --    client can show an action before the server stores it.

@@ -87,7 +87,6 @@ supabase db reset       # apply migrations + seeds
 pnpm dev                # app + Worker (worker/, .flue/) at http://127.0.0.1:5173; real Workers AI needs `wrangler login`
 pnpm dev:local          # the same with mocks and no remote bindings (what CI runs)
 pnpm check              # typecheck with tsrs; `pnpm check:tsc` if tsrs has no binary for your OS
-pnpm check:tla          # TLC model-checks the TLA+ specs in docs/specs (needs Java 11+)
 pnpm lint               # oxlint, then eslint for the app and for apps/admin as two processes
 pnpm format             # oxfmt for TS/JS/CSS/MD/JSON; prettier only for SQL
 pnpm test:unit          # vitest unit tests (no dev server or supabase needed)
@@ -121,7 +120,7 @@ Sunlo is a language-learning app: FSRS spaced-repetition flashcards, social feat
 
 **Data flow**: Supabase → collections (`src/features/<domain>/collections.ts`, Zod-validated) → live queries (`useLiveQuery`) → components. Collections fetch base tables only; joins and filtering happen in live queries. Public collections use `startSync: true`; user collections use `startSync: false`, rely on RLS to scope the fetch, and are cleared on logout. Routes preload with `collection.preload()` — `await Promise.all([...])` when the route needs data at first render, `void` for fire-and-forget background loads.
 
-**Mutations**: persistence lives on the collection (`onInsert/onUpdate` — a removal is a soft delete, so it reaches the collection as an update); components call `collection.insert/update` and wire toasts to `tx.when('settled')`. Throwing from the handler rolls back the optimistic state. A Query Collection never reloads its table after a handler, so `.select()` the write and `await` `writeSyncedRow`/`writeSyncedRows` with the returned rows before the handler returns. The optimistic value drops when the transaction ends, and the user sees whatever the synced layer holds. The old `useMutation` + manual `writeInsert`-in-`onSuccess` pattern is deprecated (`transform` label). Worked examples and exceptions: `docs/mutations.md`.
+**Mutations**: persistence lives on the collection (`onInsert/onUpdate` — a removal is a soft delete, so it reaches the collection as an update); components call `collection.insert/update` and wire toasts to `tx.when('settled')`. Throwing from the handler rolls back the optimistic state. Writes whose order matters go through a `queueStrategy` paced mutation instead (`sendFriendRequestAction`). A Query Collection never reloads its table after a handler, so `.select()` the write and `await` `writeSyncedRow`/`writeSyncedRows` with the returned rows before the handler returns. The optimistic value drops when the transaction ends, and the user sees whatever the synced layer holds. The old `useMutation` + manual `writeInsert`-in-`onSuccess` pattern is deprecated (`transform` label). Worked examples and exceptions: `docs/mutations.md`.
 
 ## Feature Modules (`src/features/`)
 

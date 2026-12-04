@@ -26,15 +26,7 @@ export {
 export { friendSummaries, relationsFull, type RelationsFullType } from './live'
 
 // The relationship state and the buttons each state offers
-export {
-	ANSWER_OF,
-	FRIENDSHIP_OFFERS,
-	friendState,
-	friendStateKey,
-	offeredActions,
-	type FriendState,
-	type FriendStateKey,
-} from './friendship'
+export { friendState, type FriendState } from './friendship'
 
 // Hooks
 export {

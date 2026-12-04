@@ -18,7 +18,7 @@ References name a file and a symbol rather than a line, because lines move. `bas
 
 | Machine                                                            | Now                                                    | Ideal                                                          | Enforced by                      |
 | ------------------------------------------------------------------ | ------------------------------------------------------ | -------------------------------------------------------------- | -------------------------------- |
-| [1. Friendship](#1-friendship)                                     | Each person's answer, and a status read from both      | Friends only with both people's consent                        | RLS, checks, TLA+ model          |
+| [1. Friendship](#1-friendship)                                     | Each person's answer, and a status read from both      | Friends only with both people's consent                        | RLS, check constraints           |
 | [2. Review session stage](#2-review-session-stage)                 | A milestone log, an inferred stage, and an effect      | The stage only moves forward, and only from evidence           | Nothing                          |
 | [3. Review cursor](#3-review-cursor)                               | A persisted index per language and day                 | One cursor per user, inside the manifest                       | The UI disables buttons          |
 | [4. Card status](#4-card-status)                                   | Any status to any other, per direction                 | One defined status per phrase, changed in one place            | Nothing                          |
@@ -44,7 +44,7 @@ References name a file and a symbol rather than a line, because lines move. `bas
 
 ## 1. Friendship
 
-Two answers, one from each person, and a status read from both. `docs/specs/friendship.tla` models this machine, and `pnpm check:tla` checks the model with TLC.
+Two answers, one from each person, and a status read from both. `atlas/friends-refactored` models this design.
 
 **Storage.** An append-only log, `friend_request_action`, with actions from the enum `friend_request_response`. Each action is its writer's answer about the pair: `invite` and `accept` say "yes", and `decline`, `cancel` and `remove` say "no" (`ANSWER_OF` in `src/features/social/friendship.ts`). Clients cannot update or delete rows.
 
@@ -77,17 +77,17 @@ stateDiagram-v2
 **Ideal.**
 
 - [x] A person can only act as themselves, on a pair they belong to. RLS on insert.
-- [x] Friends means both people said "yes" after the newest "no" from either of them. The rule in `friend_summary` and the fold; `ConsentRespected` in the spec.
-- [x] Once a person's "no" is stored, their earlier "yes" does not count, whatever the other person sends and stamps. `NoStands` in the spec, with a client that lies about its answers and stamps.
+- [x] Friends means both people said "yes" after the newest "no" from either of them. The rule in `friend_summary` and the fold; `friend-summary-fold.test.ts`.
+- [x] Once a person's "no" is stored, their earlier "yes" does not count, whatever the other person sends and stamps. A back-dated stamp only weakens its writer's own answer, and a future one is capped.
 - [x] The database refuses a reversed pair and a self-invite. `friend_request_action_canonical_pair` and `friend_request_action_parties`, for new rows.
 - [x] The server sets the order of actions. `cap_friend_request_action_created_at`.
 - [x] The view and the client fold break ties the same way: by `created_at`, then `id`.
 - [x] Concurrent actions need no lock. The status depends only on the stamps, so a cancel that races an accept leaves the accepter asking, never friends.
-- [x] The client offers only the buttons the spec offers. `friendship.test.ts` checks `FRIENDSHIP_OFFERS` against the table TLC prints.
+- [ ] The components choose their buttons from `offeredActions(state)`. Today the three components choose them by hand, and `FRIENDSHIP_OFFERS` only gates `act()`.
 - [x] A client's own actions reach the server in the order the person took them. `queueStrategy` in `sendFriendRequestAction`.
-- [x] Both people converge on the status the log holds, whatever order realtime delivers rows in. `Converges` in the spec.
+- [x] Both people converge on the status the log holds, whatever order realtime delivers rows in. The status depends only on the set of rows, not their arrival order.
 - [ ] Existing rows satisfy the check constraints. They are `NOT VALID`, so rows from before the migration are not checked. Run `alter table friend_request_action validate constraint ...` once a query finds no bad rows.
-- [ ] A client shows only a status the log has. Today a client shows its own action before the server stores it, and the other person's rows arrive late, so it can briefly show a status the log never had (`ShowsTheLog` fails in the spec). This is accepted: the client renders incomplete data, and it catches up.
+- [ ] A client shows only a status the log has. Today a client shows its own action before the server stores it, and the other person's rows arrive late, so it can briefly show a status the log never had. This is accepted: the client renders incomplete data, and it catches up.
 - [ ] Decide whether `remove` hides earlier messages. Today existing `chat_message` rows stay readable, and only new messages check `are_friends`.
 - [ ] Decide whether the compact row in `profile-with-relationship.tsx` offers remove, as `-relationship-actions.tsx` does.
 

@@ -21,7 +21,12 @@ import {
 } from './collections'
 import { mapArrays } from '@/lib/utils'
 import { friendSummaries, relationsFull, type RelationsFullType } from './live'
-import { friendState, offeredActions, type FriendState } from './friendship'
+import {
+	ANSWER_OF,
+	friendState,
+	offeredActions,
+	type FriendState,
+} from './friendship'
 
 export const useRelationFriends = (): UseLiveQueryResult<
 	RelationsFullType[]
@@ -151,7 +156,16 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 						? { ...prev, isPending: false }
 						: prev
 				)
-				const toast = FRIEND_ACTION_TOAST[action_type]
+				// A "yes" makes friends only if the other person's "yes" still
+				// counts; if they withdrew it meanwhile, this one asks them instead.
+				const status = friendSummaries.get(`${uid_less}--${uid_more}`)?.status
+				const outcome =
+					ANSWER_OF[action_type] === 'no'
+						? action_type
+						: status === 'friends'
+							? 'accept'
+							: 'invite'
+				const toast = FRIEND_ACTION_TOAST[outcome]
 				if (toast.tone === 'success') toastSuccess(toast.text)
 				else toastNeutral(toast.text)
 			},

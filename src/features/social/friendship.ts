@@ -37,7 +37,7 @@ export function friendState(
 	}
 }
 
-/** The spec's name for each state, as in `docs/specs/friendship.tla`. */
+/** One name per state, with the direction of a pending request in it. */
 export type FriendStateKey =
 	| 'unknown'
 	| 'unconnected'
@@ -64,10 +64,8 @@ export const ANSWER_OF = {
 } as const satisfies Record<FriendRequestResponseType, 'yes' | 'no'>
 
 /**
- * The buttons each state shows. The server stores any action, so this table
- * is the only thing that decides which ones a person can take.
- * `friendship.test.ts` checks it against the table TLC prints from
- * `docs/specs/friendship.tla`.
+ * The buttons each state offers. The server stores any action, so the client
+ * is the only place that decides which ones a person can take.
  */
 export const FRIENDSHIP_OFFERS = {
 	unknown: [],

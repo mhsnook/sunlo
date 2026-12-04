@@ -49,7 +49,7 @@ export const friendRequestActionsCollection = createCollection(
  * Record one friend request action. The action shows at once, and the queue
  * sends one action at a time, in the order they were taken: if an invite and
  * the cancel after it reached the server in the other order, the invite
- * would stand (`NoStands` in docs/specs/friendship.tla).
+ * would stand.
  *
  * The server stores every action, so nothing here expects a refusal. A
  * network or RLS failure still rejects the transaction, which rolls the

@@ -33,15 +33,19 @@ type ColumnRef = Parameters<typeof concat>[0]
 const actionSortKey = (action: { created_at: ColumnRef; id: ColumnRef }) =>
 	concat(action.created_at, '|', action.id)
 
-const YES = ['invite', 'accept']
-const NO = ['decline', 'cancel', 'remove']
+const actionsAnswering = (answer: 'yes' | 'no') =>
+	(Object.keys(ANSWER_OF) as Array<keyof typeof ANSWER_OF>).filter(
+		(action) => ANSWER_OF[action] === answer
+	)
+const YES = actionsAnswering('yes')
+const NO = actionsAnswering('no')
 
 /**
  * Fold the friend-request action log into one summary row per pair — the same
  * shape the `friend_summary` view returns, computed locally.
  *
  * Each action is its writer's answer about the pair, and a "yes" counts while
- * it is newer than every "no" in the pair (`docs/specs/friendship.tla`). So
+ * it is newer than every "no" in the pair. So
  * the fold needs, per pair, the newest action, the newest "no", and each
  * person's newest "yes". An aggregate over an empty `caseWhen` reads `''`,
  * which sorts before every key.

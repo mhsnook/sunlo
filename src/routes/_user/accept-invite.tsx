@@ -202,12 +202,12 @@ const ShowInviteClosed = () => (
 	</Callout>
 )
 
-/** They withdrew their invitation, so your answer now asks them instead. */
+/** Only you are asking: they withdrew their invitation, or never sent one. */
 const ShowRequestSent = () => (
 	<Callout>
 		<p>
-			This invitation was cancelled, so we sent them your friend request
-			instead.
+			This invitation is no longer open, so your answer was sent to them as a
+			friend request.
 		</p>
 		<Link to="/friends" className={buttonVariants({ variant: 'neutral' })}>
 			Go to your friends
