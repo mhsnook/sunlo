@@ -113,22 +113,9 @@ Join and upvote tables all use the first shape with `deleted` rather than `archi
 
 ## Admin reads (`admin_reader`)
 
-The admin dashboard lives in its own repository and reads this database directly: its Worker runs the dashboard's SQL connected as `admin_reader`, through Supabase's transaction pooler. A new chart there needs no migration here, and an admin read never gets an RPC.
+`admin_reader` makes usage data available to a first-party analytics app, which lives in its own repository and queries this database directly. The role is read-only and carries `bypassrls`, so it can count across every user's rows. This repository owns it, because the role is schema.
 
-This repository still owns the role, because the role is schema. Three migrations define it:
-
-- `20261023120000_admin_reader_role.sql` creates it and sets the grants
-- `20261124120000_hide_feedback_text_from_admin_reader.sql` hides `feedback.text`
-- `20261125120000_anonymous_visitors.sql` grants `feedback.source`
-
-The role is `login noinherit bypassrls`, with `default_transaction_read_only = on`. Every `uid` table has RLS, so `bypassrls` is what lets the dashboard count across every user's rows, and the read-only setting blocks a write even inside a function the role could call. The role gets no password in the migration — the owner sets one in the SQL editor after the release.
-
-Two rules follow for a new table:
-
-1. A new table in `public` inherits `select` automatically, through `alter default privileges`. That is the intent: the dashboard can count it the day it ships.
-2. If the table holds text that people wrote to each other, revoke `select` on the table and grant only the columns that counting needs. `chat_message`, `notification`, `user_client_event` and `feedback` all do this; `db_meta` is revoked outright.
-
-`auth.users` belongs to `supabase_auth_admin`, so no migration here can grant on it. The role reads four of its columns through `admin.user_account`, a view in the `admin` schema rather than `public`, which keeps it out of PostgREST.
+A new table in `public` inherits `select` automatically, through `alter default privileges`. If the table holds text that people wrote to each other, revoke `select` on the table and grant only the columns that counting needs, as `chat_message` and `feedback` do.
 
 ## User Data Management
 
