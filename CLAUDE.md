@@ -32,6 +32,9 @@ skills:
 - task: "Cutting a release — version bump, CHANGELOG entry, tag"
   load: ".claude/skills/sunlo-release-manager/SKILL.md"
 
+- task: "Documenting a state machine from docs/state-machines.md as a checked spec in atlas/<feature>, hammering it against Postgres, or redesigning it spec-first"
+  load: ".claude/skills/sunlo-state-atlas/SKILL.md"
+
 <!-- intent-skills:end -->
 
 docs:

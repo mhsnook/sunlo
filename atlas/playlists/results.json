@@ -1,0 +1,102 @@
+{
+	"feature": "playlists",
+	"title": "Sunlo playlists: one playlist, one phrase link, its upvotes",
+	"states": {
+		"total": 540,
+		"ok": 50,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 24,
+		"nopath": 144,
+		"db": 178,
+		"breach": 144
+	},
+	"invariants": [
+		{
+			"name": "CountIsRight",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 90
+		},
+		{
+			"name": "OwnerChoosesPhrases",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 72
+		},
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		}
+	],
+	"database": {
+		"attempts": 2250,
+		"matchSpec": 2250,
+		"unnamedActions": 10,
+		"columnWrites": 30,
+		"probes": 2,
+		"races": 2
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "UpvoteB: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RestoreLinkA: A removed phrase stays removed; adding it again makes a new link."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "ErasePlaylistA: A playlist is only ever flagged as removed, never erased."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseLinkA: A phrase link is only ever flagged as removed, never erased."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseUpvoteB: An upvote is only ever switched off, never erased."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "LinkB: Only a playlist's owner adds phrases to it; the app shows the controls to the owner only."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "UnlinkByB: Only a playlist's owner removes phrases from it."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase_playlist: created_at on insert/update, upvote_count on insert/update, deleted on insert, updated_at on insert, lang on update, the whole row on delete"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "playlist_phrase_link: created_at on insert/update, deleted on insert, id on update, phrase_id on update, playlist_id on update, the whole row on delete"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase_playlist_upvote: created_at on insert, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "Add the same phrase twice"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a phrase link onto someone else's playlist"
+		}
+	],
+	"held": [
+		"A removed playlist stays removed.",
+		"Only its owner can remove a playlist.",
+		"Nobody can vote in another person's name.",
+		"Nobody can change another person's vote.",
+		"13 undeclared column writes refused or overridden by the server",
+		"Race: Two tabs upvote for the first time at once",
+		"Race: Two tabs un-upvote at once"
+	]
+}
