@@ -1,0 +1,4 @@
+3a pending(a invited); t1=b accepts (started first), t2=a cancels: {"results":{"second":"cancel","first":"REJECTED Cannot accept: no pending friend request"},"finalStatus":"unconnected","log":["a:invite","a:cancel"]}
+3b pending(a invited); t1=a cancels (started first), t2=b accepts: {"results":{"second":"accept","first":"REJECTED Cannot cancel: no pending friend request"},"finalStatus":"friends","log":["a:invite","b:accept"]}
+3c unconnected; t1=a invites, t2=b invites (mutual): {"results":{"second":"invite","first":"accept"},"finalStatus":"pending","log":["a:accept","b:invite"]}
+3d friends; t1=a removes, t2=b removes: {"results":{"second":"remove","first":"REJECTED Cannot remove: not currently friends"},"finalStatus":"unconnected","log":["a:invite","b:accept","b:remove"]}

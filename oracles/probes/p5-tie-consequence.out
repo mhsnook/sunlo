@@ -1,0 +1,5 @@
+a sends [invite, cancel] in one request -> [ 'invite', 'cancel' ]
+friend_summary now                       -> { status: 'pending', most_recent_action_type: 'invite' }
+a invites again (the app shows "unconnected" if its fold picked the cancel) -> REFUSED: Friend request already sent
+b invites                                -> [ 'accept' ]
+friend_summary now                       -> { status: 'friends', most_recent_action_type: 'accept' }

@@ -1,0 +1,4 @@
+pending(a invited): b accept || a cancel    {"res":{"b a accept":"accept","a b cancel":"cancel"},"status":"unconnected","log":["a:invite","b:accept","a:cancel"]}
+pending(a invited): a cancel || b accept    {"res":{"a b cancel":"cancel","b a accept":"accept"},"status":"friends","log":["a:invite","a:cancel","b:accept"]}
+unconnected: a invite || b invite           {"res":{"a b invite":"invite","b a invite":"invite"},"status":"pending","log":["a:invite","b:invite"]}
+unconnected: a invite || a invite (2 tabs)   {"res":{"a b invite":"invite"},"status":"pending","log":["a:invite","a:invite"]}

@@ -1,0 +1,17 @@
+2a self-invite                                               {"ok":true,"stored":"invite"}
+2a self-accept after self-invite                             {"ok":false,"error":"Cannot accept your own friend request"}
+2a friend_summary row for (A,A)                              [{"status":"pending"}]
+2b sorted-key status                                         {"status":"friends","most_recent_uid_by":"2a32f65e-a496-4afc-abd3-798d8e6d9ec5"}
+2b B invites A under reversed key                            {"ok":true,"stored":"invite"}
+2b A removes under sorted key                                {"ok":true,"stored":"remove"}
+2b friend_summary rows for {A,B}                             ["27ad--2a32:unconnected","2a32--27ad:pending"]
+2b are_friends(A,B) after A removed B                        false
+2c B invites, stamped 1 day ahead                            {"ok":true,"stored":"invite"}
+2c B cancels now                                             {"ok":true,"stored":"cancel"}
+2c status after cancel                                       "pending"
+2c A accepts now                                             {"ok":true,"stored":"accept"}
+2c status after accept                                       "pending"
+2c are_friends                                               false
+2d invite then cancel in one txn: cancel result              {"ok":true,"stored":"cancel"}
+2d created_at of both rows equal?                            true
+2d friend_summary status (cancel was last)                   "pending"
