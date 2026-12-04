@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { createOptimisticAction } from '@tanstack/db'
 
 import supabase from '@/lib/supabase-client'
+import { writeSyncedRow } from '@/lib/collections/synced-row'
 import { MarkdownHint } from '@/components/comments/comment-dialog'
 import { useUserId } from '@/lib/use-auth'
 import { useInvalidateFeed } from '@/features/feed/hooks'
@@ -64,7 +65,7 @@ const createRequest = createOptimisticAction<CreateInput>({
 		})
 		// The auto-upvote trigger created the upvote row server-side; the
 		// local schema is just { request_id }, no need to fetch it back.
-		await phraseRequestUpvotesCollection.utils.writeInsert({
+		await writeSyncedRow(phraseRequestUpvotesCollection, {
 			request_id: id,
 			deleted: false,
 		})

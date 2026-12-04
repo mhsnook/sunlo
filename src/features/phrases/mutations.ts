@@ -159,7 +159,8 @@ export const createPhraseWithTranslation =
 				updated_at: now,
 			})
 			if (cards.length)
-				await cardsCollection.utils.writeInsert(
+				await writeSyncedRows(
+					cardsCollection,
 					cards.map((c) => ({
 						id: c.id,
 						phrase_id: phraseId,
@@ -389,7 +390,7 @@ export const bulkAddPhrases = createOptimisticAction<BulkAddPhrasesInput>({
 				updated_at: now,
 			}))
 		)
-		if (newCards.length) await cardsCollection.utils.writeInsert(newCards)
+		if (newCards.length) await writeSyncedRows(cardsCollection, newCards)
 		await writeSyncedRows(
 			phraseTagLinksCollection,
 			phrases.flatMap((p) =>

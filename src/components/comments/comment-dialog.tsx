@@ -463,10 +463,9 @@ export const createComment = createOptimisticAction<CreateCommentInput>({
 		}
 		const comment = RequestCommentSchema.parse(result.request_comment)
 		await commentsCollection.utils.writeInsert(comment)
-		await commentUpvotesCollection.utils.writeInsert({
-			comment_id: comment.id,
-			deleted: false,
-		})
+		await writeSyncedRows(commentUpvotesCollection, [
+			{ comment_id: comment.id, deleted: false },
+		])
 		if (result.comment_phrase_links.length)
 			await commentPhraseLinksCollection.utils.writeInsert(
 				result.comment_phrase_links.map((link) =>

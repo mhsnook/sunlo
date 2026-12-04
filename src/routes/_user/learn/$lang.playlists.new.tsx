@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Tables } from '@/types/supabase'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 import supabase from '@/lib/supabase-client'
+import { writeSyncedRow } from '@/lib/collections/synced-row'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -116,7 +117,7 @@ function NewPlaylistPageContent() {
 			await playlistPhraseLinksCollection.utils.writeInsert(
 				data.links.map((link) => PlaylistPhraseLinkSchema.parse(link))
 			)
-			await phrasePlaylistUpvotesCollection.utils.writeInsert({
+			await writeSyncedRow(phrasePlaylistUpvotesCollection, {
 				playlist_id: data.playlist.id,
 				deleted: false,
 			})
