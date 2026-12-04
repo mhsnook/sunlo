@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+	cardsRemaining,
 	completeScreen,
 	currentStage,
 	isSessionDone,
@@ -79,6 +80,28 @@ describe('completeScreen', () => {
 
 	it('is done when nothing is left', () => {
 		expect(completeScreen(4, { unreviewed: 0, again: 0 })).toBe('done')
+	})
+})
+
+describe('cardsRemaining', () => {
+	it('counts the unreviewed cards while the go-back pass is on offer', () => {
+		expect(cardsRemaining(1, { unreviewed: 3, again: 2 })).toBe(3)
+		expect(cardsRemaining(2, { unreviewed: 1, again: 0 })).toBe(1)
+	})
+
+	it('counts the Again cards once every card has been seen', () => {
+		expect(cardsRemaining(1, { unreviewed: 0, again: 2 })).toBe(2)
+		expect(cardsRemaining(2, { unreviewed: 0, again: 4 })).toBe(4)
+	})
+
+	it('counts the Again cards from the again round on', () => {
+		expect(cardsRemaining(3, { unreviewed: 5, again: 2 })).toBe(2)
+		expect(cardsRemaining(4, { unreviewed: 0, again: 1 })).toBe(1)
+	})
+
+	it('is 0 when the session is done', () => {
+		expect(cardsRemaining(1, { unreviewed: 0, again: 0 })).toBe(0)
+		expect(cardsRemaining(5, { unreviewed: 3, again: 2 })).toBe(0)
 	})
 })
 

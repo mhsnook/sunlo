@@ -62,6 +62,16 @@ export function completeScreen(
 	return 'again'
 }
 
+/** How many cards the learner has left today, in the pass they are on. */
+export function cardsRemaining(
+	stage: ReviewStages,
+	progress: SessionProgress
+): number {
+	const screen = completeScreen(stage, progress)
+	if (screen === 'done') return 0
+	return screen === 'go-back' ? progress.unreviewed : progress.again
+}
+
 export type StageDecision =
 	/** Go back for the cards skipped in the first pass. */
 	| 'go-back'

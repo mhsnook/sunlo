@@ -20,6 +20,7 @@ import { calculateFSRS, type Score } from './fsrs'
 import type { CardDirectionType } from '@/features/deck/schemas'
 import { type ManifestEntry } from './manifest'
 import {
+	cardsRemaining,
 	completeScreen,
 	currentStage,
 	isSessionDone,
@@ -515,7 +516,5 @@ export function useActiveReviewRemaining(
 	const { data } = useReviewsTodayStats(lang, day_session)
 
 	if (!data?.count) return null
-	if (data.done) return 0
-	if (data.stage >= 3) return data.again
-	return data.unreviewed
+	return cardsRemaining(data.stage, data)
 }
