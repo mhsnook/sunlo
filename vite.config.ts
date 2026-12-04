@@ -146,6 +146,14 @@ export default defineConfig(({ command, mode }) => {
 										name: 'lucide-vendor',
 										test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
 									},
+									{
+										name: 'tanstack-db-vendor',
+										test: /[\\/]node_modules[\\/]@tanstack[\\/](db|db-ivm|react-db|query-db-collection)[\\/]/,
+									},
+									{
+										name: 'router-vendor',
+										test: /[\\/]node_modules[\\/]@tanstack[\\/](router-core|react-router|history)[\\/]/,
+									},
 								],
 							},
 						},
