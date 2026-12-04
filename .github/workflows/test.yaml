@@ -14,43 +14,40 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
-  # A pull request that touches only the admin app skips scenetest, which
-  # tests the main app; the delta checks in pr-checks.yaml run on every PR.
-  # The gate is a job-level `if`, not a workflow-level `paths` filter: a job
-  # skipped by `if` reports success, so a required check never waits, while a
-  # workflow skipped by `paths` leaves the check pending forever.
+  # Decides whether scenetest runs for this pull request. The rule lives in
+  # .github/ci/should-run-scenetest.mjs, not here: a Claude session cannot push
+  # .github/workflows/, so keeping the predicate outside it keeps the predicate
+  # editable. This job reads env vars Actions sets itself, with no `${{ }}`
+  # interpolation into the shell.
+  #
+  # The gate is a job-level `if` on scenetest, not a workflow-level `paths`
+  # filter: a job skipped by `if` reports success, so a required check never
+  # waits, while a workflow skipped by `paths` leaves the check pending forever.
+  #
+  # The delta checks in pr-checks.yaml stay unconditional, because oxfmt
+  # formats markdown and a prose PR can carry formatting debt like any other.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       pull-requests: read
     outputs:
-      app: ${{ steps.files.outputs.app }}
+      scenetest: ${{ steps.decide.outputs.scenetest }}
 
     steps:
-      - id: files
+      - uses: actions/checkout@v4
+
+      - id: decide
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          if [ "${{ github.event_name }}" != pull_request ]; then
-            echo app=true >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          gh api --paginate "repos/${{ github.repository }}/pulls/$PR/files" \
-            --jq '.[].filename' > /tmp/pr-files.txt
-          if grep -v '^apps/admin/' /tmp/pr-files.txt | grep -q .; then
-            echo app=true >> "$GITHUB_OUTPUT"
-          else
-            echo app=false >> "$GITHUB_OUTPUT"
-          fi
+        run: node .github/ci/should-run-scenetest.mjs >> "$GITHUB_OUTPUT"
 
   scenetest:
     # Playwright 1.58 cannot install Chromium on ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.scenetest == 'run'
     permissions:
       pull-requests: write
 

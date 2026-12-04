@@ -72,7 +72,6 @@ function workerPlugins(
 	]
 }
 
-// The admin app's crew room reads this file to see which commit is live.
 // Workers Builds sets WORKERS_CI_COMMIT_SHA.
 const versionFile: Plugin = {
 	name: 'sunlo-version-file',
@@ -116,6 +115,9 @@ export default defineConfig(({ command, mode }) => {
 			// every chunk it already requested.
 			client: {
 				optimizeDeps: {
+					// By default the scan crawls every .html in the repo, and one that
+					// fails to resolve (packages/state-atlas/viewer) aborts the scan.
+					entries: ['index.html'],
 					// Injected by the scenetest plugin, so no source file imports it.
 					include: ['@scenetest/checks/panel'],
 				},
@@ -205,7 +207,7 @@ export default defineConfig(({ command, mode }) => {
 			include: [
 				'src/**/*.test.ts',
 				'worker/**/*.test.ts',
-				'apps/admin/{worker,src}/**/*.test.ts',
+				'.github/ci/**/*.test.mjs',
 			],
 		},
 	}

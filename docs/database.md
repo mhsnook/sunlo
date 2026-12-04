@@ -111,6 +111,12 @@ Join and upvote tables all use the first shape with `deleted` rather than `archi
   .eq('uid', userId!)
   ```
 
+## Admin reads (`admin_reader`)
+
+`admin_reader` makes usage data available to a first-party analytics app, which lives in its own repository and queries this database directly. The role is read-only and carries `bypassrls`, so it can count across every user's rows. This repository owns it, because the role is schema.
+
+A new table in `public` inherits `select` automatically, through `alter default privileges`. If the table holds text that people wrote to each other, revoke `select` on the table and grant only the columns that counting needs, as `chat_message` and `feedback` do.
+
 ## User Data Management
 
 - **Profile data**: Attach to Profile table (username, avatar, preferred languages)
