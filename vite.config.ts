@@ -72,7 +72,6 @@ function workerPlugins(
 	]
 }
 
-// The admin app's crew room reads this file to see which commit is live.
 // Workers Builds sets WORKERS_CI_COMMIT_SHA.
 const versionFile: Plugin = {
 	name: 'sunlo-version-file',
@@ -202,11 +201,7 @@ export default defineConfig(({ command, mode }) => {
 			},
 		},
 		test: {
-			include: [
-				'src/**/*.test.ts',
-				'worker/**/*.test.ts',
-				'apps/admin/{worker,src}/**/*.test.ts',
-			],
+			include: ['src/**/*.test.ts', 'worker/**/*.test.ts'],
 		},
 	}
 })
