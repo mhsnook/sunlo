@@ -21,7 +21,7 @@ trap 'rm -rf "$META"' EXIT
 
 # tlc <config> <module>: prints TLC's output and returns its exit code.
 tlc() {
-	java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -nowarning -workers auto \
+	java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -nowarning -noGenerateSpecTE -workers auto \
 		-metadir "$META/$1" -config "$1.cfg" "$2.tla" 2>&1 | grep -v '^Picked up'
 	return "${PIPESTATUS[0]}"
 }
