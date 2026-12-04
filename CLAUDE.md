@@ -57,6 +57,9 @@ docs:
 - task: "Changing a status, phase, stage or lifecycle flag (friendship, review stage, card status, soft delete, auth phases) or the guards on its transitions"
   load: "docs/state-machines.md"
 
+- task: "Documenting or redesigning a state machine as a checked spec — atlas/<feature>, the atlas commands, the explorer"
+  load: "packages/state-atlas/README.md"
+
 - task: "Changing database schema, migrations, seeds, or RLS; opening a PR that carries a migration"
   load: "docs/database.md"
 

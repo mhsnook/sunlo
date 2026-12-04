@@ -78,6 +78,20 @@ export default [
 		},
 	},
 	{
+		files: ['packages/state-atlas/**/*.ts', 'atlas/**/*.ts'],
+		languageOptions: {
+			ecmaVersion: 2023,
+			sourceType: 'module',
+			parser: tseslint.parser,
+			globals: { ...globals.node },
+		},
+		plugins: { '@typescript-eslint': tseslint.plugin },
+		rules: {
+			...js.configs.recommended.rules,
+			...tseslint.plugin.configs['recommended'].rules,
+		},
+	},
+	{
 		files: ['worker/**/*.ts', '.flue/**/*.ts'],
 		languageOptions: {
 			ecmaVersion: 2022,
