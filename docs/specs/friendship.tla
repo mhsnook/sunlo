@@ -196,4 +196,34 @@ NoActionFromUnknown ==
 Converges ==
     <>[](\A u \in Users : loaded[u] /\ seen[u] = 1..Len(log))
 
+-----
+(* Per-person answers (friendship_answers.tla) read today's log the same   *)
+(* way, so a move to that design needs no data migration.                  *)
+
+IsYes(t) == t \in {"invite", "accept"}
+
+\* Person p's answer after the first n rows: the value of p's newest row,
+\* its position, and the position of p's newest "no".
+AnswerOf(p, n) ==
+    LET mine == {i \in 1..n : log[i].by = p}
+        nos == {i \in mine : ~IsYes(log[i].type)}
+    IN [value |-> IF mine = {} THEN "none"
+                  ELSE IF IsYes(log[Max(mine)].type) THEN "yes" ELSE "no",
+        at |-> IF mine = {} THEN 0 ELSE Max(mine),
+        lastNoAt |-> IF nos = {} THEN 0 ELSE Max(nos)]
+
+Asking(v, w) == v.value = "yes" /\ v.at > w.lastNoAt
+
+AnswerStatus(u, n) ==
+    LET mine == AnswerOf(u, n)
+        theirs == AnswerOf(CHOOSE v \in Users : v /= u, n)
+    IN IF Asking(mine, theirs) /\ Asking(theirs, mine) THEN "friends"
+       ELSE IF Asking(mine, theirs) THEN "pendingByMe"
+       ELSE IF Asking(theirs, mine) THEN "pendingByThem"
+       ELSE "unconnected"
+
+\* Every prefix of every log the trigger allows reads the same both ways.
+SameAsAnswers ==
+    \A u \in Users, n \in 0..Len(log) :
+        StateOf(u, 1..n) = AnswerStatus(u, n)
 =============================================================================
