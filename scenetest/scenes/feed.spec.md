@@ -27,10 +27,11 @@ learner:
 - see feed-item-playlist [team.full_playlist_for_edits]
 - up
 - click feed-item-playlist [team.full_playlist_for_edits] upvote-playlist-button
-- up
+- seeToast toast-success
 - see feed-item-playlist [team.full_playlist_for_edits]
 - up
 - click feed-item-playlist [team.full_playlist_for_edits] upvote-playlist-button
+- seeToast toast-success
 
 # learner upvotes a playlist the moment the feed renders it
 

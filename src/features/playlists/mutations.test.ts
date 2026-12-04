@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, vi } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
 import { phrasePlaylistUpvotesCollection } from './collections'
 import { togglePlaylistUpvote } from './mutations'
 
@@ -72,15 +72,55 @@ beforeAll(async () => {
 	await phrasePlaylistUpvotesCollection.preload()
 })
 
+beforeEach(() => {
+	server.state.calls = []
+})
+
+const serverRow = (playlistId: string) =>
+	server.state.rows.find((row) => row.playlist_id === playlistId)
+
+const upsertStarted = () =>
+	vi.waitFor(() => expect(server.state.calls).toEqual(['upsert']))
+
 describe('togglePlaylistUpvote', () => {
-	it('holds a second toggle until the first toggle persists', async () => {
+	it('sends one upsert for one toggle', async () => {
+		const playlistId = crypto.randomUUID()
+		const tx = togglePlaylistUpvote(playlistId)
+		expect(phrasePlaylistUpvotesCollection.get(playlistId)?.deleted).toBe(false)
+
+		await upsertStarted()
+		server.state.releaseUpsert()
+		await tx.when('settled')
+
+		expect(server.state.calls).toEqual(['upsert'])
+		expect(serverRow(playlistId)?.deleted).toBe(false)
+		expect(phrasePlaylistUpvotesCollection.get(playlistId)?.deleted).toBe(false)
+	})
+
+	it('sends nothing when two quick toggles cancel out', async () => {
 		const playlistId = crypto.randomUUID()
 		const first = togglePlaylistUpvote(playlistId)
 		const second = togglePlaylistUpvote(playlistId)
-
+		expect(second).toBe(first)
 		expect(phrasePlaylistUpvotesCollection.get(playlistId)?.deleted).toBe(true)
-		await vi.waitFor(() => expect(server.state.calls).toEqual(['upsert']))
-		await new Promise((resolve) => setTimeout(resolve, 20))
+
+		await first.when('settled')
+
+		expect(server.state.calls).toEqual([])
+		expect(serverRow(playlistId)).toBeUndefined()
+		expect(phrasePlaylistUpvotesCollection.has(playlistId)).toBe(false)
+	})
+
+	it('holds a later toggle until the toggle in flight persists', async () => {
+		const playlistId = crypto.randomUUID()
+		const first = togglePlaylistUpvote(playlistId)
+		await upsertStarted()
+
+		const second = togglePlaylistUpvote(playlistId)
+		expect(second).not.toBe(first)
+		// Longer than the debounce wait: the second toggle is now eligible, and
+		// only the upsert in flight holds it back.
+		await new Promise((resolve) => setTimeout(resolve, 450))
 		expect(server.state.calls).toEqual(['upsert'])
 
 		server.state.releaseUpsert()
@@ -88,9 +128,7 @@ describe('togglePlaylistUpvote', () => {
 		await second.when('settled')
 
 		expect(server.state.calls).toEqual(['upsert', 'update'])
-		expect(server.state.rows).toEqual([
-			{ playlist_id: playlistId, deleted: true },
-		])
+		expect(serverRow(playlistId)?.deleted).toBe(true)
 		expect(phrasePlaylistUpvotesCollection.get(playlistId)?.deleted).toBe(true)
 	})
 })
