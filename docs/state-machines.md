@@ -1,33 +1,44 @@
 # State machines
 
-This is a catalogue of the state machines in Sunlo, the explicit ones and the implicit ones. For each machine it lists the states, the transitions with the code that causes them, the guards, and where the state is stored. Each machine ends with its known gaps: transitions that the code allows but probably should not, and states that can get stuck. The gaps were found by reading the code on 2026-11-29, not by running it, so check one before you fix it.
+This is a catalogue of the state machines in Sunlo, the explicit ones and the implicit ones. Each section describes a machine as it works now: its states, its transitions with the code that causes them, its guards, and where the state is stored.
+
+Each section ends with **Ideal**, a checklist of how the machine should behave, so the catalogue doubles as a feature list:
+
+- A checked item holds today. It names what holds it.
+- An unchecked item is a known gap. It says what happens today instead.
+- An item that starts with "Decide" is an open question, not a known fault.
+
+The gaps were found by reading the code on 2026-11-29, not by running it, so check one before you fix it. When a change closes a gap, tick its box in the same PR.
 
 The admin crew has its own catalogue in `apps/admin/docs/state-machines.md`.
 
 References name a file and a symbol rather than a line, because lines move. `base.sql` means `supabase/schemas/base.sql`.
 
-## Contents
+## Summary
 
-1. [Friendship](#1-friendship)
-2. [Review session stage](#2-review-session-stage)
-3. [Review cursor](#3-review-cursor)
-4. [Card status](#4-card-status)
-5. [Deck lifecycle](#5-deck-lifecycle)
-6. [Phrase draft and archive](#6-phrase-draft-and-archive)
-7. [Translation archive](#7-translation-archive)
-8. [Soft delete: requests, playlists, comments](#8-soft-delete-requests-playlists-comments)
-9. [Upvotes, links and tags](#9-upvotes-links-and-tags)
-10. [Read receipts](#10-read-receipts)
-11. [Auth and identity](#11-auth-and-identity)
-12. [Guest signup](#12-guest-signup)
-13. [Onboarding and intros](#13-onboarding-and-intros)
-14. [Coach](#14-coach)
-15. [Chat prototype](#15-chat-prototype)
-16. [Realtime channels](#16-realtime-channels)
-17. [Smaller machines](#17-smaller-machines)
-18. [Worker pipelines](#18-worker-pipelines)
-19. [Release and preview process](#19-release-and-preview-process)
-20. [Patterns that recur](#20-patterns-that-recur)
+| Machine                                                            | Now                                                    | Ideal                                                          | Enforced by                      |
+| ------------------------------------------------------------------ | ------------------------------------------------------ | -------------------------------------------------------------- | -------------------------------- |
+| [1. Friendship](#1-friendship)                                     | An append-only action log, folded into a status        | The database also owns pair keys, order and concurrency        | Trigger, RLS                     |
+| [2. Review session stage](#2-review-session-stage)                 | Decisions and reviews, folded into a stage             | The stage only moves forward, and only from evidence           | Pure functions, unit tests       |
+| [3. Review cursor](#3-review-cursor)                               | A persisted index per language and day                 | One cursor per user, inside the manifest                       | The UI disables buttons          |
+| [4. Card status](#4-card-status)                                   | Any status to any other, per direction                 | One defined status per phrase, changed in one place            | Nothing                          |
+| [5. Deck lifecycle](#5-deck-lifecycle)                             | No deck, active, archived                              | Archived means archived everywhere                             | Nothing                          |
+| [6. Phrase draft and archive](#6-phrase-draft-and-archive)         | Two flags, and an RPC that confirms drafts             | A phrase cannot skip confirmation                              | RPC, RLS                         |
+| [7. Translation archive](#7-translation-archive)                   | The owner or an admin toggles it                       | An admin's archive sticks                                      | RLS                              |
+| [8. Soft delete](#8-soft-delete-requests-playlists-comments)       | A boolean `deleted`                                    | Updates change only `deleted`, and nothing is hard-deleted     | RLS, triggers                    |
+| [9. Upvotes, links and tags](#9-upvotes-links-and-tags)            | Live ↔ deleted                                         | The same guards and unique indexes on every table              | Trigger and indexes, some tables |
+| [10. Read receipts](#10-read-receipts)                             | Unread → read                                          | A recipient can only mark a row read                           | RLS                              |
+| [11. Auth and identity](#11-auth-and-identity)                     | Loading, visitor, guest, account                       | One state value, and a user switch clears everything           | Types, partly                    |
+| [12. Guest signup](#12-guest-signup)                               | A dialog driven by the URL, and form → sent            | One navigation per path                                        | Nothing                          |
+| [13. Onboarding and intros](#13-onboarding-and-intros)             | A profile flag, and intro status in localStorage       | Navigate after the write persists, and keep intros per user    | Nothing                          |
+| [14. Coach](#14-coach)                                             | A Flue turn loop, and page state derived in `useCoach` | One turn at a time, through its page actions                   | Worker guards                    |
+| [15. Chat prototype](#15-chat-prototype)                           | A zustand store per language                           | A failed turn reads differently from an empty one              | Nothing                          |
+| [16. Realtime channels](#16-realtime-channels)                     | Mounted or not, with the channel status untracked      | Tracked status, catch-up after a reconnect, and ordered writes | Nothing                          |
+| [17. Smaller machines](#17-smaller-machines)                       | Dialog modes, imports, mutation states                 | Each dialog opens in its final mode                            | Varies                           |
+| [18. Worker pipelines](#18-worker-pipelines)                       | Requests with no saved state, and an embedder          | Every corpus row gets an embedding                             | Rate limits, validation          |
+| [19. Release and preview process](#19-release-and-preview-process) | Feature branch → squash merge → deploy                 | The merge method and the preview lifecycle are enforced        | CI, partly                       |
+
+[20. Patterns that recur](#20-patterns-that-recur) groups the gaps by cause.
 
 ---
 
@@ -57,15 +68,18 @@ stateDiagram-v2
 
 **Terminal states.** None. A pair that is `unconnected` can always invite again.
 
-**Known gaps.**
+**Ideal.**
 
-- No `CHECK (uid_less < uid_more)`. A reversed pair is a second pair key with its own history. `are_friends()` checks both orders, so a `remove` on one key leaves a friendship recorded on the other.
-- No check that the two uids differ, so a self-invite can be stored.
-- `created_at` is client-writable. The view orders only by `created_at desc`, so a row stamped in the future stays the newest row and freezes the pair.
-- The view breaks no ties, but the client fold breaks ties by `id`. Two actions in one transaction share `now()`, so the server and the client can disagree.
-- No lock. Two concurrent inserts are both validated against the same snapshot.
-- `remove` leaves existing `chat_message` rows readable. Only new messages check `are_friends`.
-- `profile-with-relationship.tsx` has no remove action for `friends`, unlike `-relationship-actions.tsx`.
+- [x] The database refuses every transition outside the diagram. `validate_friend_request_action`.
+- [x] A person can only act as themselves, on a pair they belong to. RLS on insert.
+- [ ] The database refuses a reversed pair. Today there is no `CHECK (uid_less < uid_more)`, so a reversed pair is a second pair key with its own history. `are_friends()` checks both orders, so a `remove` on one key leaves a friendship recorded on the other.
+- [ ] The database refuses a self-invite. Today nothing checks that the two uids differ.
+- [ ] The server sets the order of actions. Today `created_at` is client-writable, and the view orders only by `created_at desc`, so a row stamped in the future stays the newest row and freezes the pair.
+- [ ] The view and the client fold break ties the same way. Today the view breaks no ties and the client fold breaks them by `id`. Two actions in one transaction share `now()`, so the server and the client can disagree.
+- [ ] The database checks concurrent actions one after the other. Today there is no lock, so two concurrent inserts are both checked against the same snapshot.
+- [ ] The client offers only the actions the server accepts. Today `accept-invite.tsx` offers accept and decline in every state.
+- [ ] Decide whether `remove` hides earlier messages. Today existing `chat_message` rows stay readable, and only new messages check `are_friends`.
+- [ ] Decide whether the compact row in `profile-with-relationship.tsx` offers remove, as `-relationship-actions.tsx` does.
 
 ## 2. Review session stage
 
@@ -108,12 +122,19 @@ stateDiagram-v2
 
 **Review rows.** `user_card_review.stage` is a second scale, 1–3 (`reviewRowStage`): 1 = first pass, 2 = go-back pass, 3 = again round. Below stage 3, a review of a card already reviewed today updates the row (a correction) or does nothing (same score). From stage 3, every review inserts.
 
-**Known gaps.**
+**Ideal.**
 
-- The database does not enforce the order of milestones, and reviews can be inserted into a finished session. The client no longer depends on the order.
-- `user_review_session` has an owner UPDATE policy with no WITH CHECK, so the manifest can be rewritten.
-- The owner can update `stage`, `score` and `phrase_id` on a review row.
-- Sessions started before this design have a `session_started` milestone with stage 1. `currentStage` reads it as ordinary evidence.
+- [x] Every device reads the same stage from the same data, in any sync order. `currentStage` takes the highest stage any evidence proves, and guesses nothing.
+- [x] A failed stage write cannot loop. No effect writes the stage; only a learner's decision does.
+- [x] A session finishes only when no card is left unreviewed or due again. `isSessionDone`, read from the reviews.
+- [x] A failed Start shows an error and can be retried. `onError` in `$lang.review.index.tsx`.
+- [x] The count of cards left matches the pass the learner is on. `cardsRemaining`, which also feeds the sidebar callout and the deck tile.
+- [ ] A property test checks that the stage is the same in every arrival order. Today `stage.test.ts` checks chosen examples.
+- [ ] A failed go-back decision keeps the learner on the complete screen. Today the cursor moves before the milestone insert, so after a rollback the next reviews are written with row stage 1.
+- [ ] Decide whether the database refuses reviews in a finished session. Today it accepts them. The client no longer depends on the order of milestones.
+- [ ] The manifest is written once. Today `user_review_session` has an owner UPDATE policy with no WITH CHECK, so the manifest can be rewritten.
+- [ ] A review row's `stage`, `score` and `phrase_id` are fixed once written. Today the owner can update them.
+- [ ] The seeds write the evidence the app writes. Today `supabase/seeds/seed-2-team1.sql` still inserts `session_started` milestones, which `currentStage` reads as ordinary stage-1 evidence, as it does for sessions started before this design.
 
 ## 3. Review cursor
 
@@ -133,12 +154,12 @@ stateDiagram-v2
 - The review index route: complete → the complete screen; index ≠ -1 → `/go`; otherwise → `ContinueReview`.
 - `/preview` with no manifest → the review index route.
 
-**Known gaps.**
+**Ideal.**
 
-- The keys are not scoped to a user, and nothing removes them: neither `clearPersistedUserData` nor `resetUiPrefs`. A second user on the same device, day and language inherits the first user's cursor.
-- `dayString` is fixed at mount (`useState(todayString)` in `$lang.review.tsx`), but `active-review-callout.tsx` reads `todayString()` live. The two disagree across the 4am cutoff.
-- `gotoNext` and `gotoPrevious` have no bounds checks. The UI disables the buttons instead.
-- Because `init` runs only once, `ContinueReview` passes an index that `init` ignores. The re-seed in `/go` hides this.
+- [ ] Each user has their own cursor. Today the keys are not scoped to a user, and nothing removes them: neither `clearPersistedUserData` nor `resetUiPrefs`. A second user on the same device, day and language inherits the first user's cursor.
+- [ ] Every part of the app agrees on which day it is. Today `dayString` is fixed at mount (`useState(todayString)` in `$lang.review.tsx`), but `active-review-callout.tsx` reads `todayString()` live. The two disagree across the 4am cutoff.
+- [ ] The cursor stays inside the manifest. Today `gotoNext` and `gotoPrevious` have no bounds checks, and the UI disables the buttons instead.
+- [ ] `init` uses the index it is given. Today `init` runs only once, so it ignores the index `ContinueReview` passes. The re-seed in `/go` hides this.
 
 ## 4. Card status
 
@@ -156,13 +177,13 @@ stateDiagram-v2
 
 **Derived.** `phrase_stats` counts a learner only when the status is `active` or `learned`. `updateCardsStatus` (`src/features/deck/card-status.ts`) adjusts `count_learners` optimistically.
 
-**Known gaps.**
+**Ideal.**
 
-- `status` is nullable. A null status drops out of the stats without being a defined state.
-- The two directions can get different statuses. `addPhrasesToDeck` gives a new reverse card `active` while the forward card is `learned`, against the rule checked in `src/features/deck/hooks.ts` that siblings share status.
-- The heart turns `learned` into `active`, which may undo "learned" without the learner meaning to.
-- The review context menu skips the `count_learners` adjustment and the same-status no-op.
-- The owner can update `direction` on a card, which the review FK then blocks or orphans. `phrase.only_reverse` is not enforced against forward cards.
+- [ ] Every card has a defined status. Today `status` is nullable, and a null status drops out of the stats.
+- [ ] The two directions of a phrase share one status, as `src/features/deck/hooks.ts` assumes. Today `addPhrasesToDeck` gives a new reverse card `active` while the forward card is `learned`.
+- [ ] Decide whether the heart can undo "learned". Today it turns `learned` into `active`.
+- [ ] Every status change goes through `updateCardsStatus`. Today the review context menu skips the `count_learners` adjustment and the same-status no-op.
+- [ ] A card's direction is fixed, and matches the phrase. Today the owner can update `direction`, which the review FK then blocks or orphans, and `phrase.only_reverse` is not enforced against forward cards.
 
 ## 5. Deck lifecycle
 
@@ -174,12 +195,13 @@ stateDiagram-v2
 - active ↔ archived: `src/routes/_user/learn/-archive-deck-button.tsx`.
 - archived → active: adding a card through `ensureDeck`.
 
-**Known gaps.**
+**Ideal.**
 
-- `src/components/phrases/inline-phrase-creator.tsx` treats an archived deck as `hasDeck`, so it adds cards to a deck the learner cannot see.
-- The database accepts cards, reviews and sessions in an archived deck.
-- `meta_language.learners` counts archived decks.
-- The create-or-unarchive logic exists in four places.
+- [x] Adding a card to an archived deck unarchives it. `ensureDeck`.
+- [ ] Every way to add a card treats an archived deck the same way. Today `src/components/phrases/inline-phrase-creator.tsx` treats an archived deck as `hasDeck`, so it adds cards to a deck the learner cannot see.
+- [ ] Decide whether the database accepts cards, reviews and sessions in an archived deck. Today it does.
+- [ ] `meta_language.learners` counts only active decks. Today it counts archived decks too.
+- [ ] The create-or-unarchive logic lives in one place. Today it exists in four.
 
 ## 6. Phrase draft and archive
 
@@ -189,22 +211,25 @@ Two independent flags on `phrase`.
 
 **Archive.** Live ↔ archived, admin only (`src/components/cards/admin-archive-phrase.tsx`). An archived phrase is visible only to admins, and it leaves `feed_activities`, `search_text_index` and `search_by_query`. Triggers re-embed the phrase and refresh the text index when `archived` changes.
 
-**Known gaps.**
+**Ideal.**
 
-- The client chooses `draft` on insert, and the INSERT policy does not constrain it, so a phrase can skip confirmation.
-- `confirm_draft_phrase` does not check `draft = true`.
-- An admin can set `draft` back to true.
-- Archiving does not cascade: cards, playlist links, comment links and translations stay, and `phrase_stats` still counts learners.
-- An anonymous user can set a language to `fluent`. After the user registers, that self-declared fluency gives confirm rights at once.
+- [x] Only an admin, or a caller fluent in the phrase's language, confirms a draft. `confirm_draft_phrase`.
+- [x] Only an admin archives a phrase, and an archived phrase leaves the feed and search. RLS and triggers.
+- [ ] A phrase cannot skip confirmation. Today the client chooses `draft` on insert, and the INSERT policy does not constrain it.
+- [ ] `confirm_draft_phrase` confirms only drafts. Today it does not check `draft = true`.
+- [ ] Decide whether an admin can set `draft` back to true. Today they can.
+- [ ] Decide what archiving a phrase does to its children. Today nothing cascades: cards, playlist links, comment links and translations stay, and `phrase_stats` still counts learners.
+- [ ] Confirm rights need fluency that a registered account declared. Today an anonymous user can set a language to `fluent`, and after the user registers, that fluency gives confirm rights at once.
 
 ## 7. Translation archive
 
 **Storage.** `phrase_translation.archived`. Live ↔ archived, by the owner or an admin (`src/components/card-pieces/add-translations.tsx`). An archived translation is visible only to its owner and admins.
 
-**Known gaps.**
+**Ideal.**
 
-- The owner can unarchive a translation that an admin archived. Nothing records who archived it.
-- The owner UPDATE policy also lets the owner change `phrase_id` and `lang`.
+- [x] Only the owner or an admin archives a translation. RLS.
+- [ ] An admin's archive sticks. Today the owner can unarchive a translation that an admin archived, and nothing records who archived it.
+- [ ] A translation's `phrase_id` and `lang` are fixed. Today the owner UPDATE policy lets the owner change both.
 
 ## 8. Soft delete: requests, playlists, comments
 
@@ -220,14 +245,15 @@ The old phrase-request lifecycle (`pending`, `fulfilled`, `cancelled`) was dropp
 
 A removed comment is a tombstone: it keeps its place in the thread with empty content.
 
-**Known gaps.**
+**Ideal.**
 
-- The owner UPDATE policies do not pin columns. A requester can set `upvote_count`, and a commenter can move a comment to another request or parent.
-- A commenter can set `deleted` back to false. The content stays blank and the links stay deleted.
-- The blanking trigger fires only on false → true, so a later update can write new content onto a tombstone.
-- A hard delete of a comment cascades to every reply, which defeats the tombstone.
-- The hard DELETE policies on playlists and comments go against the soft-delete rule in `docs/database.md`.
-- Comments and upvotes can still be added to a deleted request, and they send notifications.
+- [x] A removed comment keeps its place in the thread, with blank content. Triggers.
+- [ ] An owner update changes only the columns it means to. Today the owner UPDATE policies pin no columns: a requester can set `upvote_count`, and a commenter can move a comment to another request or parent.
+- [ ] A removed comment stays removed. Today a commenter can set `deleted` back to false, and the content stays blank and the links stay deleted.
+- [ ] A tombstone cannot take new content. Today the blanking trigger fires only on false → true, so a later update can write new content onto it.
+- [ ] Removing a comment never removes its replies. Today a hard delete of a comment cascades to every reply.
+- [ ] Nothing is hard-deleted, as `docs/database.md` says. Today playlists and comments have hard DELETE policies.
+- [ ] A deleted request takes no new comments or upvotes. Today both can still be added, and they send notifications.
 
 ## 9. Upvotes, links and tags
 
@@ -235,14 +261,16 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 
 **Links and tags.** `comment_phrase_link`, `playlist_phrase_link`, `phrase_tag` and `message_tag_link`: live ↔ deleted. A partial unique index on live rows blocks a restore that would duplicate a live `phrase_tag` or `message_tag_link`.
 
-**Known gaps.**
+**Ideal.**
 
-- Each toggle back on sends a new `request_upvoted` notification, with no de-duplication.
-- Hard DELETE policies remain on the upvote tables and on all four link tables.
-- `playlist_phrase_link` has no `guard_soft_delete_only`, so the owner can move a link to another phrase or playlist.
-- `playlist_phrase_link` and `comment_phrase_link` have no partial unique index, so duplicate live links are possible.
-- A comment link can be restored while its comment is a tombstone.
-- An archived `message_tag` can still be linked.
+- [x] An upvote update changes only `deleted`, and `upvote_count` stays in step. `guard_soft_delete_only` and the count triggers.
+- [x] A restore cannot duplicate a live `phrase_tag` or `message_tag_link`. Partial unique indexes.
+- [ ] An upvote notifies once. Today each toggle back on sends a new `request_upvoted` notification.
+- [ ] Nothing is hard-deleted. Today hard DELETE policies remain on the upvote tables and on all four link tables.
+- [ ] A playlist link cannot move to another phrase or playlist. Today `playlist_phrase_link` has no `guard_soft_delete_only`.
+- [ ] No two live links join the same pair. Today `playlist_phrase_link` and `comment_phrase_link` have no partial unique index.
+- [ ] A link to a tombstoned comment stays deleted. Today it can be restored.
+- [ ] An archived `message_tag` cannot be linked. Today it can.
 
 ## 10. Read receipts
 
@@ -250,11 +278,12 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 
 **Notifications.** `notification.read_at`: unread → read, one way in the client, optimistic with rollback (`src/features/notifications/hooks.ts`). Only security-definer triggers insert notifications.
 
-**Known gaps.**
+**Ideal.**
 
-- The chat UPDATE policy checks only `recipient_uid`. The recipient can rewrite `content`, `message_type`, `phrase_id` and even `sender_uid` on a received message, and can clear or backdate `read_at`.
-- The notification UPDATE policy also pins no columns.
-- After a rolled-back read update, `markedAsReadRef` blocks a retry until the page remounts.
+- [x] Only security-definer triggers create notifications.
+- [ ] A recipient can only mark a message read. Today the chat UPDATE policy checks only `recipient_uid`, so the recipient can rewrite `content`, `message_type`, `phrase_id` and even `sender_uid`, and can clear or backdate `read_at`.
+- [ ] A notification update can only mark it read. Today the policy pins no columns.
+- [ ] A failed read receipt is retried. Today, after a rollback, `markedAsReadRef` blocks a retry until the page remounts.
 
 ## 11. Auth and identity
 
@@ -274,12 +303,12 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 - `RequireAuth` (`src/components/require-auth.tsx`) with `allowAnonymous`.
 - `getting-started` `beforeLoad`: guest → `/signup`, visitor → `/login`.
 
-**Known gaps.**
+**Ideal.**
 
-- If `pingSupabase` fails, it sets `isLoaded` to true, possibly before the first auth event. For a moment the app reads "loaded, not logged in" with a stored session, and a guard can redirect.
-- A guest who becomes an account keeps the same uid, so no identity change fires. `claimGuestUsername` sets its `claimedFor` latch before it checks `is_anonymous`, so a call during the guest phase blocks the claim for the rest of the page's life. It works today because the email link opens a new page.
-- A switch from user A to user B without a sign-out clears only the `['user']` queries. The in-memory collections, the chat store and the localStorage keys from §3 and §13 stay.
-- `isAuth`, `isAnonymous` and `hasAccount` are three booleans for one state, so the types allow combinations that cannot happen.
+- [ ] "Loaded" means the first auth event has arrived. Today, if `pingSupabase` fails, it sets `isLoaded` to true, possibly before the first auth event. For a moment the app reads "loaded, not logged in" with a stored session, and a guard can redirect.
+- [ ] A guest who becomes an account can always claim their username. Today the uid stays the same, so no identity change fires, and `claimGuestUsername` sets its `claimedFor` latch before it checks `is_anonymous`. A call during the guest phase blocks the claim for the rest of the page's life. It works today because the email link opens a new page.
+- [ ] A switch from one user to another clears everything the first user left. Today a switch without a sign-out clears only the `['user']` queries. The in-memory collections, the chat store and the localStorage keys from §3 and §13 stay.
+- [ ] The auth state is one value. Today `isAuth`, `isAnonymous` and `hasAccount` are three booleans, so the types allow combinations that cannot happen.
 
 ## 12. Guest signup
 
@@ -289,10 +318,10 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 
 **Account signup** (`src/routes/_auth/signup.tsx`): form → sent, or "already registered" → sign in → `/learn`.
 
-**Known gaps.**
+**Ideal.**
 
-- On the "already registered" path, `hasAccount` turning true also renders `<Navigate to="/getting-started">`, so two navigations can race.
-- The `signup` search param stays in the URL when the dialog does not open.
+- [ ] Each path navigates once. Today, on the "already registered" path, `hasAccount` turning true also renders `<Navigate to="/getting-started">`, so two navigations can race.
+- [ ] The `signup` search param leaves the URL when the dialog does not open. Today it stays.
 
 ## 13. Onboarding and intros
 
@@ -300,13 +329,13 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 
 **Intros.** `IntroStatus = unseen | seen | affirmed` (`src/hooks/use-intro-seen.ts`), in localStorage as `sunlo-intro-<key>`. `handleClose`: unseen → seen. `handleAffirm`: any → affirmed. `reset` removes the key.
 
-**Known gaps.**
+**Ideal.**
 
-- The optimistic flag write re-renders `<Navigate to={nextPage}>` before the write persists. If it rolls back, the user is on `/welcome` with a profile that still needs onboarding, and `onSubmit` navigates a second time.
-- Nothing guards the flag, so a user can set it back to true.
-- The intro status is read from localStorage on every render, not from React state, so `reset()` does not re-render.
-- An intro with `requireAffirmation` that is already `seen` never opens by itself again (`src/routes/_user/welcome.tsx`). The community norms are enforced only on `/welcome`.
-- The intro keys are not scoped to a user and are never cleared.
+- [ ] Getting started navigates once, after the flag write persists. Today the optimistic write re-renders `<Navigate to={nextPage}>` first. If the write rolls back, the user is on `/welcome` with a profile that still needs onboarding, and `onSubmit` navigates a second time.
+- [ ] Decide whether a user can set the onboarding flag back to true. Today nothing guards it.
+- [ ] `reset()` re-renders the intro. Today the status is read from localStorage on every render, not from React state.
+- [ ] A user affirms the community norms wherever the app requires it. Today an intro with `requireAffirmation` that is already `seen` never opens by itself again (`src/routes/_user/welcome.tsx`), so the norms are enforced only on `/welcome`.
+- [ ] Each user has their own intro status. Today the keys are not scoped to a user and are never cleared.
 
 ## 14. Coach
 
@@ -325,22 +354,27 @@ Read `src/features/coach/docs.md` with this section.
 
 **Deck stage** (`deck-stack.tsx`): `building | ready | active | hungry`, derived each render.
 
-**Known gaps.**
+**Ideal.**
 
-- `busy` is false during the steps after the stream (wait, history, dealing cards), and `send` has no guard of its own, so a second message can start while the first turn still applies its page actions.
-- `clearNotes` also resets `activeViewId`, so each send drops the view the learner picked.
-- When a visitor becomes a guest, the store key changes and the visitor's page state is left behind.
-- Once any review exists, the deck stage can no longer be `building` or `ready`.
-- `page()` in `coach.ts` throws for a delivery that is not a user message with a context line. The tools then fail and the model sees the error.
+- [x] Only a signed-in caller reaches their own conversation, within the size and rate limits. `worker/coach-access.ts`.
+- [ ] One turn runs at a time, through its page actions. Today `busy` is false during the steps after the stream (wait, history, dealing cards), and `send` has no guard of its own, so a second message can start while the first turn still applies its page actions.
+- [ ] Sending keeps the view the learner picked. Today `clearNotes` also resets `activeViewId`.
+- [ ] A visitor's page state carries over when they become a guest. Today the store key changes, and the state is left behind.
+- [ ] Decide whether the deck stage can return to `building` or `ready`. Today, once any review exists, it cannot.
+- [ ] The tools work for every delivery the agent receives. Today `page()` in `coach.ts` throws for a delivery that is not a user message with a context line, so the tools fail and the model sees the error.
 
 ## 15. Chat prototype
 
 `src/features/chat/store.ts`, zustand, in memory, per language. Read `src/features/chat/docs.md` with this section.
 
-- A turn's `results` is `null` while pending and an array when done. `failTurn` sets `[]`, so a failed turn looks the same as a turn with no results.
-- The selection stays a subset of the cart through `toggleResult`, `removeFromCart` and `clearCart`.
-- `resetConversation` leaves `dismissedSuggestionsByLang` and `inputByLang`.
-- `useChatSearch` builds `excludePids` from the `turns` it captured at render, and it excludes phrases already shown, not the cart that `docs.md` describes.
+A turn's `results` is `null` while pending and an array when done. The cart and the selection change through `toggleResult`, `removeFromCart` and `clearCart`. `useChatSearch` builds `excludePids` from the `turns` it captured at render.
+
+**Ideal.**
+
+- [x] The selection stays a subset of the cart. `toggleResult`, `removeFromCart` and `clearCart`.
+- [ ] A failed turn reads differently from a turn with no results. Today `failTurn` sets `[]`.
+- [ ] Decide whether `resetConversation` clears `dismissedSuggestionsByLang` and `inputByLang`. Today it leaves them.
+- [ ] `useChatSearch` excludes the cart, as `docs.md` describes. Today it excludes phrases already shown.
 
 ## 16. Realtime channels
 
@@ -348,11 +382,12 @@ Read `src/features/coach/docs.md` with this section.
 
 **States.** Each channel is mounted or not, keyed on the user id or the entity id. Supabase channels go through `SUBSCRIBED`, `CHANNEL_ERROR`, `TIMED_OUT` and `CLOSED`, but no call to `.subscribe()` passes a status callback, so the app does not track those states.
 
-**Known gaps.**
+**Ideal.**
 
-- Nothing catches up after a reconnect, so frames sent during a disconnect stay missing until a reload.
-- A frame that arrives before its collection is ready is dropped (`realtime.ts`, `synced-row.ts`).
-- `writeSyncedRows` has no ordering guard, so a late UPDATE frame can overwrite a newer row.
+- [ ] The app tracks each channel's status. Today no call to `.subscribe()` passes a status callback.
+- [ ] A reconnect catches up. Today frames sent during a disconnect stay missing until a reload.
+- [ ] A frame that arrives before its collection is ready is kept. Today it is dropped (`realtime.ts`, `synced-row.ts`).
+- [ ] A late frame cannot overwrite a newer row. Today `writeSyncedRows` has no ordering guard.
 
 ## 17. Smaller machines
 
@@ -365,11 +400,22 @@ Read `src/features/coach/docs.md` with this section.
 - **Bury siblings.** An ordered rule chain, not a machine (`src/features/review/bury-siblings.ts`). The code numbers the rules 0–3, and `src/features/review/docs.md` numbers them 1–4.
 - **Search corpus freshness.** The trigger `skip_stale_corpus_upsert` drops an update whose `vectorized_at` is older than the stored one, so `vectorized_at` only moves forward.
 
+**Ideal.**
+
+- [x] `vectorized_at` only moves forward. `skip_stale_corpus_upsert`.
+- [ ] An edit of a reply opens `ReplyDialog` directly. Today it opens `CommentDialog` while the comment loads.
+- [ ] The code and `src/features/review/docs.md` number the bury-siblings rules the same way. Today the code uses 0–3 and the doc uses 1–4.
+
 ## 18. Worker pipelines
 
 - **Photo extraction** (`POST /api/extract-phrase`, `worker/extract-phrase.ts`). One request with no saved state: rate limit (429) → validation (400) → model → cleaned output, or 502.
 - **Semantic search** (`worker/search.ts`). An anchor query goes straight to `search_by_anchors`. A text query tries an exact match in `search_corpus`, then a live bge-m3 embedding, then trigram anchors if the embedding fails. Text that is too short after normalizing returns `[]`.
-- **Corpus embedding.** The `embed-corpus-row` Edge Function does nothing until `corpus_writer` has a password and `CORPUS_WRITER_DB_URL` is set (`docs/deployment.md`). Rows written before that get no embedding until `scripts/backfill-search-corpus.ts --skip-existing` runs. Direct database edits without a PostgREST header also skip the embedder.
+- **Corpus embedding.** The `embed-corpus-row` Edge Function does nothing until `corpus_writer` has a password and `CORPUS_WRITER_DB_URL` is set (`supabase/functions/embed-corpus-row/README.md`).
+
+**Ideal.**
+
+- [x] Photo extraction is rate-limited and validates its input. `worker/extract-phrase.ts`.
+- [ ] Every corpus row gets an embedding. Today rows written before the embedder is set up get none until `scripts/backfill-search-corpus.ts --skip-existing` runs, and direct database edits without a PostgREST header skip the embedder.
 
 ## 19. Release and preview process
 
@@ -382,8 +428,6 @@ Read `src/features/coach/docs.md` with this section.
 
 **A release** is a version bump and a `CHANGELOG.md` entry in one PR, then a `v<version>` tag (`.claude/skills/sunlo-release-manager/SKILL.md`). It gates nothing, because every merged PR is already in production.
 
-Known gaps: GitHub cannot require squash for one kind of branch and rebase for the other, so a person chooses the merge method. A collecting branch whose name the CI globs do not match gets no CI. Nothing checks that a non-additive migration went through a collecting branch.
-
 **PR preview** (`.github/workflows/cloudflare.yaml`, `scripts/cf-preview.sh`):
 
 1. A PR is opened or updated.
@@ -391,11 +435,18 @@ Known gaps: GitHub cannot require squash for one kind of branch and rebase for t
 3. `success` uses the branch's database, and `skipped` uses production's. Any other result makes no preview.
 4. Build, bundle check, `wrangler preview`, then a PR comment with the URL.
 
-Known gaps: the workflow has no `closed` trigger, so previews are never torn down. Preview names are cut to 40 characters, so two branches with the same prefix share one preview. A failed or timed-out Supabase branch leaves no comment on the PR.
+**Ideal.**
+
+- [ ] Each kind of branch lands with its own merge method. Today GitHub cannot require squash for one kind and rebase for the other, so a person chooses.
+- [ ] Every collecting branch gets CI. Today a collecting branch whose name the CI globs do not match gets none.
+- [ ] A non-additive migration goes through a collecting branch. Today nothing checks this.
+- [ ] A preview is torn down when its PR closes. Today the workflow has no `closed` trigger.
+- [ ] Each branch gets its own preview. Today preview names are cut to 40 characters, so two branches with the same prefix share one.
+- [ ] A failed or timed-out Supabase branch is reported on the PR. Today it leaves no comment.
 
 ## 20. Patterns that recur
 
-These patterns explain most of the gaps above.
+These patterns explain most of the unchecked items above. Fixing a pattern once can tick boxes in several sections.
 
 - **Owner UPDATE policies that pin no columns.** `phrase_request`, `phrase_playlist`, `request_comment`, `chat_message`, `notification`, `user_review_session` and `user_card_review`. A transition meant to change one flag can also rewrite content, counts, foreign keys or `created_at`. The fix is a WITH CHECK, or a trigger in the style of `guard_soft_delete_only`.
 - **Hard DELETE policies beside soft delete.** `phrase_playlist`, `request_comment`, the three upvote tables, and the four link tables.
