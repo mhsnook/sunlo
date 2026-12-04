@@ -1,30 +1,40 @@
 # Crew state machines
 
-This is a catalogue of the state machines in the admin crew: the `CrewRoom` Durable Object (`worker/crew/`), the Flue agents (`.flue/`) and the admin front end (`src/`). For each machine it lists the states, the transitions with the code that causes them, the guards, and where the state is stored. Each machine ends with its known gaps. The gaps were found by reading the code on 2026-11-29, not by running it, so check one before you fix it.
+This is a catalogue of the state machines in the admin crew: the `CrewRoom` Durable Object (`worker/crew/`), the Flue agents (`.flue/`) and the admin front end (`src/`). Each section describes a machine as it works now: its states, its transitions with the code that causes them, its guards, and where the state is stored.
+
+Each section ends with **Ideal**, a checklist of how the machine should behave, in the same form as the main app's catalogue:
+
+- A checked item holds today. It names what holds it.
+- An unchecked item is a known gap. It says what happens today instead.
+- An item that starts with "Decide" is an open question, not a known fault.
+
+The gaps were found by reading the code on 2026-11-29, not by running it, so check one before you fix it. When a change closes a gap, tick its box in the same PR.
 
 The main app's catalogue is `docs/state-machines.md` at the repository root. Read `docs/architecture.md` first for what a room, a seat and a run are.
 
 References name a file and a symbol rather than a line, because lines move. Paths are relative to `apps/admin/`.
 
-## Contents
+## Summary
 
-1. [Room schema version](#1-room-schema-version)
-2. [Agent status](#2-agent-status)
-3. [Run log and run steps](#3-run-log-and-run-steps)
-4. [Message routing (CLEF)](#4-message-routing-clef)
-5. [Wake budget and room turns](#5-wake-budget-and-room-turns)
-6. [Side-threads](#6-side-threads)
-7. [Cards](#7-cards)
-8. [Charter entries](#8-charter-entries)
-9. [Flow steps](#9-flow-steps)
-10. [Paintings](#10-paintings)
-11. [Weekly cycle and meeting](#11-weekly-cycle-and-meeting)
-12. [Documents](#12-documents)
-13. [Workspace items](#13-workspace-items)
-14. [GitHub log and deploys](#14-github-log-and-deploys)
-15. [Feedback triage](#15-feedback-triage)
-16. [Agent runs and the hourly cron](#16-agent-runs-and-the-hourly-cron)
-17. [Front end](#17-front-end)
+| Machine                                                                  | Now                                                      | Ideal                                                  | Enforced by                     |
+| ------------------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------ | ------------------------------- |
+| [1. Room schema version](#1-room-schema-version)                         | A version number, and steps that should be safe to rerun | Each step runs once, and a rerun cannot brick the room | Checks inside each step         |
+| [2. Agent status](#2-agent-status)                                       | Derived from open runs and thread runs                   | An agent never stays "working" after its run ends      | Nothing                         |
+| [3. Run log and run steps](#3-run-log-and-run-steps)                     | `working`, `done` or `failed`, closed by a settle event  | Every run closes, with its steps                       | `open()` closes earlier runs    |
+| [4. Message routing (CLEF)](#4-message-routing-clef)                     | A rule, then the model, then the admin's correction      | A stacked message always reaches someone               | Rules in `classify`             |
+| [5. Wake budget and room turns](#5-wake-budget-and-room-turns)           | Wakes per hour, and room turns in a row                  | An agent knows when its mention woke nobody            | `takeAgentWake`, `roomTurnLeft` |
+| [6. Side-threads](#6-side-threads)                                       | Open → closed, with a reply limit                        | A thread ends even when nobody replies                 | `planReply`                     |
+| [7. Cards](#7-cards)                                                     | Open → answered                                          | A card files at most one issue                         | 409 on a second answer          |
+| [8. Charter entries](#8-charter-entries)                                 | Proposed, kept, dropped                                  | One decision per entry                                 | Rules in `charter.ts`           |
+| [9. Flow steps](#9-flow-steps)                                           | Approve, redo and expand, inside the card JSON           | A request never waits forever                          | `sketchTargetError`             |
+| [10. Paintings](#10-paintings)                                           | Reserved → posted                                        | (as designed)                                          | The hourly limit                |
+| [11. Weekly cycle and meeting](#11-weekly-cycle-and-meeting)             | Brief → meeting → closed, derived from three places      | The meeting has one status, and each step checks it    | Partly                          |
+| [12. Documents](#12-documents)                                           | Optimistic revisions                                     | (as designed)                                          | 404 and 409 checks              |
+| [13. Workspace items](#13-workspace-items)                               | To-dos, open items, admin changes, a read cursor         | (as designed)                                          | Guards in SQL                   |
+| [14. GitHub log and deploys](#14-github-log-and-deploys)                 | Items and deploy ticks from webhooks                     | Every build is eventually seen live or failed          | Ordering and duplicate checks   |
+| [15. Feedback triage](#15-feedback-triage)                               | Untriaged → offered → triaged                            | One triage run at a time, logged like any other        | Offered before triaged          |
+| [16. Agent runs and the hourly cron](#16-agent-runs-and-the-hourly-cron) | Dispatch → Flue submission → settle event                | A lost event or a failed dispatch is noticed           | Durable steps, write limits     |
+| [17. Front end](#17-front-end)                                           | Socket, optimistic send, dictation, playback             | One recorder at a time                                 | Nothing                         |
 
 ---
 
@@ -36,10 +46,11 @@ References name a file and a symbol rather than a line, because lines move. Path
 
 The Durable Object class migrations are separate: the tags in `wrangler.jsonc`.
 
-**Known gaps.**
+**Ideal.**
 
-- The constructor writes the version only after every pending step has run, so a failure in step k reruns the earlier steps on the next start.
-- `moveSitrepIntoDocuments` reads and drops `situation_report` without checking that the table exists. If a rerun reaches it after the drop, the constructor would throw on every start. This depends on whether Durable Object SQL wraps the constructor's writes in one transaction, which was not checked.
+- [x] Most steps are safe to run twice. They check `tableColumns()` or `sqlite_master` first.
+- [ ] Each step runs once. Today the constructor writes the version only after every pending step has run, so a failure in step k reruns the earlier steps on the next start.
+- [ ] A rerun of any step cannot stop the room from starting. Today `moveSitrepIntoDocuments` reads and drops `situation_report` without checking that the table exists. If a rerun reaches it after the drop, the constructor would throw on every start. This depends on whether Durable Object SQL wraps the constructor's writes in one transaction, which was not checked.
 
 ## 2. Agent status
 
@@ -56,11 +67,10 @@ The Durable Object class migrations are separate: the tags in `wrangler.jsonc`.
 
 The Flue hooks in `.flue/agents/use-crew-member.ts` call these: `useAgentStart` → the context, `useAgentFinish` → finish. Flue's `submission_settled` calls `settleRun`, which fails the run only when the outcome is not `completed`.
 
-**Known gaps.**
+**Ideal.**
 
-- No timeout. If `submission_settled` never arrives (the isolate is evicted, or the event queue in §16 drops it), the agent stays `working` until a later run of the same agent finishes. That later run also inherits the old `since`, because of `insert or ignore`.
-- If a run completes but `useAgentFinish` fails, `settleRun('completed')` returns early, so `main_run` stays.
-- The same applies to `thread_run_at` for side-thread runs.
+- [ ] An agent stops being `working` when its run ends, even if no event arrives. Today there is no timeout. If `submission_settled` never arrives (the isolate is evicted, or the event queue in §16 drops it), the agent stays `working` until a later run of the same agent finishes. That later run also inherits the old `since`, because of `insert or ignore`.
+- [ ] A completed run always clears its `main_run` row. Today, if `useAgentFinish` fails, `settleRun('completed')` returns early, so `main_run` stays. The same applies to `thread_run_at` for side-thread runs.
 
 ## 3. Run log and run steps
 
@@ -74,10 +84,11 @@ The Flue hooks in `.flue/agents/use-crew-member.ts` call these: `useAgentStart` 
 
 **Step** (`worker/crew/steps.ts`). `running | done | failed`. `applyStep`: `tool-start` → running, `tool-end` → done or failed, `thinking-start` → running, `thinking-end` → done (or the step is removed when its text is empty). At most `MAX_STEPS` = 40 per run.
 
-**Known gaps.**
+**Ideal.**
 
-- A run whose close was lost stays `working` until the next submission in that conversation. A closed side-thread has no next submission, so its run stays `working`.
-- Closing a run leaves its `running` steps as they are. `stateOf` in `src/components/crew/run-steps.tsx` shows them as failed (tools) or done (thinking).
+- [x] A new submission closes an earlier open run in the same conversation. `open()`.
+- [ ] Every run closes. Today a run whose close was lost stays `working` until the next submission in that conversation, and a closed side-thread has no next submission.
+- [ ] Closing a run closes its steps. Today they stay `running`, and `stateOf` in `src/components/crew/run-steps.tsx` shows them as failed (tools) or done (thinking).
 
 ## 4. Message routing (CLEF)
 
@@ -92,10 +103,10 @@ The Flue hooks in `.flue/agents/use-crew-member.ts` call these: `useAgentStart` 
 - An admin pick before sending overrides CLEF. `correct` after sending sets `corrected` and wakes only the agents not woken already.
 - `finishRun` calls `recordOutcomes`, which marks each `clef_decision` as `posted` or `silent` per agent.
 
-**Known gaps.**
+**Ideal.**
 
-- `stackedBodies` collects stacked messages back from the newest message and stops at the first one that is not `stack`. So stacked messages reach an agent only if the very next message wakes someone. If CLEF leaves that message in the room, the stacked messages never reach anyone, and `correct` does not add them. `README.md` says they ride along "with your next message that does".
-- A failed run skips `finishRun`, so its `clef_decision` rows get no outcome.
+- [ ] Stacked messages ride along with the next message that wakes someone, as `README.md` says. Today `stackedBodies` stops at the first message that is not `stack`, so stacked messages reach an agent only if the very next message wakes someone. If CLEF leaves that message in the room, they never reach anyone, and `correct` does not add them.
+- [ ] Every `clef_decision` gets an outcome. Today a failed run skips `finishRun`, so its rows get none.
 
 ## 5. Wake budget and room turns
 
@@ -103,7 +114,10 @@ The Flue hooks in `.flue/agents/use-crew-member.ts` call these: `useAgentStart` 
 - `ROOM_TURNS` = 8: `roomTurnLeft` checks whether the last 8 messages that are not receipts all came from the crew.
 - Both apply in `postFromAgent` and `passNote`.
 
-**Known gap.** In `postFromAgent`, a wake refused by either limit is skipped with `continue`. The agent that posted is not told that its @mention woke nobody. `passNote` returns an error.
+**Ideal.**
+
+- [x] `passNote` reports a refused wake as an error.
+- [ ] An agent learns when its @mention woke nobody. Today `postFromAgent` skips a refused wake with `continue`.
 
 ## 6. Side-threads
 
@@ -118,11 +132,12 @@ The Flue hooks in `.flue/agents/use-crew-member.ts` call these: `useAgentStart` 
 
 **Guards.** The helper is not the asker and is active. The wake budget applies. Only the asker or the helper can reply. A closed thread refuses replies. Thread runs get no `pass_note` tool.
 
-**Known gaps.**
+**Ideal.**
 
-- No timeout. A thread that nobody replies to or closes stays open.
-- If the helper's run fails, or its wake fails (only logged in `.flue/crew.ts`), the asker is not told.
-- The thread's Flue conversation is never removed.
+- [x] A thread closes after `THREAD_REPLIES` replies, and refuses replies once closed. `planReply`.
+- [ ] A thread ends even when nobody replies or closes it. Today there is no timeout.
+- [ ] The asker learns when the helper's run or wake fails. Today the failure is only logged in `.flue/crew.ts`.
+- [ ] A closed thread's Flue conversation is removed. Today it stays.
 
 ## 7. Cards
 
@@ -132,7 +147,10 @@ The Flue hooks in `.flue/agents/use-crew-member.ts` call these: `useAgentStart` 
 
 **Guards.** 409 if the card was answered already. A `github` card can be answered only through `fileDraft`. The action id must exist. Cards with no actions (`know`, `brief`, `report`, `svgs`) can only be dismissed.
 
-**Known gap.** `fileDraft` checks `message.answer`, then awaits the database and `github.file`, and only then writes the answer. A Durable Object serves other requests during an outbound fetch, so two "File it" clicks can both pass the check and file two issues. A reservation written before the first await would close this.
+**Ideal.**
+
+- [x] A card takes one answer. A second answer gets 409.
+- [ ] A `github` card files at most one issue. Today `fileDraft` checks `message.answer`, then awaits the database and `github.file`, and only then writes the answer. A Durable Object serves other requests during an outbound fetch, so two "File it" clicks can both pass the check and file two issues. A reservation written before the first await would close this.
 
 ## 8. Charter entries
 
@@ -145,7 +163,9 @@ The Flue hooks in `.flue/agents/use-crew-member.ts` call these: `useAgentStart` 
 - `addCharter` from the admin → `kept`.
 - `editCharter` → `kept` or `dropped`, in either direction.
 
-**Known gap.** `editCharter` leaves the entry's card open. If the admin keeps a proposed entry from the panel, a later "Not quite" or dismiss on the old card drops it.
+**Ideal.**
+
+- [ ] One decision settles an entry, wherever the admin makes it. Today `editCharter` leaves the entry's card open, so after the admin keeps a proposed entry from the panel, a later "Not quite" or dismiss on the old card drops it.
 
 ## 9. Flow steps
 
@@ -161,10 +181,11 @@ The Flue hooks in `.flue/agents/use-crew-member.ts` call these: `useAgentStart` 
 
 **Guards.** `flowStepOf` and `sketchTargetError` refuse a sketch that is no longer a step's current picture.
 
-**Known gaps.**
+**Ideal.**
 
-- A redo or expand request whose wake fails, or that product-2 ignores, stays pending.
-- `stepAction` does not check whether the flow card was dismissed.
+- [x] An action on a sketch that is no longer a step's current picture is refused. `flowStepOf` and `sketchTargetError`.
+- [ ] A redo or expand request never waits forever. Today a request whose wake fails, or that product-2 ignores, stays pending.
+- [ ] A dismissed flow card takes no more step actions. Today `stepAction` does not check.
 
 ## 10. Paintings
 
@@ -185,11 +206,12 @@ The Flue hooks in `.flue/agents/use-crew-member.ts` call these: `useAgentStart` 
 3. On the first start, command-2 is asked for a report. `fileReport` links it and wakes command-1.
 4. Meeting started → closed: `closeMeeting` sets `meetingAt`, posts the minutes and directives, and wakes the agents.
 
-**Known gaps.**
+**Ideal.**
 
-- `closeMeeting` does not check that a meeting is due or started.
-- `write_brief` is not limited to the cron. A second brief in one week moves `briefAt`, so the started meeting and its report (keyed by the old `brief_at`) are left behind, and a second report is requested.
-- The meeting has no status of its own. It is derived from three places.
+- [x] A meeting starts only when one is due. `recordMeetingStart`.
+- [ ] A meeting closes only after it started. Today `closeMeeting` does not check that a meeting is due or started.
+- [ ] One brief per week. Today `write_brief` is not limited to the cron, so a second brief moves `briefAt`, the started meeting and its report (keyed by the old `brief_at`) are left behind, and a second report is requested.
+- [ ] The meeting has one status. Today it is derived from three places.
 
 ## 12. Documents
 
@@ -216,11 +238,12 @@ The Flue hooks in `.flue/agents/use-crew-member.ts` call these: `useAgentStart` 
 - `live_at` null → set (`markGithubDeployLive`), which also marks earlier builds of that Worker live. The webhook checks once, then again after `LIVE_RETRY_MS`; the hourly cron checks too (`checkLiveDeploys`).
 - The ticks shown to the admin (`mergeTicksOf`): merged → built → live, or failed.
 
-**Known gaps.**
+**Ideal.**
 
-- `workersAwaitingLive` looks only at builds from the last day, so a build not seen live within 24 hours keeps two grey ticks.
-- `liveCommit` knows only `sunlo` and `sunlo-admin`. Another Worker is never seen live.
-- A failed build stays `failed` until a later build of that Worker goes live.
+- [x] An older delivery never overwrites a newer state, and a duplicate delivery is skipped. `writeGithubItem`, `takeDelivery`.
+- [ ] Every build is eventually seen live or failed. Today `workersAwaitingLive` looks only at builds from the last day, so a build not seen live within 24 hours keeps two grey ticks.
+- [ ] Every Worker can be seen live. Today `liveCommit` knows only `sunlo` and `sunlo-admin`.
+- [ ] Decide when a failed build stops showing as failed. Today it stays `failed` until a later build of that Worker goes live.
 
 ## 15. Feedback triage
 
@@ -228,11 +251,12 @@ Outcomes `filed | planned | duplicate | for_admin | not_planned | spam` (`shared
 
 **States.** Untriaged → offered (`offerFeedback`, from `POST /feedback/triage`) → triaged (`triageFeedback`). An id must have been offered before it can be triaged. A triage run gets only the triage tools (`useTriageRun`), and only the admin starts one.
 
-**Known gaps.**
+**Ideal.**
 
-- No "triage running" state. Two clicks start two runs on the same items.
-- Offers are never cleared.
-- `observe` in `.flue/crew.ts` ignores triage conversations, so a failed triage run is not in the run log.
+- [x] An item is triaged only after it was offered. `triageFeedback`.
+- [ ] One triage run at a time. Today there is no "triage running" state, so two clicks start two runs on the same items.
+- [ ] Offers are cleared once triaged. Today they are never cleared.
+- [ ] A failed triage run is in the run log. Today `observe` in `.flue/crew.ts` ignores triage conversations.
 
 ## 16. Agent runs and the hourly cron
 
@@ -244,17 +268,24 @@ Outcomes `filed | planned | duplicate | for_admin | not_planned | spam` (`shared
 
 **Hourly cron** (`.flue/cloudflare.ts`): product-1's daily run at 07 UTC → `briefDue` → `tendGithubLog` → `pruneImages`.
 
-**Known gaps.**
+**Ideal.**
 
-- A dispatch failure is only logged. The message stays in the timeline, the agent never runs, and nothing marks the message as not delivered.
-- The event queue does not retry a failed event. A lost `settle` event causes the stuck states in §2 and §3.
-- If `main_run` is missing, `githubWritesThisRun` counts from `now()`, which turns off the GitHub limits for that run.
-- An error in the first `deliver` of the cron is not caught, so it skips the brief, the GitHub upkeep and image pruning for that hour.
-- Previews run no crons, so a preview room never prunes images or backfills GitHub.
+- [x] A retried tool neither posts nor wakes twice. Durable steps.
+- [ ] A message whose dispatch failed is marked as not delivered. Today the failure is only logged, the message stays in the timeline, and the agent never runs.
+- [ ] A failed event is retried. Today the event queue drops it, and a lost `settle` event causes the stuck states in §2 and §3.
+- [ ] The GitHub limits hold for every run. Today, if `main_run` is missing, `githubWritesThisRun` counts from `now()`, which turns the limits off for that run.
+- [ ] One failing cron step does not skip the others. Today an error in the first `deliver` is not caught, so it skips the brief, the GitHub upkeep and image pruning for that hour.
+- [ ] Decide whether previews run the crons. Today they do not, so a preview room never prunes images or backfills GitHub.
 
 ## 17. Front end
 
 - **Live socket** (`src/lib/crew.ts`). `useAgent` owns connect and reconnect. On each open after the first, the app invalidates every crew query. The app keeps no connection state of its own.
 - **Optimistic send** (`src/lib/crew.ts`). A message goes from `pending:<uuid>` to the server's row, or is removed on error. Images upload once and are reused on a retry.
-- **Dictation** (`src/lib/voice.ts`). `idle → recording → transcribing → idle`. `start()` awaits `getUserMedia` while the state is still `idle`, so a double toggle can start two recorders. The microphone is not released on unmount.
+- **Dictation** (`src/lib/voice.ts`). `idle → recording → transcribing → idle`.
 - **Speech playback** (`src/lib/voice.ts`). `playing: id | null` with a FIFO queue. `speakNow` cancels what is playing; `speakInTurn` queues. `voiceReplies` is persisted.
+
+**Ideal.**
+
+- [x] A failed send removes its pending message, and a retry reuses the uploaded images.
+- [ ] One recorder at a time. Today `start()` awaits `getUserMedia` while the state is still `idle`, so a double toggle can start two recorders.
+- [ ] The microphone is released on unmount. Today it is not.
