@@ -24,6 +24,9 @@ export {
 	phrasePlaylistUpvotesCollection,
 } from './collections'
 
+// Mutations
+export { togglePlaylistUpvote } from './mutations'
+
 // Live collections
 export { phrasePlaylistsActive } from './live'
 

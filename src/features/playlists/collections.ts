@@ -1,6 +1,6 @@
 import { createCollection } from '@tanstack/react-db'
 import { queryCollectionOptions } from '@tanstack/query-db-collection'
-import { BasicIndex } from '@tanstack/db'
+import { BasicIndex, type PendingMutation } from '@tanstack/db'
 import {
 	PhrasePlaylistSchema,
 	type PhrasePlaylistType,
@@ -158,55 +158,59 @@ export const phrasePlaylistUpvotesCollection = createCollection(
 		// DB trigger. Un-upvoting flips `deleted`, so the row stays in the
 		// collection and live queries filter it. `guard_upvote_update` rejects
 		// an update touching any other column.
-		onInsert: async ({ transaction }) => {
-			// Upsert, not insert: a row this client has not loaded may already
-			// exist with `deleted` set, and an insert would hit the (playlist_id, uid)
-			// primary key. `uid` is in the payload so the conflict target is
-			// explicit.
-			const uid = (await supabase.auth.getSession()).data.session?.user.id
-			const ids = transaction.mutations.map((m) => m.modified.playlist_id)
+		onInsert: ({ transaction }) => persistUpvoteInserts(transaction.mutations),
+		onUpdate: ({ transaction }) => persistUpvoteUpdates(transaction.mutations),
+	})
+)
+
+type UpvoteMutation = PendingMutation<PhrasePlaylistUpvoteType>
+
+// Upsert, not insert: a row this client has not loaded may already exist with
+// `deleted` set, and an insert would hit the (playlist_id, uid) primary key.
+// `uid` is in the payload so the conflict target is explicit.
+export async function persistUpvoteInserts(
+	mutations: ReadonlyArray<UpvoteMutation>
+) {
+	const uid = (await supabase.auth.getSession()).data.session?.user.id
+	const ids = mutations.map((m) => m.modified.playlist_id)
+	const { data } = await supabase
+		.from('phrase_playlist_upvote')
+		.upsert(
+			ids.map((playlist_id) => ({ playlist_id, uid, deleted: false })),
+			{ onConflict: 'playlist_id,uid' }
+		)
+		.select('playlist_id, deleted')
+		.throwOnError()
+	const rows = data?.map((row) => PhrasePlaylistUpvoteSchema.parse(row)) ?? []
+	should(
+		'phrase_playlist_upvote upsert returned one row per upvote added',
+		rows.length === ids.length &&
+			ids.every((id) => rows.some((row) => row.playlist_id === id)),
+		{ submitted: ids, returned: rows }
+	)
+	await writeSyncedRows(phrasePlaylistUpvotesCollection, rows)
+}
+
+export async function persistUpvoteUpdates(
+	mutations: ReadonlyArray<UpvoteMutation>
+) {
+	await Promise.all(
+		groupUpdatesByChanges(mutations).map(async ({ changes, keys }) => {
 			const { data } = await supabase
 				.from('phrase_playlist_upvote')
-				.upsert(
-					ids.map((playlist_id) => ({ playlist_id, uid, deleted: false })),
-					{ onConflict: 'playlist_id,uid' }
-				)
+				.update(changes)
+				.in('playlist_id', keys)
 				.select('playlist_id, deleted')
 				.throwOnError()
 			const rows =
 				data?.map((row) => PhrasePlaylistUpvoteSchema.parse(row)) ?? []
 			should(
-				'phrase_playlist_upvote upsert returned one row per upvote added',
-				rows.length === ids.length &&
-					ids.every((id) => rows.some((row) => row.playlist_id === id)),
-				{ submitted: ids, returned: rows }
+				'phrase_playlist_upvote update returned one row per upvote changed',
+				rows.length === keys.length &&
+					keys.every((key) => rows.some((row) => row.playlist_id === key)),
+				{ submitted: { changes, keys }, returned: rows }
 			)
 			await writeSyncedRows(phrasePlaylistUpvotesCollection, rows)
-		},
-		onUpdate: async ({ transaction }) => {
-			await Promise.all(
-				groupUpdatesByChanges(transaction.mutations).map(
-					async ({ changes, keys }) => {
-						const { data } = await supabase
-							.from('phrase_playlist_upvote')
-							.update(changes)
-							.in('playlist_id', keys)
-							.select('playlist_id, deleted')
-							.throwOnError()
-						const rows =
-							data?.map((row) => PhrasePlaylistUpvoteSchema.parse(row)) ?? []
-						should(
-							'phrase_playlist_upvote update returned one row per upvote changed',
-							rows.length === keys.length &&
-								keys.every((key) =>
-									rows.some((row) => row.playlist_id === key)
-								),
-							{ submitted: { changes, keys }, returned: rows }
-						)
-						await writeSyncedRows(phrasePlaylistUpvotesCollection, rows)
-					}
-				)
-			)
-		},
-	})
-)
+		})
+	)
+}
