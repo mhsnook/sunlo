@@ -35,15 +35,15 @@ function atCompleteScreen(page: Page) {
 		.catch(() => false)
 }
 
-/** The stage of the newest milestone — the session's current stage. */
-async function latestMilestoneStage(uid: string, lang: string) {
+/** The highest stage any milestone records — the furthest decision made. */
+async function highestMilestoneStage(uid: string, lang: string) {
 	const { data } = await supabase
 		.from('user_review_milestone')
 		.select('stage')
 		.eq('uid', uid)
 		.eq('lang', lang)
 		.eq('day_session', todayString())
-		.order('created_at', { ascending: false })
+		.order('stage', { ascending: false, nullsFirst: false })
 		.limit(1)
 		.maybeSingle()
 	return data?.stage ?? null
@@ -192,7 +192,7 @@ test('learner completes stage 1 then clears the again-cards round', async ({
 				'every manifest entry should have one stage-1 review'
 			)
 
-			const stage = await latestMilestoneStage(uid, lang)
+			const stage = await highestMilestoneStage(uid, lang)
 			assert.ok(
 				stage === null || stage < 5,
 				`session should not be complete while ${againCount} again-cards remain (stage ${stage})`
@@ -203,7 +203,7 @@ test('learner completes stage 1 then clears the again-cards round', async ({
 		.see('flashcard')
 		.do(async () => {
 			const settled = await pollUntil(
-				async () => (await latestMilestoneStage(uid, lang)) === 4
+				async () => (await highestMilestoneStage(uid, lang)) === 4
 			)
 			assert.ok(
 				settled,
@@ -221,12 +221,12 @@ test('learner completes stage 1 then clears the again-cards round', async ({
 		.see('review-complete-page')
 		.see('review-complete-heading')
 		.do(async () => {
-			const completed = await pollUntil(
-				async () => (await latestMilestoneStage(uid, lang)) === 5
-			)
-			assert.ok(
-				completed,
-				'clearing the again-cards round completes the session'
+			// Finishing the round is read from the reviews, so it writes no
+			// stage-5 milestone; only choosing to stop early does.
+			assert.equal(
+				await highestMilestoneStage(uid, lang),
+				4,
+				'clearing the again-cards round should not record a decision'
 			)
 
 			// The re-reviews are tracking-only stage-3 rows; the stage-1 scoring

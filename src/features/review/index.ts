@@ -27,6 +27,7 @@ export {
 	type ReviewStages,
 	type ReviewsMap,
 } from './review-utils'
+export { type CompleteScreen, type StageDecision } from './stage'
 
 // Hooks
 export {
@@ -38,7 +39,7 @@ export {
 	useLatestReviewForPhrase,
 	useReviewMutation,
 	useOneCardReviews,
-	useUpdateReviewStage,
+	useStageDecision,
 	useActiveReviewRemaining,
 	type ReviewStats,
 } from './hooks'

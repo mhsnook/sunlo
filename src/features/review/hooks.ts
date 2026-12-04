@@ -14,15 +14,20 @@ import {
 	reviewMilestonesCollection,
 } from './collections'
 import { and, eq, inArray, lt, useLiveQuery } from '@tanstack/react-db'
-import {
-	type CardReviewType,
-	type ReviewSessionType,
-	type ReviewMilestoneType,
-} from './schemas'
+import { type CardReviewType, type ReviewSessionType } from './schemas'
 import { useUserId } from '@/lib/use-auth'
 import { calculateFSRS, type Score } from './fsrs'
 import type { CardDirectionType } from '@/features/deck/schemas'
 import { type ManifestEntry } from './manifest'
+import {
+	cardsRemaining,
+	completeScreen,
+	currentStage,
+	isSessionDone,
+	stageAfter,
+	type SessionProgress,
+	type StageDecision,
+} from './stage'
 import {
 	buildReviewsMap,
 	findChainPredecessor,
@@ -138,14 +143,10 @@ function mapToStats(
 		firstTryTotal,
 	}
 
-	const inferredStage: ReviewStages =
-		stats.reviewed < stats.count ? 1 : stats.again === 0 ? 5 : 4
-
 	return {
 		...stats,
 		unreviewed: stats.count - stats.reviewed,
 		complete: stats.reviewed - stats.again,
-		inferredStage,
 	}
 }
 
@@ -162,29 +163,17 @@ export function useNextValid(): number {
 	)
 }
 
-/**
- * The current stage for a session: the `stage` of the latest
- * user_review_milestone. Progress is an append-only log, so the newest
- * milestone wins, and realtime keeps it current across devices.
- * Returns undefined when no milestone has landed yet (brand-new session),
- * which lets callers fall back to the client-inferred stage.
- */
-export function useReviewStage(
-	lang: string,
-	day_session: string
-): ReviewStages | undefined {
+/** Every milestone of one session, in no particular order. */
+function useReviewMilestones(lang: string, day_session: string) {
 	const { data } = useLiveQuery({
 		query: (q) =>
 			q
 				.from({ milestone: reviewMilestonesCollection })
 				.where(({ milestone }) =>
 					and(eq(milestone.lang, lang), eq(milestone.day_session, day_session))
-				)
-				.orderBy(({ milestone }) => milestone.created_at, 'desc')
-				.limit(1)
-				.findOne(),
+				),
 	})
-	return (data?.stage ?? undefined) as ReviewStages | undefined
+	return data
 }
 
 export function useReviewsToday(lang: string, day_session: string) {
@@ -199,13 +188,12 @@ export function useReviewsToday(lang: string, day_session: string) {
 				.orderBy(({ review }) => review.created_at, 'asc'),
 	})
 	const reviewDayQuery = useReviewDay(lang, day_session)
-	// Stage now folds out of the append-only milestone log, not the session row.
-	const stage = useReviewStage(lang, day_session)
+	const milestones = useReviewMilestones(lang, day_session)
 	return {
 		isLoading: reviewsQuery.isLoading || reviewDayQuery.isLoading,
 		data: {
 			...reviewDayQuery.data,
-			stage,
+			stage: currentStage({ milestones, reviews: reviewsQuery.data }),
 			reviews: reviewsQuery.data,
 			reviewsMap: buildReviewsMap(reviewsQuery.data),
 		},
@@ -220,12 +208,14 @@ export function useReviewsTodayStats(lang: string, day_session: string) {
 		manifest,
 		query.data.reviews
 	)
-	const stage = query.data.stage ?? computed.inferredStage
+	const stage = query.data.stage
 	return {
 		...query,
 		data: {
 			...computed,
 			stage,
+			done: isSessionDone(stage, computed),
+			screen: completeScreen(stage, computed),
 			index: resumeIndexForStage(stage, computed),
 			manifest,
 			reviewsMap: query.data.reviewsMap,
@@ -492,39 +482,27 @@ export const useOneCardReviews = (
 	})
 
 /**
- * Append a review-session milestone as an optimistic collection action. The
- * row (client-generated id + created_at) lands in the collection immediately —
- * so `useReviewStage` reflects it at once — and the collection's onInsert
- * persists it and owns any error.
+ * Record a decision from the complete screen. A decision that moves the stage
+ * forward becomes a new milestone; one that does not writes nothing.
  */
-export function insertMilestone(input: {
-	uid: uuid
-	lang: string
-	day_session: string
-	event: ReviewMilestoneType['event']
-	stage: number
-}) {
-	reviewMilestonesCollection.insert({
-		id: crypto.randomUUID(),
-		created_at: new Date().toISOString(),
-		...input,
-	})
-}
-
-/**
- * Record a stage transition — a new milestone, not an in-place update, so two
- * devices mid-session don't clobber each other. Fire-and-forget.
- */
-export function useUpdateReviewStage(lang: string, day_session: string) {
+export function useStageDecision(lang: string, day_session: string) {
 	const userId = useUserId()
-	return (stage: number) =>
-		insertMilestone({
+	return (
+		decision: StageDecision,
+		stats: SessionProgress & { stage: ReviewStages }
+	) => {
+		const next = stageAfter(stats.stage, decision, stats)
+		if (next === stats.stage) return
+		reviewMilestonesCollection.insert({
+			id: crypto.randomUUID(),
+			created_at: new Date().toISOString(),
 			uid: userId!,
 			lang,
 			day_session,
-			event: stage >= 5 ? 'session_completed' : 'stage_advanced',
-			stage,
+			event: next === 5 ? 'session_completed' : 'stage_advanced',
+			stage: next,
 		})
+	}
 }
 
 /**
@@ -538,8 +516,5 @@ export function useActiveReviewRemaining(
 	const { data } = useReviewsTodayStats(lang, day_session)
 
 	if (!data?.count) return null
-	if (data.complete === data.count) return 0
-	if (data.stage >= 5) return 0
-	if (data.stage >= 3) return data.again > 0 ? data.again : 0
-	return data.unreviewed
+	return cardsRemaining(data.stage, data)
 }

@@ -45,8 +45,9 @@ export const ReviewSessionSchema = z.object({
 
 export type ReviewSessionType = z.infer<typeof ReviewSessionSchema>
 
-// Append-only progress log for a review session. Each stage transition is a new
-// row; the current stage is the `stage` of the latest milestone per session.
+// Append-only log of the decisions a learner makes on the complete screen. The
+// current stage is the highest stage any evidence proves (see ./stage.ts), not
+// the stage of the newest row.
 export const ReviewMilestoneSchema = z.object({
 	id: z.string().uuid(),
 	uid: z.string().uuid(),

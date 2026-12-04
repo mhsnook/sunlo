@@ -19,7 +19,7 @@ References name a file and a symbol rather than a line, because lines move. `bas
 | Machine                                                            | Now                                                    | Ideal                                                          | Enforced by                      |
 | ------------------------------------------------------------------ | ------------------------------------------------------ | -------------------------------------------------------------- | -------------------------------- |
 | [1. Friendship](#1-friendship)                                     | An append-only action log, folded into a status        | The database also owns pair keys, order and concurrency        | Trigger, RLS                     |
-| [2. Review session stage](#2-review-session-stage)                 | A milestone log, an inferred stage, and an effect      | The stage only moves forward, and only from evidence           | Nothing                          |
+| [2. Review session stage](#2-review-session-stage)                 | Decisions and reviews, folded into a stage             | The stage only moves forward, and only from evidence           | Pure functions, unit tests       |
 | [3. Review cursor](#3-review-cursor)                               | A persisted index per language and day                 | One cursor per user, inside the manifest                       | The UI disables buttons          |
 | [4. Card status](#4-card-status)                                   | Any status to any other, per direction                 | One defined status per phrase, changed in one place            | Nothing                          |
 | [5. Deck lifecycle](#5-deck-lifecycle)                             | No deck, active, archived                              | Archived means archived everywhere                             | Nothing                          |
@@ -83,7 +83,7 @@ stateDiagram-v2
 
 ## 2. Review session stage
 
-The largest machine in the app. Its state is spread over four places: the milestone log, the inferred stage, the review cursor (§3), and the `stage` column on each review row. Read `src/features/review/docs.md` with this section.
+The largest machine in the app. The rules live in `src/features/review/stage.ts` as pure functions, with every case in `stage.test.ts`. Read `src/features/review/docs.md` with this section.
 
 **States.** `ReviewStages` in `src/features/review/review-utils.ts`:
 
@@ -93,50 +93,48 @@ The largest machine in the app. Its state is spread over four places: the milest
 | 2     | Going back for cards that were skipped     |
 | 3     | Offer screen for re-reviews of Again cards |
 | 4     | Re-reviews                                 |
-| 5     | Done                                       |
+| 5     | Stopped by the learner                     |
 
-**Storage.**
+**The stage is the highest stage that any evidence proves** (`currentStage`). Stages only move forward, so the order in which evidence syncs between devices does not matter, and nothing is guessed. The evidence is:
 
-- `user_review_session`: one row per day and language, with the manifest. It is meant to be written once.
-- `user_review_milestone`: an append-only log. `event` is `session_started`, `stage_advanced` or `session_completed`, and `stage` is 0–5. The current stage is the `stage` of the newest milestone (`useReviewStage` in `src/features/review/hooks.ts`).
-- When no milestone exists, or the newest one has a null `stage`, `mapToStats` infers a stage: `reviewed < count ? 1 : again === 0 ? 5 : 4`.
+- the session row: stage 1;
+- each `user_review_milestone` row: a decision the learner made on the complete screen;
+- each `user_card_review` row: a stage-2 row proves stage 2, and a stage-3 row proves stage 4.
+
+**Finished** is a separate fact, read from the reviews (`isSessionDone`): stage 5, or no Again cards left and either every card reviewed or the scoring passes over. Finishing writes nothing. `completeScreen` picks what the complete screen offers: `go-back`, `again` or `done`.
 
 ```mermaid
 stateDiagram-v2
-	[*] --> 1: Start (session row, then session_started)
-	1 --> 2: Review skipped cards
-	1 --> 3: Skip step 2
-	1 --> 4: Review cards (all reviewed, some Again)
-	2 --> 2: Skip for today (cursor moves on)
-	2 --> 4: Review cards
-	3 --> 4: Review cards
-	3 --> 5: Skip step 3
-	4 --> 5: Skip for today
-	1 --> 5: nothing left to do (effect)
-	2 --> 5: nothing left to do (effect)
-	4 --> 5: nothing left to do (effect)
+	[*] --> 1: Start (session row)
+	1 --> 2: go-back
+	1 --> 3: skip-go-back (Again cards left)
+	1 --> 5: skip-go-back (no Again cards)
+	2 --> 3: skip-go-back (Again cards left)
+	2 --> 5: skip-go-back (no Again cards)
+	1 --> 4: review-again
+	3 --> 4: review-again
+	3 --> 5: finish
+	4 --> 5: finish
 	5 --> [*]
 ```
 
-**Transitions.**
+**Transitions.** The complete screen (`when-review-complete-screen.tsx`) and "Skip for today" in `$lang.review.go.tsx` call `useStageDecision` with a `StageDecision`. `stageAfter` gives the next stage. A decision that does not move the stage forward writes nothing, so "Review skipped cards" at the end of the go-back pass only moves the cursor.
 
-- Start: the mutation in `src/routes/_user/learn/$lang.review.index.tsx` inserts the session row, then in `onSettled` inserts `session_started` with stage 1 and calls `init` on the cursor.
-- Buttons on the complete screen: `src/components/review/when-review-complete-screen.tsx`. It shows variant `a` (unreviewed cards and stage < 2), `b` (Again cards and stage < 5) or `c`.
-- An effect on that screen writes stage 5 when variant `c` shows and the stage is below 5.
-- "Skip for today" in `src/routes/_user/learn/$lang.review.go.tsx`.
-- `useUpdateReviewStage` writes `session_completed` for stage 5 and `stage_advanced` otherwise.
-
-**Review rows.** `user_card_review.stage` is a second scale, 1–3: 1 = first pass, 2 = go-back pass, 3 = again-round. `useReviewMutation` maps session stages 1 and 2 to row stages 1 and 2, and stage 3 or above to row stage 3. Below stage 3, a review of a card already reviewed today updates the row (a correction) or does nothing (same score). From stage 3, every review inserts.
+**Review rows.** `user_card_review.stage` is a second scale, 1–3 (`reviewRowStage`): 1 = first pass, 2 = go-back pass, 3 = again round. Below stage 3, a review of a card already reviewed today updates the row (a correction) or does nothing (same score). From stage 3, every review inserts.
 
 **Ideal.**
 
-- [ ] Every device reads the same stage from the same data, in any sync order. Today the inferred stage never yields 2 or 3. If the `session_started` insert fails, or has not synced to another device, an all-reviewed session with Again cards skips the stage 3 offer.
-- [ ] A failed stage write cannot loop. Today, if an optimistic stage-5 milestone rolls back, the stage drops below 5 and the effect fires again. Nothing backs off.
-- [ ] A session completes only when no card is left unreviewed or due again. Today, in stage 2, "Skip for today" walks to the end. Variant `a` needs stage < 2, so with no Again cards the effect completes the session while cards stay unreviewed.
-- [ ] A failed Start shows an error and can be retried. Today it throws from `onSettled` with no toast, and `sessionJustCreatedRef` stays true for that mount.
-- [ ] The database keeps milestones in order. Today `session_completed` can come first, the stage can go backwards, and reviews can be inserted into a completed session.
+- [x] Every device reads the same stage from the same data, in any sync order. `currentStage` takes the highest stage any evidence proves, and guesses nothing.
+- [x] A failed stage write cannot loop. No effect writes the stage; only a learner's decision does.
+- [x] A session finishes only when no card is left unreviewed or due again. `isSessionDone`, read from the reviews.
+- [x] A failed Start shows an error and can be retried. `onError` in `$lang.review.index.tsx`.
+- [x] The count of cards left matches the pass the learner is on. `cardsRemaining`, which also feeds the sidebar callout and the deck tile.
+- [ ] A property test checks that the stage is the same in every arrival order. Today `stage.test.ts` checks chosen examples.
+- [ ] A failed go-back decision keeps the learner on the complete screen. Today the cursor moves before the milestone insert, so after a rollback the next reviews are written with row stage 1.
+- [ ] Decide whether the database refuses reviews in a finished session. Today it accepts them. The client no longer depends on the order of milestones.
 - [ ] The manifest is written once. Today `user_review_session` has an owner UPDATE policy with no WITH CHECK, so the manifest can be rewritten.
 - [ ] A review row's `stage`, `score` and `phrase_id` are fixed once written. Today the owner can update them.
+- [ ] The seeds write the evidence the app writes. Today `supabase/seeds/seed-2-team1.sql` still inserts `session_started` milestones, which `currentStage` reads as ordinary stage-1 evidence, as it does for sessions started before this design.
 
 ## 3. Review cursor
 
@@ -453,6 +451,6 @@ These patterns explain most of the unchecked items above. Fixing a pattern once 
 - **Owner UPDATE policies that pin no columns.** `phrase_request`, `phrase_playlist`, `request_comment`, `chat_message`, `notification`, `user_review_session` and `user_card_review`. A transition meant to change one flag can also rewrite content, counts, foreign keys or `created_at`. The fix is a WITH CHECK, or a trigger in the style of `guard_soft_delete_only`.
 - **Hard DELETE policies beside soft delete.** `phrase_playlist`, `request_comment`, the three upvote tables, and the four link tables.
 - **A deleted or archived parent blocks no child writes.** Deleted requests, playlists and comments, archived phrases and archived decks all still accept children.
-- **One machine split across stores.** The review stage (§2, §3) and card status per direction (§4) each keep one concept in several places that can disagree.
+- **One machine split across stores.** Card status per direction (§4) keeps one concept in two rows that can disagree.
 - **localStorage not scoped to a user.** `sunlo-review:*` and `sunlo-intro-*`.
 - **Navigation before the write persists.** Getting-started and the "already registered" signup path navigate on the optimistic state.
