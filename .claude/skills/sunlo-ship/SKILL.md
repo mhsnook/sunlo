@@ -1,6 +1,6 @@
 ---
 name: Sunlo Ship
-description: 'Land one Sunlo branch. For a feature branch (feature, fix, chore, ci, docs): review the open PR, fix what belongs in it, get CI green, log the rest as a to-do comment, and squash-merge it into its target (main or a collecting branch). For a collecting branch (develop/some-bigger-feature): review it and write its deploy checklist, then stop, because a person needs to check and land it. Supports --dry-run. Triggers: ship #878, /sunlo-ship 878, take 878 to done, babysit this PR, merge 878 if it is ready, is develop/0.38 ready to land.'
+description: 'Land one Sunlo branch. For a feature branch (feature, fix, refactor, ci, docs, chore, try, etc.): review the open PR, fix what belongs in it, get CI green, log the rest as a to-do comment, and squash-merge it into its target (main or a collecting branch). For a collecting branch (develop/some-bigger-feature): review it and write its deploy checklist, then stop, because a person needs to check and land it. Supports --dry-run. Triggers: ship #878, /sunlo-ship 878, take 878 to done, babysit this PR, merge 878 if it is ready, is develop/0.38 ready to land.'
 version: 3.0.0
 ---
 
@@ -14,7 +14,7 @@ Merging to `main` deploys (`docs/deployment.md`).
 
 The source branch decides the job, not the target (`docs/deployment.md`, "Branches"):
 
-- **A feature branch** (`feature/…`, `fix/…`, `chore/…` and the other kinds): squash-merge it into its target, `main` or a collecting branch. The same steps apply whatever the target is. This skill carries it all the way, unless it finds a blocker.
+- **A feature branch** (`feature/…`, `fix/…`, `refactor/…`, `ci/…`, `docs/…`, `chore/…`, `try/…`, etc.): squash-merge it into its target, `main` or a collecting branch. The same steps apply whatever the target is. This skill carries it all the way, unless it finds a blocker.
 - **A collecting branch** (`develop/some-bigger-feature`, or another branch whose commits are each a squashed pull request, ending in `(#n)`): review it and write its deploy checklist, then stop. A person lands it. See [Collecting branches](#collecting-branches).
 
 If you cannot tell which kind a branch is, ask.
