@@ -43,12 +43,19 @@ async function screenshot(
 	const page = await browser.newPage()
 	try {
 		await page.setViewport(typeof frame === 'string' ? frames[frame] : frame)
-		const options = {
-			waitUntil: 'networkidle0',
-			timeout: LOAD_TIMEOUT_MS,
-		} as const
-		if ('url' in target) await page.goto(target.url, options)
-		else await page.setContent(target.html, options)
+		if ('url' in target) {
+			await page.goto(target.url, {
+				waitUntil: 'networkidle0',
+				timeout: LOAD_TIMEOUT_MS,
+			})
+		} else {
+			// setContent rejects networkidle0, and 'load' fires before web fonts arrive.
+			await page.setContent(target.html, {
+				waitUntil: 'load',
+				timeout: LOAD_TIMEOUT_MS,
+			})
+			await page.evaluate('document.fonts.ready')
+		}
 		const png = await page.screenshot({ type: 'png' })
 		if (png.byteLength <= MAX_PNG_BYTES) {
 			return { image: png, mimeType: 'image/png' }

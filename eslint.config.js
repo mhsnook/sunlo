@@ -54,7 +54,7 @@ export default [
 						'Redirect',
 						{
 							from: 'package',
-							package: '@tanstack/router',
+							package: '@tanstack/router-core',
 							name: 'NotFoundError',
 						},
 					],
@@ -89,7 +89,7 @@ export default [
 						'Redirect',
 						{
 							from: 'package',
-							package: '@tanstack/router',
+							package: '@tanstack/router-core',
 							name: 'NotFoundError',
 						},
 					],

@@ -12,3 +12,10 @@ allowBuilds:
   '@google/genai': false
   core-js-pure: false
   protobufjs: false
+
+overrides:
+  '@hono/node-server@1': ^2.1.6
+  '@modelcontextprotocol/client@2': ^2.4.0
+  postcss-selector-parser@6: ^6.1.5
+  tinypool@2: ^2.2.0
+  undici@7: ^7.30.1
