@@ -60,6 +60,9 @@ docs:
 - task: "Changing a crew lifecycle — agent status, runs, side-threads, cards, charter, weekly meeting, GitHub log, triage"
   load: "apps/admin/docs/state-machines.md"
 
+- task: "Documenting or redesigning a state machine as a checked spec — atlas/<feature>, the atlas commands, the explorer"
+  load: "packages/state-atlas/README.md"
+
 - task: "Changing database schema, migrations, seeds, or RLS; opening a PR that carries a migration"
   load: "docs/database.md"
 

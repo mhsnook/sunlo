@@ -1,0 +1,110 @@
+{
+	"feature": "requests-refactored",
+	"title": "Phrase requests, refactored: closed when removed, ghost comments",
+	"states": {
+		"total": 972,
+		"ok": 78,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 80,
+		"nopath": 252,
+		"db": 466,
+		"breach": 96
+	},
+	"invariants": [
+		{
+			"name": "CountIsRight",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 84
+		},
+		{
+			"name": "LinksDieWithComment",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 24
+		},
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		}
+	],
+	"database": {
+		"attempts": 4416,
+		"matchSpec": 3984,
+		"unnamedActions": 11,
+		"columnWrites": 47,
+		"probes": 5,
+		"races": 2
+	},
+	"findings": [
+		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: AttachB, UpvoteA, UpvoteB, CommentB, CommentPhraseB, RestoreCommentB"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RestoreLinkB: A detached phrase stays detached; attaching it again makes a new link."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseCommentB: A comment is only ever flagged as removed, never erased."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseLinkB: A phrase link is only ever flagged as removed, never erased."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseUpvoteB: An upvote is only ever switched off, never erased."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase_request: created_at on insert/update, deleted on insert, message_id on insert/update, lang on update, upvote_count on update"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase_request_upvote: created_at on insert, the whole row on delete"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "request_comment: parent_comment_id on insert/update, created_at on insert/update, upvote_count on insert/update, deleted on insert, id on update, request_id on update, the whole row on delete"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "comment_phrase_link: created_at on insert, deleted on insert, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "Write on a removed comment"
+		},
+		{
+			"kind": "probe",
+			"title": "Erase a comment that has other people's replies"
+		},
+		{
+			"kind": "probe",
+			"title": "Attach a phrase to a comment under the wrong request"
+		},
+		{
+			"kind": "probe",
+			"title": "Attach more than four phrases"
+		}
+	],
+	"held": [
+		"A removed request stays removed.",
+		"A request is only ever flagged as removed, never erased.",
+		"Only its owner can remove a request.",
+		"Only its author can remove a comment.",
+		"Nobody can change another person's vote.",
+		"Nobody can vote in another person's name.",
+		"Only a comment's author can change its phrases.",
+		"25 undeclared column writes refused or overridden by the server",
+		"Attach a phrase to someone else's comment",
+		"Race: Two tabs upvote for the first time at once",
+		"Race: Two tabs un-upvote at once"
+	]
+}
