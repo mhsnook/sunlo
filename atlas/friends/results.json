@@ -2,23 +2,17 @@
 	"feature": "friends",
 	"title": "Sunlo friend requests, two people",
 	"states": {
-		"total": 484,
-		"ok": 34,
+		"total": 16,
+		"ok": 9,
 		"bad": 0,
 		"untested": 0,
 		"tested": 0,
-		"dbwall": 391,
-		"nopath": 16,
-		"db": 40,
-		"breach": 3
+		"dbwall": 7,
+		"nopath": 0,
+		"db": 0,
+		"breach": 0
 	},
 	"invariants": [
-		{
-			"name": "FriendsByConsent",
-			"holds": true,
-			"reliesOn": "the database",
-			"brokenOnDatabase": 2
-		},
 		{
 			"name": "GuestsStaySilent",
 			"holds": true,
@@ -27,49 +21,26 @@
 		}
 	],
 	"database": {
-		"attempts": 4440,
-		"matchSpec": 4440,
+		"attempts": 64,
+		"matchSpec": 64,
 		"unnamedActions": 0,
 		"columnWrites": 11,
 		"probes": 9,
 		"races": 2
 	},
-	"findings": [
-		{
-			"kind": "undeclared write",
-			"title": "friend_request_action: created_at on insert"
-		},
-		{
-			"kind": "probe",
-			"title": "Invite yourself"
-		},
-		{
-			"kind": "probe",
-			"title": "Swap the pair keys"
-		},
-		{
-			"kind": "probe",
-			"title": "Post-date an accept, then get removed"
-		},
-		{
-			"kind": "probe",
-			"title": "Post-date an invite, then get declined"
-		},
-		{
-			"kind": "race",
-			"title": "A cancels while B accepts"
-		},
-		{
-			"kind": "race",
-			"title": "B accepts while A cancels"
-		}
-	],
+	"findings": [],
 	"held": [
-		"10 undeclared column writes refused or overridden by the server",
+		"11 undeclared column writes refused or overridden by the server",
 		"Forge the other person's accept",
+		"Invite yourself",
 		"Act for a pair you are not in",
 		"Leave the pair keys empty",
+		"Swap the pair keys",
 		"Send no action type",
-		"Chat without being friends"
+		"Post-date an accept, then get removed",
+		"Post-date an invite, then get declined",
+		"Chat without being friends",
+		"Race: A cancels while B accepts",
+		"Race: B accepts while A cancels"
 	]
 }

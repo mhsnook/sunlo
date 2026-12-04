@@ -160,6 +160,15 @@ $$;
 
 alter function "public"."cascade_soft_delete_comment" () owner to "postgres";
 
+create or replace function "public"."cap_friend_request_action_created_at" () returns "trigger" language "plpgsql" as $$
+begin
+	new.created_at := least(coalesce(new.created_at, clock_timestamp()), clock_timestamp());
+	return new;
+end;
+$$;
+
+alter function "public"."cap_friend_request_action_created_at" () owner to "postgres";
+
 create or replace function "public"."claim_guest_username" () returns "trigger" language "plpgsql" security definer as $$
 declare
 	pending text := nullif(btrim(new.raw_user_meta_data ->> 'username'), '');
@@ -917,77 +926,6 @@ $$;
 
 alter function "public"."update_phrase_translation_updated_at" () owner to "postgres";
 
-create or replace function "public"."validate_friend_request_action" () returns "trigger" language "plpgsql" security definer
-set
-	"search_path" to 'public' as $$
-declare
-  v_current_status text;
-  v_pending_by_me boolean;
-begin
-  -- Get current relationship state
-  select
-    status,
-    (most_recent_uid_by = NEW.uid_by)
-  into v_current_status, v_pending_by_me
-  from friend_summary
-  where uid_less = NEW.uid_less and uid_more = NEW.uid_more;
-
-  -- Default if no relationship exists
-  v_current_status := coalesce(v_current_status, 'unconnected');
-  v_pending_by_me := coalesce(v_pending_by_me, false);
-
-  -- Validate and potentially transform action based on current state
-  case NEW.action_type
-    when 'invite' then
-      if v_current_status = 'friends' then
-        raise exception 'Already friends';
-      elsif v_current_status = 'pending' and v_pending_by_me then
-        raise exception 'Friend request already sent';
-      elsif v_current_status = 'pending' and not v_pending_by_me then
-        -- Mutual invite: they already invited me, so my invite = mutual consent → accept
-        NEW.action_type := 'accept';
-      end if;
-
-    when 'accept' then
-      if v_current_status != 'pending' then
-        raise exception 'Cannot accept: no pending friend request';
-      elsif v_pending_by_me then
-        raise exception 'Cannot accept your own friend request';
-      end if;
-
-    when 'decline' then
-      if v_current_status != 'pending' then
-        raise exception 'Cannot decline: no pending friend request';
-      elsif v_pending_by_me then
-        raise exception 'Cannot decline your own friend request (use cancel instead)';
-      end if;
-
-    when 'cancel' then
-      if v_current_status != 'pending' then
-        raise exception 'Cannot cancel: no pending friend request';
-      elsif not v_pending_by_me then
-        raise exception 'Cannot cancel a request you did not send (use decline instead)';
-      end if;
-
-    when 'remove' then
-      if v_current_status != 'friends' then
-        raise exception 'Cannot remove: not currently friends';
-      end if;
-
-    else
-      raise exception 'Invalid action type: %', NEW.action_type;
-  end case;
-
-  return NEW;
-end;
-$$;
-
-alter function "public"."validate_friend_request_action" () owner to "postgres";
-
-comment on function "public"."validate_friend_request_action" () is 'Validates friend request actions to ensure data integrity and consent.
-   Handles mutual invite scenario (both users invite = auto-accept).
-   Prevents invalid state transitions like accepting your own request.';
-
 set
 	default_tablespace = '';
 
@@ -1402,7 +1340,7 @@ create table if not exists "public"."friend_request_action" (
 	"id" "uuid" default "gen_random_uuid" () not null,
 	"uid_by" "uuid" not null,
 	"uid_for" "uuid" not null,
-	"created_at" timestamp with time zone default "now" () not null,
+	"created_at" timestamp with time zone default "clock_timestamp" () not null,
 	"action_type" "public"."friend_request_response",
 	"uid_less" "uuid",
 	"uid_more" "uuid"
@@ -1421,18 +1359,30 @@ select distinct
 	on ("a"."uid_less", "a"."uid_more") "a"."uid_less",
 	"a"."uid_more",
 	case
-		when ("a"."action_type" = 'accept'::"public"."friend_request_response") then 'friends'::"text"
-		when ("a"."action_type" = 'invite'::"public"."friend_request_response") then 'pending'::"text"
-		when (
-			"a"."action_type" = any (
-				array[
-					'decline'::"public"."friend_request_response",
-					'cancel'::"public"."friend_request_response",
-					'remove'::"public"."friend_request_response"
-				]
-			)
-		) then 'unconnected'::"text"
-		else null::"text"
+		when "a"."action_type" in ('decline', 'cancel', 'remove') then 'unconnected'::"text"
+		when exists (
+			select
+				1
+			from
+				"public"."friend_request_action" "y"
+			where
+				"y"."uid_less" = "a"."uid_less"
+				and "y"."uid_more" = "a"."uid_more"
+				and "y"."uid_by" = "a"."uid_for"
+				and "y"."action_type" in ('invite', 'accept')
+				and not exists (
+					select
+						1
+					from
+						"public"."friend_request_action" "n"
+					where
+						"n"."uid_less" = "a"."uid_less"
+						and "n"."uid_more" = "a"."uid_more"
+						and "n"."action_type" in ('decline', 'cancel', 'remove')
+						and ("n"."created_at", "n"."id") > ("y"."created_at", "y"."id")
+				)
+		) then 'friends'::"text"
+		else 'pending'::"text"
 	end as "status",
 	"a"."created_at" as "most_recent_created_at",
 	"a"."uid_by" as "most_recent_uid_by",
@@ -1447,7 +1397,8 @@ from
 order by
 	"a"."uid_less",
 	"a"."uid_more",
-	"a"."created_at" desc;
+	"a"."created_at" desc,
+	"a"."id" desc;
 
 alter table "public"."friend_summary" owner to "postgres";
 
@@ -1965,6 +1916,32 @@ add constraint "feedback_pkey" primary key ("id");
 alter table only "public"."friend_request_action"
 add constraint "friend_request_action_pkey" primary key ("id");
 
+alter table "public"."friend_request_action"
+add constraint "friend_request_action_canonical_pair" check (
+	(
+		("uid_less" is not null)
+		and ("uid_more" is not null)
+		and ("uid_less" < "uid_more")
+	)
+) not valid;
+
+alter table "public"."friend_request_action"
+add constraint "friend_request_action_has_type" check (("action_type" is not null)) not valid;
+
+alter table "public"."friend_request_action"
+add constraint "friend_request_action_parties" check (
+	(
+		(
+			("uid_by" = "uid_less")
+			and ("uid_for" = "uid_more")
+		)
+		or (
+			("uid_by" = "uid_more")
+			and ("uid_for" = "uid_less")
+		)
+	)
+) not valid;
+
 alter table only "public"."language"
 add constraint "language_code2_key" unique ("lang");
 
@@ -2374,9 +2351,9 @@ create or replace trigger "trigger_update_phrase_translation_updated_at"
 before update on "public"."phrase_translation" for each row
 execute function "public"."update_phrase_translation_updated_at" ();
 
-create or replace trigger "trigger_validate_friend_request_action"
+create or replace trigger "trigger_cap_friend_request_action_created_at"
 before insert on "public"."friend_request_action" for each row
-execute function "public"."validate_friend_request_action" ();
+execute function "public"."cap_friend_request_action_created_at" ();
 
 alter table only "public"."admin_user"
 add constraint "admin_user_uid_fkey" foreign key ("uid") references "auth"."users" ("id") on delete cascade;
@@ -3913,6 +3890,12 @@ grant all on function "public"."bump_phrase_updated_at" () to "authenticated";
 
 grant all on function "public"."bump_phrase_updated_at" () to "service_role";
 
+grant all on function "public"."cap_friend_request_action_created_at" () to "anon";
+
+grant all on function "public"."cap_friend_request_action_created_at" () to "authenticated";
+
+grant all on function "public"."cap_friend_request_action_created_at" () to "service_role";
+
 grant all on function "public"."cascade_soft_delete_comment" () to "anon";
 
 grant all on function "public"."cascade_soft_delete_comment" () to "authenticated";
@@ -4741,12 +4724,6 @@ grant all on function "public"."update_phrase_translation_updated_at" () to "ano
 grant all on function "public"."update_phrase_translation_updated_at" () to "authenticated";
 
 grant all on function "public"."update_phrase_translation_updated_at" () to "service_role";
-
-grant all on function "public"."validate_friend_request_action" () to "anon";
-
-grant all on function "public"."validate_friend_request_action" () to "authenticated";
-
-grant all on function "public"."validate_friend_request_action" () to "service_role";
 
 grant all on function "public"."vector_accum" (double precision[], "public"."vector") to "postgres";
 

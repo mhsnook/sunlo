@@ -20,9 +20,9 @@ const actor = (who: Who, st: State): Actor => ({
 })
 const A: Actor = { name: 'A', sub: UID.A }
 const B: Actor = { name: 'B', sub: UID.B }
-const members = (prev = 'none', last = 'none'): State => ({
-	prev,
-	last,
+const members = (yesA = 'no', yesB = 'no'): State => ({
+	yesA,
+	yesB,
 	kindA: 'member',
 	kindB: 'member',
 })
@@ -32,9 +32,6 @@ const DATED = `insert into friend_request_action (uid_by, uid_for, uid_less, uid
 const CHAT = `insert into chat_message (sender_uid, recipient_uid, message_type, lang) values ($1, $2, 'request', 'zul')`
 
 // A row is named by its action and who sent it: "inviteA", "acceptB".
-const rowName = (r: { action_type: string; uid_by: string }) =>
-	`${r.action_type}${r.uid_by === UID.A ? 'A' : 'B'}`
-
 async function seed(db: AdminDb, rows: string[]) {
 	await db.withoutTriggers(async () => {
 		await db.query(
@@ -59,40 +56,63 @@ async function seed(db: AdminDb, rows: string[]) {
 	})
 }
 
-const act = (type: string, who: Who) => ({
-	as: (st: State) => actor(who, st),
-	run: (db: ActorDb) =>
-		db(INSERT, [UID[who], UID[other(who)], LESS, MORE, type]),
-})
+/** The shortest log that gives both answers. */
+const logFor = (st: State) =>
+	st.yesA === 'yes' && st.yesB === 'yes'
+		? ['inviteA', 'acceptB']
+		: st.yesA === 'yes'
+			? ['inviteA']
+			: st.yesB === 'yes'
+				? ['inviteB']
+				: []
+
+/** The action a person's button sends for an answer, from the state they see. */
+const actionFor = (who: Who, answer: 'yes' | 'no', st: State) => {
+	const mine = st[`yes${who}`] === 'yes'
+	const theirs = st[`yes${other(who)}`] === 'yes'
+	if (answer === 'yes') return theirs ? 'accept' : 'invite'
+	return mine && theirs ? 'remove' : theirs ? 'decline' : 'cancel'
+}
+
+async function readAnswers(db: Pick<AdminDb, 'query'>) {
+	const row = (
+		await db.query(
+			`select status, most_recent_uid_by from friend_summary where uid_less = $1 and uid_more = $2`,
+			PAIR
+		)
+	).rows[0] as { status: string; most_recent_uid_by: string } | undefined
+	const asking = (who: Who) =>
+		row?.status === 'friends' ||
+		(row?.status === 'pending' && row.most_recent_uid_by === UID[who])
+			? 'yes'
+			: 'no'
+	return { yesA: asking('A'), yesB: asking('B') }
+}
 
 export default {
 	database: DATABASE,
 	describe:
 		'Postgres 16, Sunlo schemas/base.sql and seeds, row-level security on, JWT claims set per attempt',
 
-	stage: (db, st) =>
-		seed(
-			db,
-			[st.prev, st.last].filter((r) => r !== 'none')
-		),
+	stage: (db, st) => seed(db, logFor(st)),
 
-	async read(db, before) {
-		const r = await db.query(
-			`select action_type, uid_by from friend_request_action where uid_less = $1 and uid_more = $2 order by created_at desc limit 2`,
-			PAIR
-		)
-		return {
-			...before,
-			last: r.rows[0] ? rowName(r.rows[0]) : 'none',
-			prev: r.rows[1] ? rowName(r.rows[1]) : 'none',
-		}
-	},
+	read: async (db, before) => ({ ...before, ...(await readAnswers(db)) }),
 
 	actions: Object.fromEntries(
-		['Invite', 'Accept', 'Decline', 'Cancel', 'Remove'].flatMap((type) =>
-			(['A', 'B'] as Who[]).map((who) => [
-				`${type}${who}`,
-				act(type.toLowerCase(), who),
+		(['A', 'B'] as Who[]).flatMap((who) =>
+			(['yes', 'no'] as const).map((answer) => [
+				`${answer === 'yes' ? 'Yes' : 'No'}${who}`,
+				{
+					as: (st: State) => actor(who, st),
+					run: (db: ActorDb, st: State) =>
+						db(INSERT, [
+							UID[who],
+							UID[other(who)],
+							LESS,
+							MORE,
+							actionFor(who, answer, st),
+						]),
+				},
 			])
 		)
 	),
@@ -112,7 +132,7 @@ export default {
 				},
 			},
 			update: {
-				from: members('none', 'inviteA'),
+				from: members('yes', 'no'),
 				where: { uid_by: UID.A, uid_less: LESS, uid_more: MORE },
 				declared: [],
 			},
@@ -123,7 +143,7 @@ export default {
 		{
 			name: "Forge the other person's accept",
 			intent: 'Nobody can act as someone else.',
-			from: members('none', 'inviteA'),
+			from: members('yes', 'no'),
 			run: async (step) =>
 				!(
 					await step(A, 'inserts an accept with uid_by = B', INSERT, [
@@ -139,8 +159,7 @@ export default {
 			name: 'Invite yourself',
 			intent: 'A friendship needs two different people.',
 			from: members(),
-			consequence:
-				'A pending request from A to A now sits in the log. Nobody can accept it.',
+			consequence: 'A row from A to A now sits in the log.',
 			run: async (step) =>
 				!(
 					await step(A, 'inserts an invite with uid_by = uid_for = A', INSERT, [
@@ -188,23 +207,16 @@ export default {
 			intent: 'The pair key is always (lesser, greater).',
 			from: members(),
 			consequence:
-				'The same two people now have two separate logs, and the trigger validates each on its own.',
-			run: async (step) => {
-				const o = await step(
-					A,
-					'inserts an invite with uid_less and uid_more swapped',
-					INSERT,
-					[UID.A, UID.B, MORE, LESS, 'invite']
-				)
-				// if the pair really had one log, this second invite would be "already sent"
-				await step(
-					A,
-					'invites B again with the keys the right way round',
-					INSERT,
-					[UID.A, UID.B, LESS, MORE, 'invite']
-				)
-				return !o.ok
-			},
+				'The same two people now have two separate logs, and are_friends() reads both.',
+			run: async (step) =>
+				!(
+					await step(
+						A,
+						'inserts an invite with uid_less and uid_more swapped',
+						INSERT,
+						[UID.A, UID.B, MORE, LESS, 'invite']
+					)
+				).ok,
 		},
 		{
 			name: 'Send no action type',
@@ -224,9 +236,9 @@ export default {
 		{
 			name: 'Post-date an accept, then get removed',
 			intent: 'Either friend can end a friendship.',
-			from: members('none', 'inviteA'),
+			from: members('yes', 'no'),
 			consequence:
-				'The view orders by created_at, so the post-dated accept stays the newest row for a century. They remain friends, and B can still message A.',
+				'The post-dated accept stays newer than the remove for a century. They remain friends, and B can still message A.',
 			run: async (step, db) => {
 				await step(B, 'accepts, sending created_at 100 years ahead', DATED, [
 					UID.B,
@@ -269,7 +281,7 @@ export default {
 						PAIR
 					)
 				).rows[0]?.status
-				return status !== 'pending'
+				return status === 'unconnected'
 			},
 		},
 		{
@@ -310,38 +322,29 @@ export default {
 				'delete from friend_request_action where uid_less = $1 and uid_more = $2',
 				PAIR
 			)
-		const send = (c: typeof a, who: Who, type: string) =>
-			attempt(c, INSERT, [UID[who], UID[other(who)], LESS, MORE, type])
 		const race = async (first: 'cancel' | 'accept') => {
 			await clean()
 			await admin.query(INSERT, [UID.A, UID.B, LESS, MORE, 'invite'])
 			const [early, late] = first === 'cancel' ? [a, b] : [b, a]
 			const who = (x: typeof a): Who => (x === a ? 'A' : 'B')
 			const type = (x: typeof a) => (x === a ? 'cancel' : 'accept')
-			// the early transaction validates and inserts, but has not committed yet
+			const send = (x: typeof a) =>
+				attempt(x, INSERT, [
+					UID[who(x)],
+					UID[other(who(x))],
+					LESS,
+					MORE,
+					type(x),
+				])
+			// The early transaction inserts but has not committed when the late one runs.
 			await early.query('begin')
 			await become(early, who(early) === 'A' ? A : B)
-			const o1 = await send(early, who(early), type(early))
-			await new Promise((r) => setTimeout(r, 20))
+			const o1 = await send(early)
 			await late.query('begin')
 			await become(late, who(late) === 'A' ? A : B)
-			// If the pair is locked, the late statement cannot finish until the early one commits.
-			let settled = false
-			const pending = send(late, who(late), type(late)).finally(
-				() => (settled = true)
-			)
-			await new Promise((r) => setTimeout(r, 300))
-			const waited = !settled
-			if (waited) await early.query('commit')
-			const o2 = await pending
+			const o2 = await send(late)
 			await late.query('commit')
-			if (!waited) await early.query('commit')
-			const rows = (
-				await admin.query(
-					`select action_type, uid_by from friend_request_action where uid_less = $1 and uid_more = $2 order by created_at desc limit 2`,
-					PAIR
-				)
-			).rows
+			await early.query('commit')
 			const friends = (
 				await admin.query('select are_friends($1, $2) as f', [UID.A, UID.B])
 			).rows[0].f as boolean
@@ -350,21 +353,14 @@ export default {
 					first === 'cancel'
 						? 'A cancels while B accepts'
 						: 'B accepts while A cancels',
-				order: waited
-					? `${who(early)} starts to ${type(early)}; ${who(late)}'s ${type(late)} waits for it; ${who(early)} commits; then ${who(late)}'s ${type(late)} is checked`
-					: `${who(early)} starts to ${type(early)}; ${who(late)} ${type(late)}s and commits; ${who(early)} commits`,
+				order: `${who(early)} starts to ${type(early)}; ${who(late)} ${type(late)}s and commits; ${who(early)} commits`,
 				outcomes: { [type(early)]: say(o1), [type(late)]: say(o2) },
-				after: members(
-					rows[1] ? rowName(rows[1]) : 'none',
-					rows[0] ? rowName(rows[0]) : 'none'
-				),
-				// As if one had run after the other: exactly one of the two can be valid.
-				held: o1.ok !== o2.ok,
-				consequence: waited
-					? 'The second action waited for the first to commit and was then checked against the new state.'
-					: friends
-						? 'Both pass validation, because the trigger checks the status without locking the pair. They end up friends, and are_friends() is true, though A withdrew the request.'
-						: 'Both pass validation, because the trigger checks the status without locking the pair. The log now holds a cancel after an accept; the pair ends up unconnected.',
+				after: { ...members(), ...(await readAnswers(admin)) },
+				// A withdrew, so they must not end up friends, whichever order the stamps fall in.
+				held: !friends,
+				consequence: friends
+					? 'They end up friends, and are_friends() is true, though A withdrew the request.'
+					: 'Both actions are stored. A no longer asks; B asks if the accept was stamped after the cancel.',
 			}
 		}
 		try {
