@@ -91,6 +91,7 @@ stateDiagram-v2
 - [x] The client never acts before its copy of the log loads. The `unknown` state, checked by TLC.
 - [ ] The SQL trigger is checked against the spec. Today only `friendship.ts` is.
 - [ ] CI runs `pnpm check:tla`. Today it runs only when someone runs it locally.
+- [ ] Decide whether to move to per-person answers, drafted in `docs/specs/friendship_answers.tla`. Each person owns one "yes" or "no", and a "yes" counts only while it is newer than the other person's last "no". The server never refuses an answer, so the trigger, the lock and the refusals go, and the client can write optimistically. TLC checks consent in 358 states, against 8,563 for today's design. The cost: the two answers lag independently, so a client can briefly show a status the server never had.
 - [ ] Decide whether `remove` hides earlier messages. Today existing `chat_message` rows stay readable, and only new messages check `are_friends`.
 - [ ] Decide whether the compact row in `profile-with-relationship.tsx` offers remove, as `-relationship-actions.tsx` does.
 

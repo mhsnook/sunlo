@@ -44,6 +44,32 @@ grep -q 'Invariant LogIsValid is violated' "$META/out.txt" || {
 	exit 1
 }
 
+# must_fail <config> <module> <invariant>: TLC must report that invariant.
+must_fail() {
+	if tlc "$1" "$2" >"$META/out.txt"; then
+		cat "$META/out.txt"
+		echo "$1: $3 passed, but the model must show it failing." >&2
+		exit 1
+	fi
+	grep -q "Invariant $3 is violated" "$META/out.txt" || {
+		cat "$META/out.txt"
+		exit 1
+	}
+}
+
+echo "friendship_answers (draft): the per-person design must pass"
+tlc friendship_answers friendship_answers >"$META/out.txt" || {
+	cat "$META/out.txt"
+	exit 1
+}
+grep 'distinct states found' "$META/out.txt"
+
+echo "friendship_answers (draft): without lastNoAt, ConsentRespected must fail"
+must_fail friendship_answers-naive friendship_answers ConsentRespected
+
+echo "friendship_answers (draft): ViewsAreRealMoments must fail"
+must_fail friendship_answers-views friendship_answers ViewsAreRealMoments
+
 echo "friendship: friendship.table.json must match the spec"
 tlc friendship_table friendship_table >"$META/out.txt" || {
 	cat "$META/out.txt"
