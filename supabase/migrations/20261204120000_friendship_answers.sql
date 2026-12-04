@@ -9,7 +9,10 @@
 --    client can show an action before the server stores it.
 -- 2. A new trigger caps created_at at the server's clock. A stamp from the
 --    future stayed the newest action for good; a stamp from the past only
---    weakens its writer's own answer, and seeds keep their dates.
+--    weakens its writer's own answer, and seeds keep their dates. The column
+--    default becomes clock_timestamp() too, because now() is the start of the
+--    transaction: a later insert in the same transaction would stamp a time
+--    before a capped one.
 -- 3. Check constraints keep each row on its canonical pair key, stop a user
 --    acting on themselves, and require an action type. They are NOT VALID,
 --    so existing rows are not checked.
@@ -38,6 +41,10 @@ grant all on function "public"."cap_friend_request_action_created_at" () to "ano
 grant all on function "public"."cap_friend_request_action_created_at" () to "authenticated";
 
 grant all on function "public"."cap_friend_request_action_created_at" () to "service_role";
+
+alter table "public"."friend_request_action"
+alter column "created_at"
+set default "clock_timestamp" ();
 
 create or replace trigger "trigger_cap_friend_request_action_created_at"
 before insert on "public"."friend_request_action" for each row

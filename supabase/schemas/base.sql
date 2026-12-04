@@ -1340,7 +1340,7 @@ create table if not exists "public"."friend_request_action" (
 	"id" "uuid" default "gen_random_uuid" () not null,
 	"uid_by" "uuid" not null,
 	"uid_for" "uuid" not null,
-	"created_at" timestamp with time zone default "now" () not null,
+	"created_at" timestamp with time zone default "clock_timestamp" () not null,
 	"action_type" "public"."friend_request_response",
 	"uid_less" "uuid",
 	"uid_more" "uuid"

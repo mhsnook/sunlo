@@ -44,7 +44,7 @@ References name a file and a symbol rather than a line, because lines move. `bas
 
 ## 1. Friendship
 
-Two answers, one from each person, and a status read from both. `atlas/friends-refactored` models this design.
+Two answers, one from each person, and a status read from both. `atlas/friends` models this machine and checks it against the database (`pnpm atlas run friends`).
 
 **Storage.** An append-only log, `friend_request_action`, with actions from the enum `friend_request_response`. Each action is its writer's answer about the pair: `invite` and `accept` say "yes", and `decline`, `cancel` and `remove` say "no" (`ANSWER_OF` in `src/features/social/friendship.ts`). Clients cannot update or delete rows.
 
@@ -80,7 +80,7 @@ stateDiagram-v2
 - [x] Friends means both people said "yes" after the newest "no" from either of them. The rule in `friend_summary` and the fold; `friend-summary-fold.test.ts`.
 - [x] Once a person's "no" is stored, their earlier "yes" does not count, whatever the other person sends and stamps. A back-dated stamp only weakens its writer's own answer, and a future one is capped.
 - [x] The database refuses a reversed pair and a self-invite. `friend_request_action_canonical_pair` and `friend_request_action_parties`, for new rows.
-- [x] The server sets the order of actions. `cap_friend_request_action_created_at`.
+- [x] The server sets the order of actions. `cap_friend_request_action_created_at`, and a `created_at` default of `clock_timestamp()`, so a later action in the same transaction never gets an earlier stamp.
 - [x] The view and the client fold break ties the same way: by `created_at`, then `id`.
 - [x] Concurrent actions need no lock. The status depends only on the stamps, so a cancel that races an accept leaves the accepter asking, never friends.
 - [ ] The components choose their buttons from `offeredActions(state)`. Today the three components choose them by hand, and `FRIENDSHIP_OFFERS` only gates `act()`.
