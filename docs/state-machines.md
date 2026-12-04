@@ -64,7 +64,7 @@ stateDiagram-v2
 
 **Guards.** The BEFORE INSERT trigger `validate_friend_request_action` (base.sql) raises on every transition outside the diagram. An `invite` into a pending request from the other side is rewritten to `accept`. RLS on insert requires `uid_by = auth.uid()` and that the caller is one side of the pair.
 
-**Client.** `src/features/social/friendship.ts` holds the same rules as pure functions: `friendState` reads a summary into `unknown`, `unconnected`, `pending` (with `invitedBy`) or `friends`; `allowedActions` lists what each state offers; `storedAction` returns what the trigger would store, or its refusal. `friendship.test.ts` lists every state and action, so a change to the trigger needs the same change there. `useFriendRequestAction` (`src/features/social/hooks.ts`) returns the `state`, checks `storedAction` before it inserts, sorts the two uids, and inserts without an optimistic write. The buttons in `-relationship-actions.tsx`, `profile-with-relationship.tsx` and `accept-invite.tsx` all render from that `state`.
+**Client.** `src/features/social/friendship.ts` holds the same rules as one table, `FRIENDSHIP_RULES`: for each state and action, the action the database stores or the message it refuses with. `friendState` reads a summary into `unknown`, `unconnected`, `pending` (with `invitedBy`) or `friends`. `allowedActions` and `storedAction` look up the table. `useFriendRequestAction` (`src/features/social/hooks.ts`) returns the `state`, checks `storedAction` before it inserts, sorts the two uids, and inserts without an optimistic write. The buttons in `-relationship-actions.tsx`, `profile-with-relationship.tsx` and `accept-invite.tsx` all render from that `state`.
 
 **Unknown.** The client has one state the server does not: `unknown`, while its copy of the log has not loaded. An empty copy then reads the same as "no history", so `friendState` returns `unknown` until the `friendSummaries` query is ready. `unknown` offers no actions, and the three components show a loader.
 
@@ -72,7 +72,7 @@ stateDiagram-v2
 
 - With the lock, every reachable state keeps the log valid, the client never acts from `unknown`, a refusal only follows a client that was behind, and every client catches up once the actions stop.
 - Without the lock, TLC must find the race where two concurrent invites both store `invite`. The check fails if the model stops showing it.
-- TLC prints the rule table to `docs/specs/friendship.table.json`, and `friendship.test.ts` checks `friendship.ts` against it. Nothing checks the SQL trigger against the spec yet.
+- TLC prints the rule table to `docs/specs/friendship.table.json`, and `friendship.test.ts` checks every cell of `FRIENDSHIP_RULES` against it. Nothing checks the SQL trigger against the spec yet.
 
 **Terminal states.** None. A pair that is `unconnected` can always invite again.
 
@@ -87,7 +87,7 @@ stateDiagram-v2
 - [x] The server sets the order of actions. The trigger stamps `created_at`.
 - [x] The view and the client fold break ties the same way, by `id`.
 - [x] The database checks concurrent actions one after the other. The advisory lock, which TLC shows is needed.
-- [x] The client offers only the actions the server accepts. `friendship.ts`, checked against the spec's rule table.
+- [x] The client offers only the actions the server accepts. `FRIENDSHIP_RULES`, checked cell by cell against the spec's rule table.
 - [x] The client never acts before its copy of the log loads. The `unknown` state, checked by TLC.
 - [ ] The SQL trigger is checked against the spec. Today only `friendship.ts` is.
 - [ ] CI runs `pnpm check:tla`. Today it runs only when someone runs it locally.

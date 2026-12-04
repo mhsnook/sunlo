@@ -27,10 +27,13 @@ export { friendSummaries, relationsFull, type RelationsFullType } from './live'
 
 // The relationship state machine — mirrors validate_friend_request_action
 export {
+	FRIENDSHIP_RULES,
 	friendState,
+	friendStateKey,
 	allowedActions,
 	storedAction,
 	type FriendState,
+	type FriendStateKey,
 } from './friendship'
 
 // Hooks

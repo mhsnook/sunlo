@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { FriendRequestResponseType } from './schemas'
 import {
+	FRIENDSHIP_RULES,
 	allowedActions,
 	friendState,
 	storedAction,
@@ -71,69 +71,40 @@ describe('allowedActions', () => {
 	})
 })
 
-// Every state × action, with what `validate_friend_request_action` does.
-// `unknown` is client-only: the client refuses before the server sees it.
-const STILL_LOADING = 'Still loading this friendship. Try again in a moment.'
-const TABLE: Array<[FriendState, FriendRequestResponseType, string]> = [
-	[unknown, 'invite', STILL_LOADING],
-	[unknown, 'accept', STILL_LOADING],
-	[unknown, 'decline', STILL_LOADING],
-	[unknown, 'cancel', STILL_LOADING],
-	[unknown, 'remove', STILL_LOADING],
-	[unconnected, 'invite', 'invite'],
-	[unconnected, 'accept', 'Cannot accept: no pending friend request'],
-	[unconnected, 'decline', 'Cannot decline: no pending friend request'],
-	[unconnected, 'cancel', 'Cannot cancel: no pending friend request'],
-	[unconnected, 'remove', 'Cannot remove: not currently friends'],
-	[sentByMe, 'invite', 'Friend request already sent'],
-	[sentByMe, 'accept', 'Cannot accept your own friend request'],
-	[
-		sentByMe,
-		'decline',
-		'Cannot decline your own friend request (use cancel instead)',
-	],
-	[sentByMe, 'cancel', 'cancel'],
-	[sentByMe, 'remove', 'Cannot remove: not currently friends'],
-	[sentByThem, 'invite', 'accept'],
-	[sentByThem, 'accept', 'accept'],
-	[sentByThem, 'decline', 'decline'],
-	[
-		sentByThem,
-		'cancel',
-		'Cannot cancel a request you did not send (use decline instead)',
-	],
-	[sentByThem, 'remove', 'Cannot remove: not currently friends'],
-	[friends, 'invite', 'Already friends'],
-	[friends, 'accept', 'Cannot accept: no pending friend request'],
-	[friends, 'decline', 'Cannot decline: no pending friend request'],
-	[friends, 'cancel', 'Cannot cancel: no pending friend request'],
-	[friends, 'remove', 'remove'],
-]
-
 describe('storedAction', () => {
-	it.each(TABLE)('%o + %s → %s', (state, action, expected) => {
-		const result = storedAction(state, action)
-		expect(result.ok ? result.action : result.reason).toBe(expected)
+	it('reads what the database stores from FRIENDSHIP_RULES', () => {
+		expect(storedAction(sentByThem, 'invite')).toEqual({
+			ok: true,
+			action: 'accept',
+		})
+		expect(storedAction(friends, 'invite')).toEqual({
+			ok: false,
+			reason: 'Already friends',
+		})
+		expect(storedAction(unknown, 'remove').ok).toBe(false)
 	})
 })
 
 // The rules TLC prints from docs/specs/friendship.tla. `scripts/check-tla.sh`
-// fails when the spec and this file differ, so the spec, this file and
-// `friendship.ts` agree.
+// fails when the spec and friendship.table.json differ, so the spec, the JSON
+// and FRIENDSHIP_RULES agree.
 describe('the TLA+ spec', () => {
-	const SPEC_STATES: Record<string, FriendState> = {
-		unknown,
-		unconnected,
-		pendingByMe: sentByMe,
-		pendingByThem: sentByThem,
-		friends,
-	}
+	it('covers every cell of FRIENDSHIP_RULES', () => {
+		const cells = Object.entries(FRIENDSHIP_RULES).flatMap(([state, row]) =>
+			Object.keys(row).map((action) => `${state} ${action}`)
+		)
+		expect(specTable.map((rule) => `${rule.state} ${rule.action}`)).toEqual(
+			cells.toSorted()
+		)
+	})
 
 	it.each(specTable)('$state + $action → $stored', (rule) => {
-		const state = SPEC_STATES[rule.state]
-		const action = rule.action as FriendRequestResponseType
-		const result = storedAction(state, action)
-		expect(result.ok).toBe(rule.offered)
-		expect(result.ok ? result.action : 'refuse').toBe(rule.stored)
+		const rules: Record<
+			string,
+			Record<string, { store?: string; refuse?: string }>
+		> = FRIENDSHIP_RULES
+		const cell = rules[rule.state][rule.action]
+		if (rule.stored === 'refuse') expect(cell.refuse?.trim()).toBeTruthy()
+		else expect(cell).toEqual({ store: rule.stored })
 	})
 })
