@@ -115,6 +115,9 @@ export default defineConfig(({ command, mode }) => {
 			// every chunk it already requested.
 			client: {
 				optimizeDeps: {
+					// By default the scan crawls every .html in the repo, and one that
+					// fails to resolve (packages/state-atlas/viewer) aborts the scan.
+					entries: ['index.html'],
 					// Injected by the scenetest plugin, so no source file imports it.
 					include: ['@scenetest/checks/panel'],
 				},
