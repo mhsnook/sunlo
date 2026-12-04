@@ -1,10 +1,10 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import supabase from '@/lib/supabase-client'
 import { useMutation } from '@tanstack/react-query'
 import * as z from 'zod'
 import { toastSuccess } from '@/components/ui/sonner'
 
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { CardContent } from '@/components/ui/card'
 import Callout from '@/components/ui/callout'
 import { SuccessCheckmarkTrans } from '@/components/success-checkmark'
@@ -16,7 +16,8 @@ const FormSchema = z.object({
 
 type FormInputs = z.infer<typeof FormSchema>
 
-export function PasswordResetForm() {
+export function PasswordResetForm({ next }: { next?: string }) {
+	const navigate = useNavigate()
 	const changeMutation = useMutation({
 		mutationKey: ['password-reset'],
 		mutationFn: async ({ password }: FormInputs) => {
@@ -46,11 +47,20 @@ export function PasswordResetForm() {
 				<Callout Icon={SuccessCheckmarkTrans}>
 					<p>Success!</p>
 					<p>You've changed your password.</p>
-					<p>
-						<Link to="/profile" className="s-link">
-							Return to your profile page.
-						</Link>
-					</p>
+					{next ? (
+						<Button
+							data-testid="password-reset-continue"
+							onClick={() => void navigate({ href: next })}
+						>
+							Continue
+						</Button>
+					) : (
+						<p>
+							<Link to="/profile" className="s-link">
+								Return to your profile page.
+							</Link>
+						</p>
+					)}
 				</Callout>
 			) : (
 				<form

@@ -114,8 +114,8 @@ weight is.
    AI, and upserts `search_corpus` as the `corpus_writer` role. If the
    source is archived or deleted it does nothing: the search RPCs leave
    out archived and deleted entities. Without the Workers AI keys and
-   `CORPUS_WRITER_DB_URL` it skips every call (`docs/deployment.md`, "The
-   embedder's database connection").
+   `CORPUS_WRITER_DB_URL` it skips every call (setup:
+   `supabase/functions/embed-corpus-row/README.md`).
 
 Direct admin edits via Supabase Studio fire the trigger but have no
 PostgREST session, so the dispatch is skipped — the corpus stays stale
@@ -157,7 +157,7 @@ in the main production path where Workers AI is configured.
 `supabase db reset` wipes `search_corpus`. Repopulate with:
 
 ```bash
-pnpm tsx scripts/backfill-search-corpus.ts
+node scripts/backfill-search-corpus.ts
 ```
 
 This calls Workers AI directly (requires `CLOUDFLARE_ACCOUNT_ID` and

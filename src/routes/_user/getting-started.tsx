@@ -8,7 +8,6 @@ import {
 import * as z from 'zod'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 
-import type { uuid } from '@/types/main'
 import {
 	FLAG_NEEDS_ONBOARDING,
 	LanguagesKnownSchema,
@@ -21,19 +20,10 @@ import { LanguagesKnownField } from '@/components/fields/languages-known-field'
 import { SuccessCheckmarkTrans } from '@/components/success-checkmark'
 import { Loader } from '@/components/ui/loader'
 import { useAppForm } from '@/components/form'
-
-type GettingStartedProps = {
-	referrer?: uuid
-}
+import { validateReferrerSearch } from '../-referrer-search'
 
 export const Route = createFileRoute('/_user/getting-started')({
-	validateSearch: (search?: Record<string, unknown>): GettingStartedProps => {
-		return search
-			? {
-					referrer: (search.referrer as string) || undefined,
-				}
-			: {}
-	},
+	validateSearch: validateReferrerSearch,
 	component: GettingStartedPage,
 	staticData: {
 		focusMode: true,
@@ -54,7 +44,7 @@ export const Route = createFileRoute('/_user/getting-started')({
 const style = { viewTransitionName: `main-area` } as CSSProperties
 
 function GettingStartedPage() {
-	const { referrer }: GettingStartedProps = Route.useSearch()
+	const { referrer } = Route.useSearch()
 	const { data: profile, isLoading } = useProfile()
 
 	const nextPage = referrer ? `/friends/chats/${referrer}` : '/welcome'
