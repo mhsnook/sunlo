@@ -1,11 +1,15 @@
 import {
+	and,
 	BTreeIndex,
+	caseWhen,
 	concat,
 	createLiveQueryCollection,
 	eq,
+	inArray,
 	max,
 } from '@tanstack/db'
-import { STATUS_AFTER_ACTION, type FriendSummaryType } from './schemas'
+import type { FriendSummaryType } from './schemas'
+import { ANSWER_OF } from './friendship'
 import type { friendRequestActionsCollection } from './collections'
 import type { myProfileCollection } from '@/features/profile/collections'
 
@@ -29,13 +33,28 @@ type ColumnRef = Parameters<typeof concat>[0]
 const actionSortKey = (action: { created_at: ColumnRef; id: ColumnRef }) =>
 	concat(action.created_at, '|', action.id)
 
+const YES = ['invite', 'accept']
+const NO = ['decline', 'cancel', 'remove']
+
 /**
  * Fold the friend-request action log into one summary row per pair — the same
  * shape the `friend_summary` view returns, computed locally.
  *
+ * Each action is its writer's answer about the pair, and a "yes" counts while
+ * it is newer than every "no" in the pair (`docs/specs/friendship.tla`). So
+ * the fold needs, per pair, the newest action, the newest "no", and each
+ * person's newest "yes". An aggregate over an empty `caseWhen` reads `''`,
+ * which sorts before every key.
+ *
+ * - The newest action is a "no": no "yes" is newer, so the pair is unconnected.
+ * - The newest action is a "yes": its writer is asking. The pair is friends if
+ *   the other person's newest "yes" is newer than the newest "no", and pending
+ *   otherwise. So in a pending pair the newest action is always the asker's,
+ *   and `most_recent_uid_by` names who is asking.
+ *
  * Two steps, because the query compiler aggregates values rather than picking a
- * row: group the log by pair to find each pair's winning sort key, then join
- * that key back to the action carrying it.
+ * row: group the log by pair to find each pair's keys, then join the newest
+ * key back to the action carrying it.
  *
  * `uid` is the other party, relative to the reader, which the view computes
  * from `auth.uid()`. Here the reader's own uid comes from a join to their
@@ -63,6 +82,29 @@ export const createFriendSummaries = (
 					uid_less: action.uid_less,
 					uid_more: action.uid_more,
 					newest_action_key: max(actionSortKey(action)),
+					newest_no_key: max(
+						caseWhen(inArray(action.action_type, NO), actionSortKey(action), '')
+					),
+					less_yes_key: max(
+						caseWhen(
+							and(
+								inArray(action.action_type, YES),
+								eq(action.uid_by, action.uid_less)
+							),
+							actionSortKey(action),
+							''
+						)
+					),
+					more_yes_key: max(
+						caseWhen(
+							and(
+								inArray(action.action_type, YES),
+								eq(action.uid_by, action.uid_more)
+							),
+							actionSortKey(action),
+							''
+						)
+					),
 				})),
 		getKey: friendPairKey,
 	})
@@ -87,18 +129,27 @@ export const createFriendSummaries = (
 					eq(latest.uid_more, meMore.uid)
 				)
 				.fn.where(({ meLess, meMore }) => !!meLess || !!meMore)
-				.fn.select(
-					({ action, meLess }): FriendSummaryType => ({
+				.fn.select(({ latest, action, meLess }): FriendSummaryType => {
+					const otherYesKey =
+						action.uid_by === action.uid_less
+							? latest.more_yes_key
+							: latest.less_yes_key
+					return {
 						uid_less: action.uid_less,
 						uid_more: action.uid_more,
 						uid: meLess ? action.uid_more : action.uid_less,
-						status: STATUS_AFTER_ACTION[action.action_type],
+						status:
+							ANSWER_OF[action.action_type] === 'no'
+								? 'unconnected'
+								: otherYesKey > latest.newest_no_key
+									? 'friends'
+									: 'pending',
 						most_recent_created_at: action.created_at,
 						most_recent_uid_by: action.uid_by,
 						most_recent_uid_for: action.uid_for,
 						most_recent_action_type: action.action_type,
-					})
-				),
+					}
+				}),
 		getKey: friendPairKey,
 		// These are module-scope singletons, so they should outlive a navigation
 		// that unmounts every subscriber. The 5s default would tear down all

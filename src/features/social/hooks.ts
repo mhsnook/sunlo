@@ -8,7 +8,6 @@ import {
 	FriendRequestActionSchema,
 	type ChatMessageRelType,
 	type ChatMessageType,
-	type FriendRequestActionType,
 	type FriendRequestResponseType,
 } from './schemas'
 import { writeRealtimeRow } from '@/lib/collections/synced-row'
@@ -18,9 +17,11 @@ import { and, eq, isNull, useLiveQuery } from '@tanstack/react-db'
 import {
 	chatMessagesCollection,
 	friendRequestActionsCollection,
+	sendFriendRequestAction,
 } from './collections'
 import { mapArrays } from '@/lib/utils'
-import { relationsFull, type RelationsFullType } from './live'
+import { friendSummaries, relationsFull, type RelationsFullType } from './live'
+import { friendState, offeredActions, type FriendState } from './friendship'
 
 export const useRelationFriends = (): UseLiveQueryResult<
 	RelationsFullType[]
@@ -76,13 +77,18 @@ export const FRIEND_ACTION_TOAST: Record<
 /** What `useFriendRequestAction` hands back to a button. */
 export type FriendRequestAction = {
 	act: (action_type: FriendRequestResponseType) => void
+	/** The relationship as it stands, which decides the actions to offer. */
+	state: FriendState
+	/** An action this hook took is still on its way to the server. */
 	isPending: boolean
-	/** The last action the server stored, for a call site showing an outcome. */
+	/** The last action this hook took, for a call site showing an outcome. */
 	lastAction: FriendRequestResponseType | null
 	error: Error | null
 }
 
-type ActionState = Omit<FriendRequestAction, 'act'> & { uid_for: uuid }
+type ActionState = Omit<FriendRequestAction, 'act' | 'state'> & {
+	uid_for: uuid
+}
 
 /** Nothing has been tried yet for this person. */
 const NO_ACTION_YET = {
@@ -91,14 +97,13 @@ const NO_ACTION_YET = {
 	error: null,
 } satisfies Omit<ActionState, 'uid_for'>
 
+/** A millisecond after `iso`, or now if that is later. */
+const stampAfter = (iso: string | undefined): string =>
+	new Date(Math.max(Date.now(), iso ? Date.parse(iso) + 1 : 0)).toISOString()
+
 /**
- * Record one friend request action, and wait for the server to store it.
- *
- * The write is deliberately not optimistic. `validate_friend_request_action`
- * rejects several transitions, and a relationship that reads "friends" for a
- * moment and then reads "unconnected" again is a worse thing to show than a
- * button that waits and then reports the error. `onInsert` writes the stored
- * row into the synced layer, so the relationship changes once, when it is real.
+ * Record one friend request action. It shows at once: the server stores every
+ * action, so there is nothing to wait for (see `sendFriendRequestAction`).
  */
 export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 	const uid_by = useUserId()
@@ -110,40 +115,43 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 	})
 	const current: ActionState =
 		state.uid_for === uid_for ? state : { uid_for, ...NO_ACTION_YET }
+	const { data: summary, isReady } = useLiveQuery({
+		query: (q) =>
+			q
+				.from({ summary: friendSummaries })
+				.where(({ summary }) => eq(summary.uid, uid_for))
+				.findOne(),
+	})
+	const friendship = friendState({ isReady, summary }, uid_for)
 
 	const act = (action_type: FriendRequestResponseType) => {
-		if (!uid_by || current.isPending) return
+		if (!uid_by) return
+		if (!offeredActions(friendship).includes(action_type)) {
+			toastNeutral('This friendship just changed. Check it and try again.')
+			return
+		}
 		const [uid_less, uid_more] = [uid_by, uid_for].toSorted()
-		const id = crypto.randomUUID()
-		setState({ uid_for, isPending: true, lastAction: null, error: null })
-		// `collection.insert` validates against the collection's schema, so the
-		// object only needs to satisfy the type here. `created_at` is required by
-		// that schema and dropped by the handler — the server stamps it.
-		const tx = friendRequestActionsCollection.insert(
-			{
-				id,
-				created_at: new Date().toISOString(),
-				uid_less,
-				uid_more,
-				uid_by,
-				uid_for,
-				action_type,
-			} satisfies FriendRequestActionType,
-			{ optimistic: false }
-		)
+		setState({ uid_for, isPending: true, lastAction: action_type, error: null })
+		const tx = sendFriendRequestAction({
+			id: crypto.randomUUID(),
+			// Must sort after every action this client holds for the pair, or
+			// the fold reads an older action as the newest until the server's
+			// row arrives. A clock that runs behind would do that.
+			created_at: stampAfter(summary?.most_recent_created_at),
+			uid_less,
+			uid_more,
+			uid_by,
+			uid_for,
+			action_type,
+		})
 		tx.when('settled').then(
 			() => {
-				// Report what the server settled on, not what we asked for: an
-				// invite to someone who already invited you is stored as an accept.
-				const settled =
-					friendRequestActionsCollection.get(id)?.action_type ?? action_type
-				setState({
-					uid_for,
-					isPending: false,
-					lastAction: settled,
-					error: null,
-				})
-				const toast = FRIEND_ACTION_TOAST[settled]
+				setState((prev) =>
+					prev.uid_for === uid_for && prev.lastAction === action_type
+						? { ...prev, isPending: false }
+						: prev
+				)
+				const toast = FRIEND_ACTION_TOAST[action_type]
 				if (toast.tone === 'success') toastSuccess(toast.text)
 				else toastNeutral(toast.text)
 			},
@@ -168,6 +176,7 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 
 	return {
 		act,
+		state: friendship,
 		isPending: current.isPending,
 		lastAction: current.lastAction,
 		error: current.error,

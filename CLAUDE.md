@@ -84,6 +84,7 @@ supabase db reset       # apply migrations + seeds
 pnpm dev                # app + Worker (worker/, .flue/) at http://127.0.0.1:5173; real Workers AI needs `wrangler login`
 pnpm dev:local          # the same with mocks and no remote bindings (what CI runs)
 pnpm check              # typecheck with tsrs; `pnpm check:tsc` if tsrs has no binary for your OS
+pnpm check:tla          # TLC model-checks the TLA+ specs in docs/specs (needs Java 11+)
 pnpm lint               # oxlint, then eslint for the app and for apps/admin as two processes
 pnpm format             # oxfmt for TS/JS/CSS/MD/JSON; prettier only for SQL
 pnpm test:unit          # vitest unit tests (no dev server or supabase needed)

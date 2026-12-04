@@ -1,4 +1,10 @@
-import { BasicIndex, createCollection, BTreeIndex } from '@tanstack/react-db'
+import {
+	BasicIndex,
+	BTreeIndex,
+	createCollection,
+	createPacedMutations,
+	queueStrategy,
+} from '@tanstack/react-db'
 import { queryCollectionOptions } from '@tanstack/query-db-collection'
 import {
 	FriendRequestActionSchema,
@@ -7,7 +13,7 @@ import {
 	type ChatMessageType,
 } from './schemas'
 import { should } from '@scenetest/checks/react'
-import { writeSyncedRows } from '@/lib/collections/synced-row'
+import { allRowsMatch, writeSyncedRows } from '@/lib/collections/synced-row'
 import { toastError } from '@/components/ui/sonner'
 import { groupUpdatesByChanges } from '@/lib/collections/group-updates'
 import { queryClient } from '@/lib/query-client'
@@ -34,41 +40,48 @@ export const friendRequestActionsCollection = createCollection(
 		autoIndex: 'eager',
 		defaultIndexType: BTreeIndex,
 		// Append-only: an action is a fact about a moment, so nothing updates or
-		// deletes one. The relationship's current state is the fold in `live.ts`.
-		onInsert: async ({ transaction }) => {
-			const submitted = transaction.mutations.map(
-				(m) => m.modified as FriendRequestActionType
-			)
-			const { data } = await supabase
-				.from('friend_request_action')
-				// `created_at` is the server's to stamp — it orders the log, and a
-				// skewed client clock would reorder someone's friendships.
-				.insert(submitted.map(({ created_at: _created_at, ...row }) => row))
-				.select()
-				.throwOnError()
-			const rows =
-				data?.map((row) => FriendRequestActionSchema.parse(row)) ?? []
-			// The handler needs every submitted row back, so `writeUpsert` puts a
-			// row under each key. It deliberately does not assert the action type:
-			// `validate_friend_request_action` rewrites one action before storing
-			// it — an invite to someone who already invited you is mutual consent,
-			// so it lands as an accept — which is why the caller reads the stored
-			// type back rather than trusting what it sent. An invalid action
-			// raises instead, and that throws out of this handler.
-			should(
-				'friend_request_action insert returned every submitted row',
-				rows.length === submitted.length,
-				{ submitted, returned: rows }
-			)
-			// This write is the only thing that puts the row in the collection,
-			// because `useFriendRequestAction` writes with `{ optimistic: false }`.
-			// `writeSyncedRows` rather than a bare writeInsert: this row's own
-			// realtime frame can land first, in which case the key is already
-			// here and `writeInsert` would throw.
-			await writeSyncedRows(friendRequestActionsCollection, rows)
-		},
+		// deletes one. There is no onInsert either: every write goes through
+		// `sendFriendRequestAction`, and a bare `insert()` throws.
 	})
 )
+
+/**
+ * Record one friend request action. The action shows at once, and the queue
+ * sends one action at a time, in the order they were taken: if an invite and
+ * the cancel after it reached the server in the other order, the invite
+ * would stand (`NoStands` in docs/specs/friendship.tla).
+ *
+ * The server stores every action, so nothing here expects a refusal. A
+ * network or RLS failure still rejects the transaction, which rolls the
+ * action back.
+ */
+export const sendFriendRequestAction = createPacedMutations<
+	FriendRequestActionType,
+	FriendRequestActionType
+>({
+	onMutate: (row) => {
+		friendRequestActionsCollection.insert(row)
+	},
+	mutationFn: async ({ transaction }) => {
+		const submitted = transaction.mutations.map((m) => m.modified)
+		const { data } = await supabase
+			.from('friend_request_action')
+			// The server stamps `created_at`, so every action in the log is ordered
+			// by one clock. The client's stamp only orders the optimistic row.
+			.insert(submitted.map(({ created_at: _created_at, ...row }) => row))
+			.select()
+			.throwOnError()
+		const rows = data?.map((row) => FriendRequestActionSchema.parse(row)) ?? []
+		should(
+			'friend_request_action insert returned every submitted row',
+			allRowsMatch(submitted, rows),
+			{ submitted, returned: rows }
+		)
+		// Upsert, because this row's own realtime frame can land first.
+		await writeSyncedRows(friendRequestActionsCollection, rows)
+	},
+	strategy: queueStrategy({ wait: 0 }),
+})
 
 export const chatMessagesCollection = createCollection(
 	queryCollectionOptions({

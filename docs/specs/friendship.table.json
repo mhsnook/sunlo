@@ -1,0 +1,27 @@
+[
+	{
+		"state": "friends",
+		"action": "remove",
+		"answer": "no"
+	},
+	{
+		"state": "pendingByMe",
+		"action": "cancel",
+		"answer": "no"
+	},
+	{
+		"state": "pendingByThem",
+		"action": "accept",
+		"answer": "yes"
+	},
+	{
+		"state": "pendingByThem",
+		"action": "decline",
+		"answer": "no"
+	},
+	{
+		"state": "unconnected",
+		"action": "invite",
+		"answer": "yes"
+	}
+]

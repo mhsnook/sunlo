@@ -3,23 +3,24 @@ import { ThumbsUp, UserCheck, UserMinus, X } from 'lucide-react'
 import type { uuid } from '@/types/main'
 import { ConfirmDestructiveActionDialog } from '@/components/confirm-destructive-action-dialog'
 import { Button } from '@/components/ui/button'
-import { useFriendRequestAction, useOneRelation } from '@/features/social/hooks'
+import { useFriendRequestAction } from '@/features/social/hooks'
 import { useUserId } from '@/lib/use-auth'
 import { IconSizedLoader } from '@/components/ui/loader'
 
 export function RelationshipActions({ uid_for }: { uid_for: uuid }) {
 	const userId = useUserId()
 	const action = useFriendRequestAction(uid_for)
-	const { data: relationship } = useOneRelation(uid_for)
-	return !userId ? null : !relationship?.status ||
-	  relationship.status === 'unconnected' ? (
+	const { state } = action
+	return !userId ? null : state.status === 'unknown' ? (
+		<IconSizedLoader />
+	) : state.status === 'unconnected' ? (
 		<Button
 			data-testid="add-friend-button"
 			onClick={() => action.act('invite')}
 		>
-			Add friend {action.isPending ? <IconSizedLoader /> : <ThumbsUp />}
+			Add friend <ThumbsUp />
 		</Button>
-	) : relationship.status === 'friends' ? (
+	) : state.status === 'friends' ? (
 		<ConfirmDestructiveActionDialog
 			title="Would you like to remove this friendship?"
 			description="You won't be able to see each other's decks or progress any more."
@@ -41,13 +42,13 @@ export function RelationshipActions({ uid_for }: { uid_for: uuid }) {
 				Unfriend
 			</Button>
 		</ConfirmDestructiveActionDialog>
-	) : relationship.status === 'pending' && !relationship.isMostRecentByMe ? (
+	) : state.invitedBy === 'them' ? (
 		<div className="flex flex-row items-center justify-center gap-2">
 			<Button
 				data-testid="accept-friend-request-button"
 				onClick={() => action.act('accept')}
 			>
-				Confirm friends {action.isPending ? <IconSizedLoader /> : <ThumbsUp />}
+				Confirm friends <ThumbsUp />
 			</Button>
 			<ConfirmDestructiveActionDialog
 				title="Decline this friend request?"
@@ -65,7 +66,7 @@ export function RelationshipActions({ uid_for }: { uid_for: uuid }) {
 				</Button>
 			</ConfirmDestructiveActionDialog>
 		</div>
-	) : relationship.status === 'pending' && relationship.isMostRecentByMe ? (
+	) : (
 		<ConfirmDestructiveActionDialog
 			title="Cancel your friend request?"
 			description=""
@@ -85,5 +86,5 @@ export function RelationshipActions({ uid_for }: { uid_for: uuid }) {
 				Cancel request
 			</Button>
 		</ConfirmDestructiveActionDialog>
-	) : null
+	)
 }
