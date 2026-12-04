@@ -14,6 +14,7 @@
 		"typecheck": "tsc -p . --noEmit"
 	},
 	"dependencies": {
+		"@informalsystems/quint": "^0.35.0",
 		"pg": "^8.23.1"
 	},
 	"devDependencies": {

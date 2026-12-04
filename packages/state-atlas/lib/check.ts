@@ -2,50 +2,27 @@
 // attributes every state in the full lattice to whatever keeps it out.
 
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { loadSpec } from './spec.ts'
 import type { Meta } from './types.ts'
 
 const run = promisify(execFile)
 
-const TLC = {
-	version: '1.8.0',
-	sha256: '05d7411488abe0abaa2a9f6c8cbb2a1cfa5003e25775b3b8e4c80999bb32f63e',
+/** The variable that holds every dimension as one record, or null when each dimension is a variable of its own. */
+type Layout = string | null
+
+type Graph = {
+	states: Set<number>
+	edges: Array<[number, number, string]>
+	layout: Layout
 }
 
-/** The TLC jar: ATLAS_TLC_JAR if set, else a copy downloaded once into node_modules/.cache and checked against a pinned hash. */
-async function tlcJar() {
-	if (process.env.ATLAS_TLC_JAR) return process.env.ATLAS_TLC_JAR
-	const jar = join(
-		process.cwd(),
-		'node_modules',
-		'.cache',
-		'tla2tools',
-		`tla2tools-${TLC.version}.jar`
-	)
-	if (!existsSync(jar)) {
-		await mkdir(join(jar, '..'), { recursive: true })
-		// curl, not fetch: it follows the proxy settings a CI box or sandbox already has
-		await run('curl', [
-			'-fsSL',
-			'-o',
-			`${jar}.part`,
-			`https://github.com/tlaplus/tlaplus/releases/download/v${TLC.version}/tla2tools.jar`,
-		])
-		await rename(`${jar}.part`, jar)
-	}
-	const hash = createHash('sha256')
-		.update(await readFile(jar))
-		.digest('hex')
-	if (hash !== TLC.sha256)
-		throw new Error(`${jar} is not TLC ${TLC.version}: delete it and run again`)
-	return jar
-}
-
-type Graph = { states: Set<number>; edges: [number, number, string][] }
+const literal = (v: string) => (/^-?\d+$/.test(v) ? v : `"${v}"`)
+/** A dimension's values as a TLA+ set. */
+const domain = (d: Meta['dims'][number]) =>
+	`{${d.values.map(literal).join(', ')}}`
 
 export async function check(
 	name: string,
@@ -54,19 +31,15 @@ export async function check(
 	log = console.log
 ) {
 	const work = join(outDir, 'tlc', name)
-	const jar = await tlcJar()
 	await run('java', ['-version']).catch(() => {
 		throw new Error(
-			'atlas check runs the TLC model checker, which needs Java 11 or newer on the PATH'
+			'atlas check runs the TLC model checker, which needs Java on the PATH: 11 or newer for a TLA+ spec, 17 or newer for Quint'
 		)
 	})
 	const meta: Meta = JSON.parse(
 		await readFile(join(featureDir, 'meta.json'), 'utf8')
 	)
-	const specText = await readFile(
-		join(featureDir, `${meta.module}.tla`),
-		'utf8'
-	)
+	const spec = await loadSpec(featureDir, meta.module, work)
 
 	// ---- the lattice --------------------------------------------------------
 
@@ -99,36 +72,39 @@ export async function check(
 		invariants?: string[]
 	}
 
-	async function tlc(spec: RunSpec) {
-		const dir = join(work, spec.name)
+	let probeDefs: Array<string> = []
+
+	async function tlc(probe: RunSpec) {
+		const dir = join(work, probe.name)
 		await rm(dir, { recursive: true, force: true })
 		await mkdir(dir, { recursive: true })
-		await writeFile(join(dir, `${meta.module}.tla`), specText)
+		await writeFile(join(dir, `${meta.module}.tla`), spec.tla)
 		await writeFile(
 			join(dir, 'Probe.tla'),
 			[
 				'---- MODULE Probe ----',
 				`EXTENDS ${meta.module}`,
-				`ProbeInit == ${spec.init ?? 'Init'}`,
-				`ProbeNext == ${spec.next ?? 'Next'}`,
+				...probeDefs,
+				`ProbeInit == ${probe.init ?? 'Init'}`,
+				`ProbeNext == ${probe.next ?? 'Next'}`,
 				'====',
 			].join('\n')
 		)
-		const off = (spec.off ?? []).map((s) => `"${s}"`).join(', ')
+		const off = (probe.off ?? []).map((s) => `"${s}"`).join(', ')
 		await writeFile(
 			join(dir, 'Probe.cfg'),
 			[
 				`CONSTANT Off = {${off}}`,
 				'INIT ProbeInit',
 				'NEXT ProbeNext',
-				...(spec.invariants ?? []).map((i) => `INVARIANT ${i}`),
+				...(probe.invariants ?? []).map((i) => `INVARIANT ${i}`),
 			].join('\n')
 		)
 		const started = Date.now()
 		const args = [
 			'-XX:+UseParallelGC',
 			'-cp',
-			jar,
+			spec.jar,
 			'tlc2.TLC',
 			'-config',
 			'Probe.cfg',
@@ -162,10 +138,10 @@ export async function check(
 		const graph = parseDot(await readFile(join(dir, 'graph.dot'), 'utf8'))
 		if (graph.states.size !== distinct)
 			throw new Error(
-				`${spec.name}: parsed ${graph.states.size} states, TLC reports ${distinct}`
+				`${probe.name}: parsed ${graph.states.size} states, TLC reports ${distinct}`
 			)
 		return {
-			name: spec.name,
+			name: probe.name,
 			graph,
 			distinct,
 			version,
@@ -177,6 +153,7 @@ export async function check(
 	function parseDot(dot: string): Graph {
 		const byId = new Map<string, number>()
 		const edges: [string, string, string][] = []
+		let layout: Layout = null
 		for (const line of dot.split('\n')) {
 			const edge = /^(-?\d+) -> (-?\d+) \[label="(\w+)"/.exec(line)
 			if (edge) {
@@ -185,8 +162,12 @@ export async function check(
 			}
 			const node = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"/.exec(line)
 			if (node) {
+				// One variable per dimension prints `x = "v"`; one record prints `s = [x |-> "v", ...]`.
+				layout = /^(?:\/\\\\ )?(\w+) = \[/.exec(node[2])?.[1] ?? null
 				const assign: Record<string, string> = {}
-				for (const m of node[2].matchAll(/(\w+) = (?:\\"(\w+)\\"|(-?\d+))/g))
+				for (const m of node[2].matchAll(
+					/(\w+) (?:=|\|->) (?:\\"(\w+)\\"|(-?\d+))/g
+				))
 					assign[m[1]] = m[2] ?? m[3]
 				byId.set(node[1], indexOf(assign))
 			}
@@ -205,78 +186,77 @@ export async function check(
 						[resolve(a), resolve(b), act] as [number, number, string]
 				)
 				.filter(([a, b]) => a !== b),
+			layout,
 		}
 	}
 
 	// ---- guards, read out of the spec --------------------------------------
 
-	const actionNames = /^Next ==([\s\S]*?)^-{4,}/m
-		.exec(specText)![1]
-		.match(/\w+/g)!
-
-	const kindOf: Record<string, string> = {
-		Db: 'db',
-		Tested: 'tested',
-		Untested: 'untested',
-	}
-	const actions = actionNames.map((name) => {
-		const body =
-			new RegExp(`^${name} ==\\n([\\s\\S]*?)\\n\\n`, 'm').exec(specText)?.[1] ??
-			''
+	const actions = spec.actions.map(({ name, guards }) => ({
+		name,
 		// A guard's description is its trailing spec comment, or failing that its meta entry.
-		const guards = [
-			...body.matchAll(/\/\\ (Db|Tested|Untested)\((.*)\)(?:\s*\\\* (.*))?$/gm),
-		].map((m) => {
-			const kind = kindOf[m[1]]
+		guards: guards.map(({ kind, expr, comment }) => {
 			const extra =
 				meta.guards[`${name}/${kind}`] ??
-				(m[3] ? { says: m[3], evidence: '' } : null)
+				(comment ? { says: comment, evidence: '' } : null)
 			if (!extra) throw new Error(`no description for guard ${name}/${kind}`)
-			return Object.assign(
-				{
-					kind,
-					tla: m[2],
-				},
-				extra
-			)
-		})
-		return { name, guards }
-	})
+			return Object.assign({ kind, expr }, extra)
+		}),
+	}))
 
 	// ---- the runs -----------------------------------------------------------
 
-	const frozen = 'UNCHANGED vars'
-	const runs = await Promise.all([
-		tlc({
-			name: 'full',
-			invariants: ['TypeOK', ...meta.invariants.map((i) => i.name)],
-		}),
-		tlc({ name: 'noUntested', off: ['untested'] }),
-		tlc({ name: 'noApp', off: ['tested', 'untested'] }),
-		tlc({ name: 'noDb', off: ['db'] }),
-		tlc({ name: 'nothing', off: ['db', 'tested', 'untested'] }),
-		tlc({ name: 'universe', init: 'TypeOK /\\ DBOk' }),
-		// What the database alone allows: the app's own guards do not apply to a direct request.
-		tlc({
-			name: 'universeDb',
-			off: ['tested', 'untested'],
-			init: 'TypeOK /\\ DBOk',
-		}),
-		...meta.constraints.map((c) =>
+	const full = await tlc({
+		name: 'full',
+		invariants: [
+			...(/^TypeOK ==/m.test(spec.tla) ? ['TypeOK'] : []),
+			...meta.invariants.map((i) => i.name),
+		],
+	})
+
+	// Every state of the lattice, and a step that changes nothing, written for
+	// the layout the spec uses.
+	const { layout } = full.graph
+	probeDefs = layout
+		? [
+				`Universe == ${layout} \\in [${meta.dims.map((d) => `${d.name}: ${domain(d)}`).join(', ')}]`,
+				`Frozen == UNCHANGED ${layout}`,
+			]
+		: [
+				`Universe == ${meta.dims.map((d) => `${d.name} \\in ${domain(d)}`).join(' /\\ ')}`,
+				`Frozen == UNCHANGED <<${meta.dims.map((d) => d.name).join(', ')}>>`,
+			]
+
+	const runs = [
+		full,
+		...(await Promise.all([
+			tlc({ name: 'noUntested', off: ['untested'] }),
+			tlc({ name: 'noApp', off: ['tested', 'untested'] }),
+			tlc({ name: 'noDb', off: ['db'] }),
+			tlc({ name: 'nothing', off: ['db', 'tested', 'untested'] }),
+			tlc({ name: 'universe', init: 'Universe /\\ DBOk' }),
+			// What the database alone allows: the app's own guards do not apply to a direct request.
 			tlc({
-				name: `viol-${c.name}`,
-				init: `TypeOK /\\ ~${c.name}`,
-				next: frozen,
-			})
-		),
-		...meta.invariants.map((i) =>
-			tlc({
-				name: `bad-${i.name}`,
-				init: `TypeOK /\\ ~${i.name}`,
-				next: frozen,
-			})
-		),
-	])
+				name: 'universeDb',
+				off: ['tested', 'untested'],
+				init: 'Universe /\\ DBOk',
+			}),
+			...meta.constraints.map((c) =>
+				tlc({
+					name: `viol-${c.name}`,
+					init: `Universe /\\ ~${c.name}`,
+					next: 'Frozen',
+				})
+			),
+			...meta.invariants.map((i) =>
+				tlc({
+					name: `bad-${i.name}`,
+					init: `Universe /\\ ~${i.name}`,
+					next: 'Frozen',
+				})
+			),
+		])),
+	]
 	const byName = Object.fromEntries(runs.map((r) => [r.name, r]))
 	const reach = (name: string) => byName[name].graph.states
 
@@ -456,6 +436,7 @@ export async function check(
 		replaces: meta.replaces ?? null,
 		label: meta.label ?? null,
 		module: meta.module,
+		spec: spec.file,
 		tlc: {
 			version: byName.full.version,
 			runs: runs.map((r) => ({
