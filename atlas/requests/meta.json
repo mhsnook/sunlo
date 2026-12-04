@@ -1,0 +1,96 @@
+{
+	"module": "Requests",
+	"title": "Sunlo phrase requests: one request, its upvotes, one comment",
+	"source": "mhsnook/sunlo: RLS and triggers on phrase_request, phrase_request_upvote, request_comment, comment_phrase_link",
+	"init": {
+		"req": "none",
+		"upA": "none",
+		"upB": "none",
+		"count": "right",
+		"com": "none",
+		"link": "none",
+		"kindB": "guest"
+	},
+	"dims": [
+		{
+			"name": "req",
+			"values": ["none", "live", "deleted"],
+			"about": "A's phrase_request row; removing it sets its deleted flag"
+		},
+		{
+			"name": "upA",
+			"values": ["none", "on", "off"],
+			"about": "A's phrase_request_upvote row; un-upvoting sets its deleted flag"
+		},
+		{
+			"name": "upB",
+			"values": ["none", "on", "off"],
+			"about": "B's phrase_request_upvote row"
+		},
+		{
+			"name": "count",
+			"values": ["right", "wrong"],
+			"about": "does phrase_request.upvote_count equal the number of upvote rows that are on"
+		},
+		{
+			"name": "com",
+			"values": ["none", "live", "deleted"],
+			"about": "B's request_comment row on the request"
+		},
+		{
+			"name": "link",
+			"values": ["none", "live", "deleted"],
+			"about": "the comment_phrase_link row attaching a phrase to B's comment"
+		},
+		{
+			"name": "kindB",
+			"values": ["guest", "member"],
+			"about": "is B an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [
+		{
+			"name": "UpvoteNeedsRequest",
+			"sql": "phrase_request_upvote_request_id_fkey",
+			"says": "An upvote row needs its request row."
+		},
+		{
+			"name": "CommentNeedsRequest",
+			"sql": "request_comment_request_id_fkey",
+			"says": "A comment row needs its request row."
+		},
+		{
+			"name": "LinkNeedsComment",
+			"sql": "comment_phrase_link_comment_id_fkey",
+			"says": "A phrase link needs its comment row."
+		},
+		{
+			"name": "CountNeedsRequest",
+			"sql": "upvote_count is a column of phrase_request",
+			"says": "Without a request row there is no count to be wrong."
+		}
+	],
+	"invariants": [
+		{
+			"name": "CountIsRight",
+			"says": "The number shown on a request is the number of people upvoting it."
+		},
+		{
+			"name": "LinksDieWithComment",
+			"says": "A removed comment shows no phrases."
+		},
+		{
+			"name": "GuestsStaySilent",
+			"says": "A guest has never voted or commented."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "com",
+		"y": "link",
+		"z": "req",
+		"w": "count"
+	},
+	"note": "The spec was written from Sunlo's row-level security policies and triggers, and from the statements its client sends. The Untested guards are a reading of the screens and are not yet confirmed. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
+	"label": "requests"
+}

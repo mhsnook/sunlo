@@ -1,0 +1,4 @@
+{
+	"extends": "../packages/state-atlas/tsconfig.json",
+	"include": ["**/*.ts"]
+}
