@@ -196,7 +196,7 @@ NoActionFromUnknown ==
 Converges ==
     <>[](\A u \in Users : loaded[u] /\ seen[u] = 1..Len(log))
 
------
+-----------------------------------------------------------------------------
 (* Per-person answers (friendship_answers.tla) read today's log the same   *)
 (* way, so a move to that design needs no data migration.                  *)
 
