@@ -25,6 +25,7 @@ CI selects branches by glob (`.github/workflows/test.yaml` and `pr-checks.yaml`)
 - **A change ships with its tests, seeds and docs.** CI runs the typecheck, lint, unit tests and the scenetest suite on every pull request. Merge only when they are green. A scene that fails intermittently is a bug to fix, not a check to rerun.
 - **You may not need that test.** Building a feature often produces more tests than the merge needs. Unit tests are fast, and scenes are slow, so the more of a change that unit tests cover, the fewer cases its scenes must walk through.
 - **A migration pull request** follows `docs/database.md`, "Migrations that deploy safely".
+- **The description becomes the commit message on `main`**, because a squash merge takes the pull request's title and description. `.github/pull_request_template.md` lays out its sections.
 
 ## Releases
 
