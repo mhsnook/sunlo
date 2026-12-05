@@ -32,6 +32,9 @@ skills:
 - task: "Cutting a release — version bump, CHANGELOG entry, tag"
   load: ".claude/skills/sunlo-release-manager/SKILL.md"
 
+- task: "Documenting a state machine from docs/state-machines.md as a checked spec in atlas/<feature>, hammering it against Postgres, or redesigning it spec-first"
+  load: "node_modules/state-atlas/skills/state-atlas/SKILL.md"
+
 <!-- intent-skills:end -->
 
 docs:
@@ -59,6 +62,9 @@ docs:
 
 - task: "Documenting or redesigning a state machine as a checked spec — atlas/<feature>, the atlas commands, the explorer"
   load: "packages/state-atlas/README.md"
+
+- task: "Running the state atlas on Sunlo — which machines to cover, where their rules live, the seed users and row ids, the native database, reproducing a finding with psql"
+  load: "atlas/README.md"
 
 - task: "Changing database schema, migrations, seeds, or RLS; opening a PR that carries a migration"
   load: "docs/database.md"

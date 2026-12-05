@@ -121,6 +121,10 @@ A state the spec calls unreachable is marked as reached on the database only whe
 | Rejected by the database     | It breaks a constraint.                                                                           |
 | Reached on the real database | The spec says unreachable, and `hammer` got there.                                                |
 
+## Agent skill
+
+The package ships an [Agent Skill](https://agentskills.io) at `skills/state-atlas/SKILL.md`: the procedure for documenting one machine with this tool, reading the results, and writing a redesign as a second spec. It follows the TanStack Intent layout, so `npx @tanstack/intent@latest list` finds it in a project that depends on this package, and `npx @tanstack/intent@latest install` maps it to a task in the project's agent config. The skill expects the project to keep its own notes in `atlas/README.md`: where its machines are listed, which users and row ids to use, and how to start its throwaway database.
+
 ## Limits
 
 - The spec is a small model: two people, one row of each kind. It finds problems with the rules, not with volume.

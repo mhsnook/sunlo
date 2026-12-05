@@ -449,6 +449,9 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
+      '@tanstack/intent':
+        specifier: ^0.0.29
+        version: 0.0.29
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
