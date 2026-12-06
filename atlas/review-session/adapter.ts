@@ -50,6 +50,10 @@ const eventFor = (stage: number | null) =>
 	stage === 5 ? 'session_completed' : 'stage_advanced'
 
 type Milestone = { event: string; stage: number | null }
+const fits = (m: Milestone) =>
+	m.stage !== null &&
+	(m.event === 'session_completed') === (m.stage === 5) &&
+	(m.event !== 'session_started' || m.stage === 1)
 const started: Milestone = { event: 'session_started', stage: 1 }
 const advanced = (stage: number | null): Milestone => ({
 	event: eventFor(stage),
@@ -229,10 +233,6 @@ export default {
 				[A, PHRASE, DAY]
 			)
 		).rows as Array<{ score: number; created_at: Date }>
-		const fits = (m: Milestone) =>
-			m.stage !== null &&
-			(m.event === 'session_completed') === (m.stage === 5) &&
-			(m.event !== 'session_started' || m.stage === 1)
 		const inOrder = log.every(
 			(m, i) =>
 				fits(m) &&
