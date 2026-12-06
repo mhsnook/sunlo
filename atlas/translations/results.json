@@ -25,7 +25,7 @@
 		"matchSpec": 312,
 		"unnamedActions": 5,
 		"columnWrites": 11,
-		"probes": 1,
+		"probes": 2,
 		"races": 0
 	},
 	"findings": [
@@ -48,6 +48,7 @@
 		"A translation is archived, never erased.",
 		"A translation is archived, never erased.",
 		"Nobody adds a translation in another person's name.",
-		"4 undeclared column writes refused or overridden by the server"
+		"4 undeclared column writes refused or overridden by the server",
+		"Add the text of an archived translation again"
 	]
 }

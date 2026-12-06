@@ -26,6 +26,7 @@ const asB = (st: State): Actor => ({
 })
 const asAdmin = (): Actor => ({ name: 'admin', sub: ADMIN })
 const memberA = asA()
+const memberB: Actor = { name: 'B', sub: B }
 
 const at = (over: State = {}): State => ({
 	ph: 'live',
@@ -180,6 +181,35 @@ export default {
 	],
 
 	probes: [
+		{
+			name: 'Add the text of an archived translation again',
+			intent:
+				"An archived translation's text cannot be added to its phrase again in the same language, by its owner or anyone else: unique_text_phrase_lang covers archived rows.",
+			from: at({ trA: 'archived' }),
+			consequence:
+				'A second live translation with the same text now sits beside the archived one.',
+			async run(step, db) {
+				const again = 'a71a5000-0000-4000-8000-000000000304'
+				const own = await step(
+					memberA,
+					'adds the text of their archived translation again',
+					INSERT,
+					[again, PH, TR_LANG, TEXT.A, A]
+				)
+				const other = await step(
+					memberB,
+					"adds the text of A's archived translation",
+					INSERT,
+					[TR_B, PH, TR_LANG, TEXT.A, B]
+				)
+				// read() follows one translation per person
+				await db.query(
+					`delete from phrase_translation where id = any($1::uuid[])`,
+					[[again, TR_B]]
+				)
+				return !own.ok && !other.ok
+			},
+		},
 		{
 			name: "An admin's archive sticks",
 			intent: "An admin's archive sticks (§7).",

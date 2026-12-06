@@ -24,6 +24,7 @@ const admin = asAdmin()
 const at = (over: State = {}): State => ({
 	ph: 'final',
 	arch: 'no',
+	fluentA: 'no',
 	kindB: 'member',
 	fluentB: 'no',
 	...over,
@@ -41,11 +42,15 @@ export default {
 
 	async stage(db, st) {
 		await db.withoutTriggers(async () => {
-			// B's profile row comes from the seeds; the trial's rollback undoes this.
-			await db.query(
-				`update user_profile set languages_known = $2::jsonb where uid = $1`,
-				[B, st.fluentB === 'yes' ? FLUENT : '[]']
-			)
+			// The profile rows come from the seeds; the trial's rollback undoes this.
+			for (const [uid, v] of [
+				[A, st.fluentA],
+				[B, st.fluentB],
+			])
+				await db.query(
+					`update user_profile set languages_known = $2::jsonb where uid = $1`,
+					[uid, v === 'yes' ? FLUENT : '[]']
+				)
 			if (st.ph !== 'none')
 				await db.query(
 					`insert into phrase (id, lang, text, added_by, draft, archived) values ($1, $2, $3, $4, $5, $6)`,
@@ -66,18 +71,22 @@ export default {
 				'the model follows one phrase by A, and there are now several'
 			)
 		const p = rows[0]
-		const known = (
-			await db.query(
-				`select exists (select 1 from user_profile, jsonb_array_elements(languages_known) k
-					where uid = $1 and k ->> 'lang' = $2 and k ->> 'level' = 'fluent') as fluent`,
-				[B, LANG]
-			)
-		).rows[0].fluent as boolean
+		const fluent = async (uid: string) =>
+			(
+				await db.query(
+					`select exists (select 1 from user_profile, jsonb_array_elements(languages_known) k
+						where uid = $1 and k ->> 'lang' = $2 and k ->> 'level' = 'fluent') as fluent`,
+					[uid, LANG]
+				)
+			).rows[0].fluent
+				? 'yes'
+				: 'no'
 		return {
 			...before,
 			ph: p ? (p.draft ? 'draft' : 'final') : 'none',
 			arch: p?.archived ? 'yes' : 'no',
-			fluentB: known ? 'yes' : 'no',
+			fluentA: await fluent(A),
+			fluentB: await fluent(B),
 		}
 	},
 
@@ -94,6 +103,7 @@ export default {
 			scope: (st) => st.ph === 'none',
 			run: (db) => db(INSERT, [PH, LANG, TEXT, false, A]),
 		},
+		ConfirmA: { as: asA, run: (db) => db(CONFIRM, [PH]) },
 		ConfirmB: { as: asB, run: (db) => db(CONFIRM, [PH]) },
 		ConfirmAdmin: { as: asAdmin, run: (db) => db(CONFIRM, [PH]) },
 		ArchiveAdmin: { as: asAdmin, run: (db) => db(SET_ARCHIVED, [PH, true]) },
@@ -101,6 +111,8 @@ export default {
 			as: asAdmin,
 			run: (db) => db(SET_ARCHIVED, [PH, false]),
 		},
+		SetFluentA: { as: asA, run: (db) => db(SET_LANGUAGES, [A, FLUENT]) },
+		UnsetFluentA: { as: asA, run: (db) => db(SET_LANGUAGES, [A, '[]']) },
 		SetFluentB: { as: asB, run: (db) => db(SET_LANGUAGES, [B, FLUENT]) },
 		UnsetFluentB: { as: asB, run: (db) => db(SET_LANGUAGES, [B, '[]']) },
 	},
@@ -175,6 +187,15 @@ export default {
 		},
 		{
 			table: 'phrase',
+			actor: memberA,
+			update: {
+				from: at({ ph: 'draft' }),
+				where: { id: PH },
+				declared: [],
+			},
+		},
+		{
+			table: 'phrase',
 			actor: admin,
 			update: {
 				from: at({ ph: 'draft' }),
@@ -228,4 +249,81 @@ export default {
 			},
 		},
 	],
+
+	// confirm_draft_phrase reads the phrase without a lock, so an archive can
+	// commit between its check and its update.
+	async races(connect, { become, attempt, say }) {
+		const owner = await connect()
+		const early = await connect()
+		const late = await connect()
+		const clean = async () => {
+			await owner.query(`delete from phrase where id = $1`, [PH])
+			await owner.query(SET_LANGUAGES, [B, '[]'])
+		}
+		const fluentB: Actor = { name: 'B', sub: B }
+		const archive = { who: admin, sql: SET_ARCHIVED, params: [PH, true] }
+		const confirm = { who: fluentB, sql: CONFIRM, params: [PH] }
+		const overlap = async (first: 'archive' | 'confirm') => {
+			await clean()
+			await owner.query(SET_LANGUAGES, [B, FLUENT])
+			await owner.query(
+				`insert into phrase (id, lang, text, added_by, draft) values ($1, $2, $3, $4, true)`,
+				[PH, LANG, TEXT, A]
+			)
+			const [e, l] =
+				first === 'archive' ? [archive, confirm] : [confirm, archive]
+			await early.query('begin')
+			await become(early, e.who)
+			const o1 = await attempt(early, e.sql, e.params)
+			await late.query('begin')
+			await become(late, l.who)
+			let settled = false
+			const pending = attempt(late, l.sql, l.params).finally(
+				() => (settled = true)
+			)
+			await new Promise((r) => setTimeout(r, 300))
+			const waited = !settled
+			if (waited) await early.query('commit')
+			const o2 = await pending
+			await late.query('commit')
+			if (!waited) await early.query('commit')
+			const row = (
+				await owner.query(`select draft, archived from phrase where id = $1`, [
+					PH,
+				])
+			).rows[0]
+			const after = at({
+				ph: row.draft ? 'draft' : 'final',
+				arch: row.archived ? 'yes' : 'no',
+				fluentB: 'yes',
+			})
+			const [ao, co] = first === 'archive' ? [o1, o2] : [o2, o1]
+			// One after the other: archive then confirm leaves an archived draft
+			// (the confirm is refused); confirm then archive leaves an archived final phrase.
+			const serial =
+				(after.ph === 'draft' && after.arch === 'yes' && ao.ok && !co.ok) ||
+				(after.ph === 'final' && after.arch === 'yes' && ao.ok && co.ok)
+			return {
+				title:
+					first === 'archive'
+						? 'The admin archives while B confirms'
+						: 'B confirms while the admin archives',
+				order: waited
+					? `${first === 'archive' ? 'the admin archives' : 'B confirms'} and holds the row; the other statement waits for it; the first commits; the second commits`
+					: 'the two statements did not wait for each other',
+				outcomes: { archive: say(ao), confirm: say(co) },
+				after,
+				held: serial,
+				consequence:
+					first === 'archive'
+						? `confirm_draft_phrase checked the phrase before the archive committed, then waited on the row lock and confirmed it after. The end state, draft ${row.draft} and archived ${row.archived}, is the one confirming first and archiving second gives.`
+						: `The archive waited for the confirm to commit. The end state, draft ${row.draft} and archived ${row.archived}, is the one confirming first and archiving second gives.`,
+			}
+		}
+		try {
+			return [await overlap('archive'), await overlap('confirm')]
+		} finally {
+			await clean()
+		}
+	},
 } satisfies Adapter

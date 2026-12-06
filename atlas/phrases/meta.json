@@ -6,6 +6,7 @@
 	"init": {
 		"ph": "none",
 		"arch": "no",
+		"fluentA": "no",
 		"kindB": "guest",
 		"fluentB": "no"
 	},
@@ -19,6 +20,11 @@
 			"name": "arch",
 			"values": ["no", "yes"],
 			"about": "the phrase's archived flag, which only an admin changes"
+		},
+		{
+			"name": "fluentA",
+			"values": ["no", "yes"],
+			"about": "does A's user_profile.languages_known list the phrase's language at fluent; A, the phrase's creator, is always a member"
 		},
 		{
 			"name": "kindB",
@@ -41,7 +47,7 @@
 	"invariants": [
 		{
 			"name": "GuestDeclaresNoFluency",
-			"says": "A guest has declared no language at fluent. Inferred from the app, which offers the languages field to members only; not confirmed by the owner. The written rule (docs/state-machines.md §6) is narrower: confirm rights need fluency that a registered account declared."
+			"says": "A guest has declared no language at fluent. Inferred from the app, which offers the languages field to members only; not confirmed by the owner. It is stronger than the written rule (docs/state-machines.md §6), which is that confirm rights need fluency that a registered account declared. The row does not record when fluency was declared, so that rule cannot be written over these variables; a probe tests it."
 		}
 	],
 	"guards": {},
@@ -49,7 +55,7 @@
 		"x": "ph",
 		"y": "arch",
 		"z": "fluentB",
-		"w": "kindB"
+		"w": "fluentA"
 	},
-	"note": "The spec was written from the row-level security policies on phrase and user_profile, from confirm_draft_phrase, and from the statements the client sends. The two Untested guards come from reading the profile page and getting-started, and are not confirmed. The confirm button is also shown only to a fluent speaker or an admin, but the RPC checks the same thing, so the spec has only the Db guard. GuestDeclaresNoFluency is inferred intent. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, and the corpus-embedding trigger skips its HTTP call without PostgREST's request headers."
+	"note": "The spec was written from the row-level security policies on phrase and user_profile, from confirm_draft_phrase, and from the statements the client sends. The Untested guards come from reading the phrase card, the profile page and getting-started, and are not confirmed: the confirm button is in the draft notice, which shows only on a draft, and only members get the languages field. The confirm button is also shown only to a fluent speaker or an admin, but the RPC checks the same thing, so the spec has only the Db guard. Not modelled: the Ideal item \"a phrase cannot skip confirmation\". The new-phrase page sends draft = false for photo text only when the creator ticks \"confirmed correct\", but the row does not record where its text came from, so typed text and confirmed photo text are the same state. GuestDeclaresNoFluency is inferred intent. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, and the corpus-embedding trigger skips its HTTP call without PostgREST's request headers."
 }

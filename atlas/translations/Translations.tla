@@ -18,9 +18,10 @@ TypeOK ==
     /\ trB \in Rows
     /\ kindB \in {"guest", "member"}
 
-\* No constraint of the tables reads these variables: the phrase row always
-\* exists, and the two translations differ in text, so the unique index on
-\* (text, lang, phrase_id) never applies.
+\* No constraint of the tables reads these variables. The unique index
+\* unique_text_phrase_lang on (text, lang, phrase_id) covers archived rows
+\* too, but A's and B's translations here have different texts, so it never
+\* applies to them; a probe tests it.
 DBOk == TRUE
 
 Db(p)       == "db" \in Off \/ p

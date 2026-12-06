@@ -48,7 +48,8 @@ SendA ==
 \* The chat page marks the friend's unread messages read whatever the
 \* friendship's status is, so ReadB has no guard on fr.
 ReadB ==
-    /\ msg = "unread"
+    /\ msg # "none"
+    /\ Untested(msg = "unread")  \* markChatRead sends only the friend's messages whose read_at is null; the update policy would stamp a read message again.
     /\ msg' = "read"
     /\ UNCHANGED <<fr, nt>>
 
@@ -58,7 +59,8 @@ TranslateA ==
     /\ UNCHANGED <<fr, msg>>
 
 ReadNoticeB ==
-    /\ nt = "unread"
+    /\ nt # "none"
+    /\ Untested(nt = "unread")  \* The notification list marks a notification read only while it is unread; the update policy would stamp a read one again.
     /\ nt' = "read"
     /\ UNCHANGED <<fr, msg>>
 

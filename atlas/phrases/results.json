@@ -2,14 +2,14 @@
 	"feature": "phrases",
 	"title": "Sunlo phrases: one phrase, its draft and archived flags, and who can confirm it",
 	"states": {
-		"total": 24,
-		"ok": 15,
+		"total": 48,
+		"ok": 30,
 		"bad": 0,
-		"untested": 5,
+		"untested": 10,
 		"tested": 0,
 		"dbwall": 0,
 		"nopath": 0,
-		"db": 4,
+		"db": 8,
 		"breach": 0
 	},
 	"invariants": [
@@ -17,16 +17,16 @@
 			"name": "GuestDeclaresNoFluency",
 			"holds": true,
 			"reliesOn": "an untested app guard",
-			"brokenOnDatabase": 5
+			"brokenOnDatabase": 10
 		}
 	],
 	"database": {
-		"attempts": 128,
-		"matchSpec": 128,
+		"attempts": 376,
+		"matchSpec": 376,
 		"unnamedActions": 9,
-		"columnWrites": 12,
+		"columnWrites": 21,
 		"probes": 2,
-		"races": 0
+		"races": 2
 	},
 	"findings": [
 		{
@@ -59,6 +59,8 @@
 		"A phrase is archived, never erased.",
 		"A phrase is archived, never erased.",
 		"Nobody adds a phrase in another person's name.",
-		"3 undeclared column writes refused or overridden by the server"
+		"12 undeclared column writes refused or overridden by the server",
+		"Race: The admin archives while B confirms",
+		"Race: B confirms while the admin archives"
 	]
 }
