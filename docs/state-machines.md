@@ -10,8 +10,6 @@ Each section ends with **Ideal**, a checklist of how the machine should behave, 
 
 The gaps were found by reading the code on 2026-11-29, not by running it, so check one before you fix it. When a change closes a gap, tick its box in the same PR.
 
-The admin crew has its own catalogue in `apps/admin/docs/state-machines.md`.
-
 References name a file and a symbol rather than a line, because lines move. `base.sql` means `supabase/schemas/base.sql`.
 
 ## Summary

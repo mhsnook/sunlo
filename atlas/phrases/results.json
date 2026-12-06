@@ -1,0 +1,66 @@
+{
+	"feature": "phrases",
+	"title": "Sunlo phrases: one phrase, its draft and archived flags, and who can confirm it",
+	"states": {
+		"total": 48,
+		"ok": 30,
+		"bad": 0,
+		"untested": 10,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 0,
+		"db": 8,
+		"breach": 0
+	},
+	"invariants": [
+		{
+			"name": "GuestDeclaresNoFluency",
+			"holds": true,
+			"reliesOn": "an untested app guard",
+			"brokenOnDatabase": 10
+		}
+	],
+	"database": {
+		"attempts": 376,
+		"matchSpec": 376,
+		"unnamedActions": 9,
+		"columnWrites": 21,
+		"probes": 2,
+		"races": 2
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "SetFluentB, UnsetFluentB: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "UndraftAdmin: Open question (§6, \"Decide\"): whether an admin can put a phrase back into draft. The app never sends this."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase: created_at on insert/update, archived on insert, updated_at on insert, id on update, added_by on update, lang on update, only_reverse on update, draft on update"
+		},
+		{
+			"kind": "probe",
+			"title": "Confirm a phrase that is not a draft"
+		},
+		{
+			"kind": "probe",
+			"title": "Declare fluency as a guest, sign up, then confirm"
+		}
+	],
+	"held": [
+		"A draft is confirmed only through confirm_draft_phrase, which checks fluency.",
+		"A draft is confirmed only through confirm_draft_phrase, which checks fluency.",
+		"Only an admin archives a phrase.",
+		"Only an admin archives a phrase.",
+		"Only an admin restores an archived phrase.",
+		"A phrase is archived, never erased.",
+		"A phrase is archived, never erased.",
+		"Nobody adds a phrase in another person's name.",
+		"12 undeclared column writes refused or overridden by the server",
+		"Race: The admin archives while B confirms",
+		"Race: B confirms while the admin archives"
+	]
+}

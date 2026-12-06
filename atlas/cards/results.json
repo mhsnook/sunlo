@@ -1,0 +1,91 @@
+{
+	"feature": "cards",
+	"title": "Sunlo card status: one phrase and A's two cards of it",
+	"states": {
+		"total": 75,
+		"ok": 9,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 8,
+		"db": 24,
+		"breach": 34
+	},
+	"invariants": [
+		{
+			"name": "DefinedStatus",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 12
+		},
+		{
+			"name": "SameStatus",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 16
+		},
+		{
+			"name": "DirectionMatchesPhrase",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 16
+		}
+	],
+	"database": {
+		"attempts": 257,
+		"matchSpec": 257,
+		"unnamedActions": 8,
+		"columnWrites": 8,
+		"probes": 3,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "AddA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "ClearStatusA: Every card has a defined status (section 4)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "SetForwardOnlyA: The two directions of a phrase share one status (section 4)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "AddForwardA: A card matches its phrase: an only_reverse phrase has no forward card (section 4)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "FlipDirectionA: A card's direction is fixed (section 4)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "ToggleOnlyReverseAdmin: A card matches its phrase (section 4). The app never changes only_reverse after the phrase is added; the admin update policy allows it."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseCardsA: Users mark rows deleted or archived, never hard delete (docs/database.md)."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_card: id on update, phrase_id on update, created_at on update, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "Add cards in a language other than the phrase"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a card to another language than its phrase"
+		}
+	],
+	"held": [
+		"Nobody changes another person's card.",
+		"Nobody adds a card in another person's name.",
+		"4 undeclared column writes refused or overridden by the server",
+		"Flip the direction of a card that has reviews"
+	]
+}

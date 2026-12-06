@@ -38,10 +38,6 @@ export LC_ALL=C
 # Read-only checks run concurrently. The typechecker is the long pole and the
 # linters finish underneath it, so this is close to free.
 (
-	# `pnpm check` is `tsrs -b`, which does not reach the admin app's two
-	# tsconfigs, so they run on their own. The admin app imports the main app's
-	# code, so a main-app change can break it.
-	#
 	# A run that fails without printing a single `error TS` line (a broken
 	# project reference, a crash) did not typecheck anything.
 	typecheck() {
@@ -54,8 +50,6 @@ export LC_ALL=C
 		fi
 	}
 	typecheck main pnpm exec tsrs -b
-	typecheck admin pnpm exec tsrs --noEmit -p apps/admin/tsconfig.json
-	typecheck admin-worker pnpm exec tsrs --noEmit -p apps/admin/tsconfig.worker.json
 	# The base tree of the PR that adds packages/shared does not have it yet.
 	if [ -d packages/shared ]; then
 		typecheck shared pnpm exec tsrs --noEmit -p packages/shared/tsconfig.json
@@ -65,24 +59,18 @@ export LC_ALL=C
 	cat "$OUT"/.typecheck-*.raw | grep ': error TS' | sort >"$OUT/typecheck.txt"
 ) &
 (
-	# `pnpm lint` is oxlint, then ESLint for the app, then ESLint for
-	# apps/admin. Run each one here: `&&` would skip the rest whenever one
-	# found anything. All lists end up as `file:line:col: message` lines and
-	# merge into one sorted list.
+	# `pnpm lint` is oxlint, then ESLint for the app. Run each one here: `&&`
+	# would skip the rest whenever one found anything. All lists end up as
+	# `file:line:col: message` lines and merge into one sorted list.
 	pnpm exec oxlint . -f unix >"$OUT/.oxlint.raw" 2>&1
 
 	# ESLint 9 has no unix formatter in core, so scripts/eslint-unix.mjs turns
 	# its JSON report into oxlint's line shape, with repo-root-relative paths.
-	# Keep the app and apps/admin as two ESLint processes: one `eslint .` loads
-	# both TypeScript programs at once and runs out of Node's default heap.
-	pnpm exec eslint . --ignore-pattern apps/admin/ -f json >"$OUT/.eslint-app.json"
+	pnpm exec eslint . -f json >"$OUT/.eslint-app.json"
 	node scripts/eslint-unix.mjs <"$OUT/.eslint-app.json" >"$OUT/.eslint-app.raw" ||
 		echo "lint: ESLint printed no JSON report for the app" >>"$OUT/did-not-run.txt"
-	pnpm exec eslint apps/admin -f json >"$OUT/.eslint-admin.json"
-	node scripts/eslint-unix.mjs <"$OUT/.eslint-admin.json" >"$OUT/.eslint-admin.raw" ||
-		echo "lint: ESLint printed no JSON report for apps/admin" >>"$OUT/did-not-run.txt"
 
-	cat "$OUT/.oxlint.raw" "$OUT/.eslint-app.raw" "$OUT/.eslint-admin.raw" |
+	cat "$OUT/.oxlint.raw" "$OUT/.eslint-app.raw" |
 		grep -E '^[^:[:space:]][^:]*:[0-9]+:[0-9]+:' |
 		sort -u >"$OUT/lint.txt"
 ) &

@@ -13,8 +13,6 @@ export default [
 			'scripts/',
 			'src/types/supabase.ts',
 			'worker/worker-configuration.d.ts',
-			'apps/admin/worker/worker-configuration.d.ts',
-			'apps/admin/.flue-vite/',
 			'.flue-vite/',
 		],
 	},
@@ -60,39 +58,6 @@ export default [
 					],
 					allowThrowingAny: false,
 					allowThrowingUnknown: false,
-				},
-			],
-		},
-	},
-	{
-		files: ['apps/admin/src/**/*.{ts,tsx}'],
-		languageOptions: {
-			ecmaVersion: 2022,
-			sourceType: 'module',
-			parser: tseslint.parser,
-			parserOptions: { project: ['./apps/admin/tsconfig.json'] },
-			globals: { ...globals.browser },
-		},
-		plugins: {
-			'@typescript-eslint': tseslint.plugin,
-			'react-hooks': reactHooks,
-		},
-		rules: {
-			...js.configs.recommended.rules,
-			...tseslint.plugin.configs['recommended'].rules,
-			...tseslint.plugin.configs['recommended-requiring-type-checking'].rules,
-			...reactHooks.configs.recommended.rules,
-			'@typescript-eslint/only-throw-error': [
-				'error',
-				{
-					allow: [
-						'Redirect',
-						{
-							from: 'package',
-							package: '@tanstack/router-core',
-							name: 'NotFoundError',
-						},
-					],
 				},
 			],
 		},
@@ -146,34 +111,13 @@ export default [
 		},
 	},
 	{
-		files: [
-			'apps/admin/worker/**/*.ts',
-			'apps/admin/.flue/**/*.ts',
-			'apps/admin/shared/**/*.ts',
-		],
-		languageOptions: {
-			ecmaVersion: 2022,
-			sourceType: 'module',
-			parser: tseslint.parser,
-			parserOptions: { project: ['./apps/admin/tsconfig.worker.json'] },
-			globals: { ...globals.serviceworker },
-		},
-		plugins: { '@typescript-eslint': tseslint.plugin },
-		rules: {
-			...js.configs.recommended.rules,
-			...tseslint.plugin.configs['recommended'].rules,
-			...tseslint.plugin.configs['recommended-requiring-type-checking'].rules,
-			'no-undef': 'off',
-		},
-	},
-	{
-		files: ['vite.config.ts', 'apps/admin/vite.config.ts'],
+		files: ['vite.config.ts'],
 		languageOptions: {
 			ecmaVersion: 2022,
 			sourceType: 'module',
 			parser: tseslint.parser,
 			parserOptions: {
-				project: ['./tsconfig.node.json', './apps/admin/tsconfig.json'],
+				project: ['./tsconfig.node.json'],
 				// tsconfigRootDir: './',
 			},
 		},

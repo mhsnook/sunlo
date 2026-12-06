@@ -1,0 +1,99 @@
+{
+	"module": "ReviewSession",
+	"title": "Sunlo review session: one day's session, its milestone log, and the reviews of one card",
+	"label": "review session",
+	"source": "mhsnook/sunlo: RLS on user_review_session, user_review_milestone and user_card_review; their primary keys, check constraints and foreign keys",
+	"init": {
+		"manifest": "none",
+		"stage": "none",
+		"rev": "none",
+		"opens": "yes",
+		"order": "ok",
+		"swept": "no",
+		"late": "no"
+	},
+	"dims": [
+		{
+			"name": "manifest",
+			"values": ["none", "set", "changed"],
+			"about": "A's user_review_session row for the day and language, and whether its manifest is still the one Start wrote"
+		},
+		{
+			"name": "stage",
+			"values": ["none", "s1", "s2", "s3", "s4", "s5"],
+			"about": "what useReviewStage returns: the stage of the newest milestone by created_at; none when there is no milestone or the newest has a null stage"
+		},
+		{
+			"name": "rev",
+			"values": ["none", "good", "again"],
+			"about": "the score of A's newest review of the card that day: none, Again (score 1) or better"
+		},
+		{
+			"name": "opens",
+			"values": ["yes", "no"],
+			"about": "does the milestone log, in created_at order, open with session_started at stage 1 (yes when there is no milestone)"
+		},
+		{
+			"name": "order",
+			"values": ["ok", "back"],
+			"about": "does every milestone carry a stage and the event that matches it (session_completed exactly at stage 5, session_started only at stage 1), with no stage lower than the one before it"
+		},
+		{
+			"name": "swept",
+			"values": ["no", "yes"],
+			"about": "does a stage-5 milestone directly follow a stage-2 one: the session was completed from the go-back pass"
+		},
+		{
+			"name": "late",
+			"values": ["no", "yes"],
+			"about": "is the newest milestone at stage 5 with a review of the card stamped after it"
+		}
+	],
+	"constraints": [
+		{
+			"name": "MilestoneNeedsSession",
+			"sql": "user_review_milestone_session_fkey: (uid, lang, day_session) references user_review_session",
+			"says": "A milestone needs its session."
+		},
+		{
+			"name": "ReviewNeedsSession",
+			"sql": "user_card_review_uid_lang_day_session_fkey: (uid, lang, day_session) references user_review_session",
+			"says": "A review needs its session."
+		},
+		{
+			"name": "LogShape",
+			"sql": "none: what the variables can describe",
+			"says": "An empty log opens with nothing and has no completion; with the order intact, a completion after stage 2 is the newest milestone; a late review needs a review and a newest stage-5 milestone. This is not a database rule; DBOk is the only place the spec can say a combination cannot be stored."
+		}
+	],
+	"invariants": [
+		{
+			"name": "StartsWithStart",
+			"says": "The log opens with session_started. A clause of the unchecked Ideal item 'The database keeps milestones in order' (section 2): 'session_completed can come first'. In the spec this breaks only when session_started never lands, which is also the cause the first Ideal item names."
+		},
+		{
+			"name": "StageNeverBack",
+			"says": "The stage never goes backwards. A clause of the same Ideal item: 'the stage can go backwards'."
+		},
+		{
+			"name": "NoReviewAfterDone",
+			"says": "No review is inserted into a completed session. A clause of the same Ideal item: 'reviews can be inserted into a completed session'."
+		},
+		{
+			"name": "CompletesWhenDone",
+			"says": "A session completes only when no card is left unreviewed or due again. Unchecked Ideal item, section 2. The skips the section 2 diagram draws (Skip step 2, Skip step 3, Skip for today in the again round) are by design; the invariant names the gap the item's 'Today' clause describes: in stage 2 the effect completes the session with the card unreviewed."
+		},
+		{
+			"name": "ManifestWrittenOnce",
+			"says": "The manifest is written once. Unchecked Ideal item, section 2."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "stage",
+		"y": "rev",
+		"z": "manifest",
+		"w": "order"
+	},
+	"note": "The spec was written from the policies on user_review_session, user_review_milestone and user_card_review, their keys, checks and foreign keys, and the statements the client sends (the review index route's Start mutation, useReviewMutation, insertMilestone, the complete screen and Skip for today on $lang.review.go.tsx). The database holds no guard on the stage. Three guards are tested by scenes in scenetest/scenes/reviews.spec.ts: a card already reviewed today is corrected rather than reviewed again ('learner re-scores a card and the review row is corrected in place'), and with Again cards the complete screen shows variant b, not c ('learner completes stage 1 then clears the again-cards round'). Every other guard is Untested: a screen condition read from when-review-complete-screen.tsx, $lang.review.go.tsx and useReviewMutation, not confirmed by the owner. One view, one clock. The spec is one device with a true clock: every write is stamped after every earlier row and every screen sees every row. That is the model's weakest point for a redesign around several devices. The screens compute their guards from the client's copy of the rows, and created_at on milestones and reviews is the client's clock, stored as sent; the database orders nothing. Probes show three ways it goes wrong: two devices at the again-round offer leave a log of 1, 5, 4, 5 with a review after the first completion; a device whose clock is behind writes a completion that sorts behind and cannot finish the session; two devices scoring the card in stage 1 both insert a scoring review, which rev hides because it reads only the newest. The invariants split the Ideal item 'The database keeps milestones in order' into its three clauses. In the spec only StartsWithStart breaks, and only when session_started never lands (it is fire and forget) and a later milestone is written; the stage never goes backwards and no review lands after completion unless a screen guard is bypassed. CompletesWhenDone breaks in the spec by the gap its Ideal item names: Skip for today in stage 2 walks to the end, and the effect writes stage 5 with the card unreviewed. Completion after Skip step 2 (stage 3) is read as the person's choice and not counted; the diagram draws no effect edge from stage 3. A review inserted after a swept completion would make CompletesWhenDone hold again; that review is caught by NoReviewAfterDone. The manifest holds one card, so 'end of the pass' and 'every card' coincide; with more cards the screens differ in ways the model does not show, such as the cursor (section 3, browser only). stage none covers both no milestone and a newest milestone with a null stage, because useReviewStage treats them the same. A milestone at stage 0 and session_completed at stage 2 are also accepted (agent D reproduced both in review); only the null stage is tried off-spec, and the order check reads a mismatched event as out of order. Left out: FSRS columns, which no guard reads; reviews of cards outside the manifest; the user_card upsert the Start mutation also sends (atlas/cards covers cards); guests, because no guard on these tables reads is_anonymous. Column probes: the fuzz does not try text columns or composite foreign keys, so lang on user_review_session and user_card_review is never probed by it; two probes cover lang by hand, and the cascade moves a session's milestones and reviews with it. The fuzz sends 9999 for smallint stage and review_time_retrievability, which the check constraints refuse; stage can still be changed within 1 to 3, which a probe shows. user_review_milestone has no update policy and is not listed. A second session on 2126-01-01 is staged only when a review exists, so that the review's day_session probe has a session to move to and the session's own day_session probe is not refused by the primary key. The client-only Ideal items of section 2 (the inferred stage never yields 2 or 3, a failed stage write can loop, a failed Start shows no error) have no database state and are not modelled. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+}
