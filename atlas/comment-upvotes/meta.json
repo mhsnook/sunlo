@@ -1,0 +1,76 @@
+{
+	"module": "CommentUpvotes",
+	"title": "Sunlo comment upvotes: one comment on a request, two people's upvotes, and its count",
+	"label": "comment upvotes",
+	"source": "mhsnook/sunlo: RLS on comment_upvote and request_comment; guard_soft_delete_only; update_comment_upvote_count; create_comment_with_phrases",
+	"init": {
+		"req": "live",
+		"com": "none",
+		"upA": "none",
+		"upB": "none",
+		"count": "right",
+		"kindA": "guest"
+	},
+	"dims": [
+		{
+			"name": "req",
+			"values": ["live", "deleted"],
+			"about": "B's phrase_request and its deleted flag"
+		},
+		{
+			"name": "com",
+			"values": ["none", "top", "reply", "topGone", "replyGone"],
+			"about": "B's request_comment on it: top level or a reply under B's other comment, and whether it was removed"
+		},
+		{
+			"name": "upA",
+			"values": ["none", "on", "off"],
+			"about": "A's comment_upvote row on B's comment: none, live, or deleted"
+		},
+		{
+			"name": "upB",
+			"values": ["none", "on", "off"],
+			"about": "B's own comment_upvote row on the comment"
+		},
+		{
+			"name": "count",
+			"values": ["right", "wrong"],
+			"about": "does the comment's upvote_count equal its live upvotes"
+		},
+		{
+			"name": "kindA",
+			"values": ["guest", "member"],
+			"about": "is A an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [
+		{
+			"name": "UpvoteNeedsComment",
+			"sql": "comment_upvote_comment_id_fkey",
+			"says": "An upvote needs its comment."
+		},
+		{
+			"name": "CountNeedsComment",
+			"sql": "request_comment.upvote_count lives on the comment row",
+			"says": "With no comment there is no count to be wrong."
+		}
+	],
+	"invariants": [
+		{
+			"name": "CountIsRight",
+			"says": "upvote_count stays in step. A checked Ideal item in docs/state-machines.md, section 9."
+		},
+		{
+			"name": "GuestsStaySilent",
+			"says": "A guest has never upvoted. docs/database.md: anonymous users write their own user_ tables and nothing else."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "upA",
+		"y": "upB",
+		"z": "com",
+		"w": "count"
+	},
+	"note": "The spec was written from the policies on comment_upvote and request_comment, guard_soft_delete_only, the count trigger update_comment_upvote_count, create_comment_with_phrases (which gives the author the first upvote), and the statements the client sends (upvote-comment-button.tsx and commentUpvotesCollection). The thumb upserts when the client's copy has no row for the comment and flips deleted otherwise, so a client that has not loaded a removed row revives it with the upsert; both end with the upvote on. The Untested guards are read from the screens and are not confirmed: the request page is gone once a request is removed, and a removed top-level comment shows a notice instead of its body and thumb. CommentReply does not check deleted, so a removed reply still shows its thumb; that was read from comment-with-replies.tsx, not run in a browser. B may comment on the request again; the model follows one comment of B's, so CommentB and ReplyB are tried only where B has none. Left out: notifications, because no trigger on comment_upvote sends one; the comment's own content and phrase links, which atlas/requests covers; and A as the comment's author, since the policies treat every voter alike. A guest is an anonymous Supabase session, as the coach starts; SignUpA is not performed, because signing up touches no table here. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+}

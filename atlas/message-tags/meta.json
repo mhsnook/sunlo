@@ -1,0 +1,43 @@
+{
+	"module": "MessageTags",
+	"title": "Sunlo message tags: one tag, one message, and the links between them",
+	"label": "message tags",
+	"source": "mhsnook/sunlo: RLS on message_tag and message_tag_link; message_tag_pkey; message_tag_link_message_id_tag_slug_live_idx; guard_soft_delete_only",
+	"init": {
+		"tag": "none",
+		"live": "no",
+		"gone": "no"
+	},
+	"dims": [
+		{
+			"name": "tag",
+			"values": ["none", "live", "archived"],
+			"about": "the message_tag row with the model's slug, and its archived flag"
+		},
+		{
+			"name": "live",
+			"values": ["no", "yes"],
+			"about": "is there a live message_tag_link from the message to the tag"
+		},
+		{
+			"name": "gone",
+			"values": ["no", "yes"],
+			"about": "is there a removed message_tag_link from the message to the tag"
+		}
+	],
+	"constraints": [
+		{
+			"name": "LinkNeedsTag",
+			"sql": "message_tag_link_tag_slug_fkey",
+			"says": "A link needs its tag."
+		}
+	],
+	"invariants": [],
+	"guards": {},
+	"view": {
+		"x": "tag",
+		"y": "live",
+		"z": "gone"
+	},
+	"note": "The spec was written from the policies on message_tag and message_tag_link, the primary key on a tag's slug, the partial unique index on live links, guard_message_tag_link_update (guard_soft_delete_only), and the statements the admin messages page sends (attachMessageTag, detachMessageTag, and the tag list's create, edit and archive). Every write policy on both tables requires is_admin(), so the actor is the seeded admin; B, a member, is tried off-spec. The Untested guards are read from the admin messages page and are not confirmed: it lists only tags that are not archived, both in the picker and on a message's badges, so a link to an archived tag can be neither added nor removed there. attachMessageTag inserts a new row and never restores one. The model follows one message and one tag; which messages a tag is on, and the tag's label, description and sort order, read no guard. slug is the primary key and a text column, so the column probe does not try it; message_tag_link's foreign key on it has no ON UPDATE action, so renaming a slug is refused while a link points at it and accepted otherwise. That last point was read from the schema, not run. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+}

@@ -1,0 +1,30 @@
+{
+	"module": "Onboarding",
+	"title": "Sunlo profile onboarding: A's profile row and its needs-onboarding flag",
+	"label": "onboarding",
+	"source": "mhsnook/sunlo: the FOR ALL policy on user_profile; guard_anonymous_profile; handle_new_user",
+	"init": {
+		"profile": "needs",
+		"kindA": "guest"
+	},
+	"dims": [
+		{
+			"name": "profile",
+			"values": ["none", "needs", "done"],
+			"about": "A's user_profile row, and whether flags['needs-onboarding'] is true"
+		},
+		{
+			"name": "kindA",
+			"values": ["guest", "member"],
+			"about": "is A an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [],
+	"invariants": [],
+	"guards": {},
+	"view": {
+		"x": "profile",
+		"y": "kindA"
+	},
+	"note": "The spec was written from the policy on user_profile, guard_anonymous_profile, handle_new_user, and the statements the client sends (/getting-started and the sidebar nudge). The policy on user_profile names no command, so it covers select, insert, update and delete: A may delete and re-insert their own profile. A probe shows what the delete takes with it through ON DELETE CASCADE, other people's rows included. The client writes the whole flags object from its copy; with one flag in use that loses nothing today. The Untested guards are read from the screens and are not confirmed. /getting-started also redirects guests to /signup; guard_anonymous_profile refuses a guest's username, so the database stops that action too. Left out: the profile's other columns, which no guard here reads; the intros half of section 13, which lives in localStorage; signing up, which is a Supabase auth event (handle_new_user runs on auth.users) and touches no table the client writes. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+}

@@ -1,0 +1,91 @@
+{
+	"feature": "review-session",
+	"title": "Sunlo review session: one day's session, its milestone log, and the reviews of one card",
+	"states": {
+		"total": 108,
+		"ok": 14,
+		"bad": 11,
+		"untested": 9,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 0,
+		"db": 35,
+		"breach": 39
+	},
+	"invariants": [
+		{
+			"name": "LogInOrder",
+			"holds": false,
+			"reliesOn": null,
+			"brokenOnDatabase": 36
+		},
+		{
+			"name": "CompletesWhenDone",
+			"holds": false,
+			"reliesOn": null,
+			"brokenOnDatabase": 8
+		},
+		{
+			"name": "ManifestWrittenOnce",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 36
+		}
+	],
+	"database": {
+		"attempts": 949,
+		"matchSpec": 949,
+		"unnamedActions": 9,
+		"columnWrites": 12,
+		"probes": 4,
+		"races": 1
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "ReReviewGoodA, ReReviewAgainA, AgainRoundA, SkipAgainRoundA, FinishA, LogStartA, ScoreAgainA, CorrectToAgainA, GoBackA, SkipGoBackA, ScoreGoodA, CorrectToGoodA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RewriteManifestA: The manifest is written once (section 2)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "MoveSessionA: Open question: nothing written says whether a session may move to another day. The app never updates a session row."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "NullStageA: Open question: the app writes a stage on every milestone, and a newest milestone with a null stage makes every device fall back to the inferred stage. Nothing written says whether the database should refuse it."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_card_review: id on update, created_at on update, day_session on update, phrase_id on update, direction on update"
+		},
+		{
+			"kind": "probe",
+			"title": "Change the stage of a scoring review"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a review to another of A’s cards"
+		},
+		{
+			"kind": "probe",
+			"title": "Two devices at the again-round offer"
+		},
+		{
+			"kind": "probe",
+			"title": "A device whose clock is behind completes the session"
+		}
+	],
+	"held": [
+		"Users mark rows deleted or archived, never hard delete (docs/database.md); the milestone log is append-only (section 2).",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"Nobody starts a session in another person's name.",
+		"Nobody moves another person's session to a new stage.",
+		"Nobody changes another person's review.",
+		"7 undeclared column writes refused or overridden by the server",
+		"Race: A presses Start on two devices at once"
+	]
+}
