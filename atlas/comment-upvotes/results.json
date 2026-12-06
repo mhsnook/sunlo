@@ -37,15 +37,15 @@
 	"findings": [
 		{
 			"kind": "app-only wall",
-			"title": "UpvoteA, UnvoteB, RevoteB, UnvoteA, RevoteA, CommentB, ReplyB: stopped only by the app"
+			"title": "UpvoteA, UnvoteB, RevoteB, UnvoteA, RevoteA: stopped only by the app"
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "EraseVoteA: Nothing is hard-deleted (section 9; docs/database.md). The delete policy on comment_upvote remains."
+			"title": "EraseVoteA: Nothing is hard-deleted (section 9; docs/database.md). The delete policy on comment_upvote remains (section 20 lists the three upvote tables)."
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "SetCountB: upvote_count stays in step (checked Ideal item, section 9). The owner update policy on request_comment pins no columns (section 8)."
+			"title": "SetCountB: upvote_count stays in step (checked Ideal item, section 9). The owner update policy on request_comment pins no columns (sections 8 and 20)."
 		},
 		{
 			"kind": "undeclared write",

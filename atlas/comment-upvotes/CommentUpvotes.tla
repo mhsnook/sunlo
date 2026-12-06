@@ -58,16 +58,17 @@ DeleteRequestB ==
     /\ UNCHANGED <<com, upA, upB, count, kindA>>
 
 \* create_comment_with_phrases inserts the comment and B's own upvote.
+\* B owns the request: the select policy returns the owner's removed rows,
+\* and the request page does not check deleted, so B's comment box and
+\* thumbs stay on a removed request. B's actions have no guard on req.
 CommentB ==
     /\ com = "none"
-    /\ Untested(req = "live")  \* The app stops showing a removed request, so its comment box is gone.
     /\ com' = "top"
     /\ upB' = "on"
     /\ UNCHANGED <<req, upA, count, kindA>>
 
 ReplyB ==
     /\ com = "none"
-    /\ Untested(req = "live")  \* The app stops showing a removed request, so its reply box is gone.
     /\ com' = "reply"
     /\ upB' = "on"
     /\ UNCHANGED <<req, upA, count, kindA>>
@@ -82,7 +83,7 @@ RemoveCommentB ==
 \* which also revives a removed row the client has not loaded.
 UpvoteA ==
     /\ Db(kindA = "member")  \* Guests cannot add public content.
-    /\ Untested(req = "live")  \* The app stops showing a removed request.
+    /\ Untested(req = "live")  \* A's client drops a removed request once it refetches requests; phrase_request is not on realtime.
     /\ Untested(com # "topGone")  \* A removed top-level comment shows a notice and no thumb; a removed reply still shows one.
     /\ Untested(upA = "none")  \* The client upserts only when its copy has no row for the comment; otherwise it flips deleted.
     /\ upA' = "on"
@@ -92,28 +93,26 @@ UpvoteA ==
 \* The thumb on a comment A has an upvote row for: flip deleted.
 UnvoteA ==
     /\ upA = "on"
-    /\ Untested(req = "live")  \* The app stops showing a removed request.
+    /\ Untested(req = "live")  \* A's client drops a removed request once it refetches requests; phrase_request is not on realtime.
     /\ Untested(com # "topGone")  \* A removed top-level comment shows no thumb.
     /\ upA' = "off"
     /\ UNCHANGED <<req, com, upB, count, kindA>>
 
 RevoteA ==
     /\ upA = "off"
-    /\ Untested(req = "live")  \* The app stops showing a removed request.
+    /\ Untested(req = "live")  \* A's client drops a removed request once it refetches requests; phrase_request is not on realtime.
     /\ Untested(com # "topGone")  \* A removed top-level comment shows no thumb.
     /\ upA' = "on"
     /\ UNCHANGED <<req, com, upB, count, kindA>>
 
 UnvoteB ==
     /\ upB = "on"
-    /\ Untested(req = "live")  \* The app stops showing a removed request.
     /\ Untested(com # "topGone")  \* A removed top-level comment shows no thumb.
     /\ upB' = "off"
     /\ UNCHANGED <<req, com, upA, count, kindA>>
 
 RevoteB ==
     /\ upB = "off"
-    /\ Untested(req = "live")  \* The app stops showing a removed request.
     /\ Untested(com # "topGone")  \* A removed top-level comment shows no thumb.
     /\ upB' = "on"
     /\ UNCHANGED <<req, com, upA, count, kindA>>

@@ -18,7 +18,7 @@
 		"matchSpec": 12,
 		"unnamedActions": 4,
 		"columnWrites": 3,
-		"probes": 1,
+		"probes": 2,
 		"races": 0
 	},
 	"findings": [
@@ -36,11 +36,15 @@
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "RecreateProfileA: Open question: only handle_new_user creates a profile, with the flag set; nothing written says whether a user may insert their own."
+			"title": "RecreateProfileA: Only handle_new_user creates a profile: migration 20260520120000 says there is no longer any client-side profile creation and the client only ever updates the row."
 		},
 		{
 			"kind": "undeclared write",
 			"title": "user_profile: created_at on update, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "A guest picks a username by re-creating the profile"
 		},
 		{
 			"kind": "probe",

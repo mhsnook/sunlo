@@ -1,8 +1,9 @@
 ----------------------------- MODULE MessageTags -----------------------------
 (* Sunlo message tags: one message_tag, one message, and the               *)
-(* message_tag_link rows that join them. Only admins write these tables;    *)
-(* the admin messages page is the only screen that does. At most one link   *)
-(* of the pair is live; gone says whether a removed one exists.             *)
+(* message_tag_link rows that join them. Only admins write these tables,   *)
+(* from the admin messages pages and the admin request page, which share    *)
+(* the same hooks. At most one link of the pair is live; gone says whether  *)
+(* a removed one exists.                                                    *)
 (* Db guards are enforced by Postgres: row-level security and constraints.  *)
 (* Untested guards exist only in the app's screens.                         *)
 

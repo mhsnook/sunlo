@@ -96,7 +96,7 @@ export default {
 		},
 		RecreateProfileA: {
 			intent:
-				'Open question: only handle_new_user creates a profile, with the flag set; nothing written says whether a user may insert their own.',
+				'Only handle_new_user creates a profile: migration 20260520120000 says there is no longer any client-side profile creation and the client only ever updates the row.',
 			as: asA,
 			scope: (st) => st.profile === 'none',
 			run: (db) => db(`insert into user_profile (uid) values ($1)`, [A]),
@@ -133,6 +133,42 @@ export default {
 	],
 
 	probes: [
+		{
+			name: 'A guest picks a username by re-creating the profile',
+			intent:
+				'A guest cannot choose a username or a photo (docs/database.md, Anonymous users: a column that shows on public_profile belongs in guard_anonymous_profile). The trigger fires before update only.',
+			from: at({ kindA: 'guest' }),
+			consequence:
+				'The guest’s username and photo show on public_profile. The update with the same values is refused, so the guard is only on the path the app takes.',
+			async run(step, admin) {
+				const guest: Actor = { name: 'A', sub: A, anonymous: true }
+				const update = await step(
+					guest,
+					'sets a username by update',
+					`update user_profile set username = 'stateatlasguest' where uid = $1`,
+					[A]
+				)
+				const erase = await step(
+					guest,
+					'deletes their own profile',
+					`delete from user_profile where uid = $1`,
+					[A]
+				)
+				const insert = await step(
+					guest,
+					'inserts it again with a username and a photo',
+					`insert into user_profile (uid, username, avatar_path, flags) values ($1, 'stateatlasguest', 'state-atlas/a.png', '{}')`,
+					[A]
+				)
+				const shown = (
+					await admin.query(
+						`select count(*)::int as n from public_profile where uid = $1 and username = 'stateatlasguest' and avatar_path is not null`,
+						[A]
+					)
+				).rows[0].n as number
+				return !(!update.ok && erase.ok && insert.ok && shown === 1)
+			},
+		},
 		{
 			name: 'A deletes their own profile, and what goes with it',
 			intent:

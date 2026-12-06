@@ -2,42 +2,54 @@
 	"feature": "review-session",
 	"title": "Sunlo review session: one day's session, its milestone log, and the reviews of one card",
 	"states": {
-		"total": 108,
-		"ok": 14,
-		"bad": 11,
-		"untested": 9,
-		"tested": 0,
+		"total": 864,
+		"ok": 18,
+		"bad": 13,
+		"untested": 76,
+		"tested": 6,
 		"dbwall": 0,
-		"nopath": 0,
-		"db": 35,
-		"breach": 39
+		"nopath": 6,
+		"db": 609,
+		"breach": 136
 	},
 	"invariants": [
 		{
-			"name": "LogInOrder",
+			"name": "StartsWithStart",
 			"holds": false,
 			"reliesOn": null,
-			"brokenOnDatabase": 36
+			"brokenOnDatabase": 118
+		},
+		{
+			"name": "StageNeverBack",
+			"holds": true,
+			"reliesOn": "an untested app guard",
+			"brokenOnDatabase": 160
+		},
+		{
+			"name": "NoReviewAfterDone",
+			"holds": true,
+			"reliesOn": "an untested app guard",
+			"brokenOnDatabase": 32
 		},
 		{
 			"name": "CompletesWhenDone",
 			"holds": false,
 			"reliesOn": null,
-			"brokenOnDatabase": 8
+			"brokenOnDatabase": 28
 		},
 		{
 			"name": "ManifestWrittenOnce",
 			"holds": true,
 			"reliesOn": "no action being able to break it",
-			"brokenOnDatabase": 36
+			"brokenOnDatabase": 124
 		}
 	],
 	"database": {
-		"attempts": 949,
-		"matchSpec": 949,
+		"attempts": 3315,
+		"matchSpec": 3315,
 		"unnamedActions": 9,
-		"columnWrites": 12,
-		"probes": 4,
+		"columnWrites": 16,
+		"probes": 7,
 		"races": 1
 	},
 	"findings": [
@@ -51,15 +63,19 @@
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "MoveSessionA: Open question: nothing written says whether a session may move to another day. The app never updates a session row."
+			"title": "MoveSessionA: The session row is written once: docs/database.md lists user_review_session as an append-only table, section 2 says the row is meant to be written once, and migration 20260715140000 calls it immutable."
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "NullStageA: Open question: the app writes a stage on every milestone, and a newest milestone with a null stage makes every device fall back to the inferred stage. Nothing written says whether the database should refuse it."
+			"title": "NullStageA: Open question: the app writes a stage on every milestone, and a newest milestone with a null stage makes every device fall back to the inferred stage. Migration 20260715140000 says the stage is non-null for every event the app emits, yet its check allows null; it backfilled one milestone per existing session from that session's stage. Nothing written says whether new rows may carry a null."
 		},
 		{
 			"kind": "undeclared write",
 			"title": "user_card_review: id on update, created_at on update, day_session on update, phrase_id on update, direction on update"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_review_session: day_session on update, created_at on update"
 		},
 		{
 			"kind": "probe",
@@ -76,6 +92,18 @@
 		{
 			"kind": "probe",
 			"title": "A device whose clock is behind completes the session"
+		},
+		{
+			"kind": "probe",
+			"title": "Two devices score the card in stage 1"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a session to another language"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a review to another language"
 		}
 	],
 	"held": [
@@ -85,7 +113,7 @@
 		"Nobody starts a session in another person's name.",
 		"Nobody moves another person's session to a new stage.",
 		"Nobody changes another person's review.",
-		"7 undeclared column writes refused or overridden by the server",
+		"9 undeclared column writes refused or overridden by the server",
 		"Race: A presses Start on two devices at once"
 	]
 }

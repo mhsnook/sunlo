@@ -11,6 +11,10 @@ const DAY = '2026-11-30'
 const PHRASE = 'a417afc8-6c80-4589-a314-55ac756b28f1'
 // A second kok phrase A also holds a card of, for moving a review to it.
 const OTHER_PHRASE = 'd9da12a0-18f3-4836-af4b-8ea9423848ca'
+// The phrase with the lowest id, which the column probe on user_card_review
+// moves a review to, and its language.
+const FUZZ_PHRASE = '025301d1-00ef-45da-a1a0-d8382c4e5660'
+const FUZZ_LANG = 'mar'
 const MANIFEST = [`${PHRASE}:forward`]
 const OTHER_MANIFEST = [`${OTHER_PHRASE}:forward`]
 const id = (n: number) =>
@@ -18,6 +22,7 @@ const id = (n: number) =>
 const STAGED_REVIEW = id(901)
 const NEW_REVIEW = id(902)
 const NEW_MILESTONE = id(903)
+const SECOND_REVIEW = id(905)
 // The client stamps created_at on milestones and reviews. Staged rows are
 // from earlier in the session; an action happens after all of them.
 const STAGED_AT = (minute: number) =>
@@ -33,17 +38,43 @@ const at = (over: State = {}): State => ({
 	manifest: 'set',
 	stage: 's1',
 	rev: 'none',
-	log: 'ok',
+	opens: 'yes',
+	order: 'ok',
+	swept: 'no',
+	late: 'no',
 	...over,
 })
 
 const rank = (s: string) => (s === 'none' ? 0 : Number(s.slice(1)))
-const eventFor = (stage: number | null, first: boolean) =>
-	first && stage === 1
-		? 'session_started'
-		: stage === 5
-			? 'session_completed'
-			: 'stage_advanced'
+const eventFor = (stage: number | null) =>
+	stage === 5 ? 'session_completed' : 'stage_advanced'
+
+type Milestone = { event: string; stage: number | null }
+const started: Milestone = { event: 'session_started', stage: 1 }
+const advanced = (stage: number | null): Milestone => ({
+	event: eventFor(stage),
+	stage,
+})
+
+// A log that reads back as the state: opens with session_started or not,
+// a null milestone where the order is broken, and stage 2 then stage 5
+// where the session was swept.
+const logFor = (st: State): Array<Milestone> => {
+	const k = rank(st.stage)
+	if (k === 0 && st.order === 'ok') return []
+	const first = st.opens === 'yes' ? started : advanced(1)
+	const top = k === 0 ? [advanced(null)] : [advanced(k)]
+	if (st.swept === 'yes') {
+		const sweep = [advanced(2), advanced(5)]
+		if (st.order === 'ok') return [first, ...sweep]
+		return k === 5
+			? [first, advanced(null), ...sweep]
+			: [first, ...sweep, ...top]
+	}
+	if (st.order === 'back')
+		return k === 0 ? [first, ...top] : [first, advanced(null), ...top]
+	return k === 1 ? [first] : [first, ...top]
+}
 
 const START = `insert into user_review_session (lang, day_session, uid, created_at, manifest) values ($1, $2, $3, $4, $5)`
 const MILESTONE = `insert into user_review_milestone (id, created_at, uid, lang, day_session, event, stage) values ($1, $2, $3, $4, $5, $6, $7)`
@@ -57,7 +88,7 @@ const milestone = (
 	stage: number,
 	at = ACT_AT,
 	row = NEW_MILESTONE
-) => db(MILESTONE, [row, at, A, LANG, DAY, eventFor(stage, false), stage])
+) => db(MILESTONE, [row, at, A, LANG, DAY, eventFor(stage), stage])
 
 // FSRS columns as a scoring review sends them; again-round rows send nulls.
 const scoring = (score: number) => (score === 1 ? [5.5, 0.4, 1] : [4.9, 3.2, 1])
@@ -112,28 +143,35 @@ export default {
 					[A, pid, LANG, direction]
 				)
 			// The column probe on user_card_review moves a review to the phrase
-			// with the lowest id and to 2126-01-01. A holds a card of that phrase,
-			// in a deck of its language, and a session on that day, so a refusal
-			// there means the database refused, not that the target was missing.
+			// with the lowest id, and the review-language probe to its language.
+			// A holds a card of that phrase and a deck of that language, so a
+			// refusal there means the database refused, not that a target was
+			// missing.
 			const first = (
 				await db.query(
 					`select id, lang from phrase where id <> $1 order by id::text limit 1`,
 					[PHRASE]
 				)
 			).rows[0]
-			if (first.lang !== LANG)
-				await db.query(`insert into user_deck (uid, lang) values ($1, $2)`, [
-					A,
-					first.lang,
-				])
+			if (first.id !== FUZZ_PHRASE || first.lang !== FUZZ_LANG)
+				throw new Error('the seeds changed: update FUZZ_PHRASE and FUZZ_LANG')
+			await db.query(`insert into user_deck (uid, lang) values ($1, $2)`, [
+				A,
+				FUZZ_LANG,
+			])
 			await db.query(
 				`insert into user_card (uid, phrase_id, lang, status, direction) values ($1, $2, $3, 'active', 'forward')`,
-				[A, first.id, first.lang]
+				[A, FUZZ_PHRASE, FUZZ_LANG]
 			)
-			await db.query(
-				`insert into user_review_session (lang, uid, day_session, manifest) values ($1, $2, '2126-01-01', '[]')`,
-				[LANG, A]
-			)
+			// The same probe moves a review to 2126-01-01, so A has a session
+			// there whenever a review exists. Without a review it is left out, so
+			// the probe that moves the session itself to 2126-01-01 is not refused
+			// by the primary key.
+			if (st.rev !== 'none')
+				await db.query(
+					`insert into user_review_session (lang, uid, day_session, manifest) values ($1, $2, '2126-01-01', '[]')`,
+					[LANG, A]
+				)
 			if (st.manifest === 'none') return
 			await db.query(
 				`insert into user_review_session (lang, uid, day_session, created_at, manifest) values ($1, $2, $3, $4, $5)`,
@@ -145,34 +183,22 @@ export default {
 					JSON.stringify(st.manifest === 'set' ? MANIFEST : OTHER_MANIFEST),
 				]
 			)
-			const k = rank(st.stage)
-			// A well-formed log is session_started, then the stage reached. A
-			// broken one opens with session_completed instead. A null newest
-			// stage stands for none.
-			const log: Array<number | null> =
-				st.log === 'ok'
-					? k === 0
-						? []
-						: k === 1
-							? [1]
-							: [1, k]
-					: [5, k === 0 ? null : k]
-			for (const [i, s] of log.entries())
+			for (const [i, m] of logFor(st).entries())
 				await db.query(MILESTONE, [
 					id(910 + i),
 					STAGED_AT(1 + i),
 					A,
 					LANG,
 					DAY,
-					s === null
-						? 'stage_advanced'
-						: eventFor(s, st.log === 'ok' && i === 0),
-					s,
+					m.event,
+					m.stage,
 				])
+			// A late review is newer than every milestone; otherwise it comes
+			// before them all.
 			if (st.rev !== 'none')
 				await db.query(REVIEW, [
 					STAGED_REVIEW,
-					STAGED_AT(5),
+					st.late === 'yes' ? STAGED_AT(30) : `${DAY}T09:00:00Z`,
 					A,
 					PHRASE,
 					LANG,
@@ -191,27 +217,28 @@ export default {
 				[A, LANG, DAY]
 			)
 		).rows[0]
-		const milestones = (
+		const log = (
 			await db.query(
-				`select event, stage from user_review_milestone where uid = $1 and lang = $2 and day_session = $3 order by created_at, id`,
+				`select event, stage, created_at from user_review_milestone where uid = $1 and lang = $2 and day_session = $3 order by created_at, id`,
 				[A, LANG, DAY]
 			)
-		).rows as Array<{ event: string; stage: number | null }>
-		const newest = (
+		).rows as Array<Milestone & { created_at: Date }>
+		const reviews = (
 			await db.query(
-				`select score from user_card_review where uid = $1 and phrase_id = $2 and direction = 'forward' and day_session = $3 order by created_at desc limit 1`,
+				`select score, created_at from user_card_review where uid = $1 and phrase_id = $2 and direction = 'forward' and day_session = $3 order by created_at desc`,
 				[A, PHRASE, DAY]
 			)
-		).rows[0]
-		const inOrder = milestones.every(
+		).rows as Array<{ score: number; created_at: Date }>
+		const fits = (m: Milestone) =>
+			m.stage !== null &&
+			(m.event === 'session_completed') === (m.stage === 5) &&
+			(m.event !== 'session_started' || m.stage === 1)
+		const inOrder = log.every(
 			(m, i) =>
-				m.stage !== null &&
-				m.event === eventFor(m.stage, i === 0) &&
-				(i === 0
-					? m.stage === 1
-					: m.stage >= (milestones[i - 1].stage as number))
+				fits(m) &&
+				(i === 0 || (m.stage as number) >= (log[i - 1].stage as number))
 		)
-		const top = milestones.at(-1)?.stage
+		const newest = log.at(-1)
 		return {
 			...before,
 			manifest: !session
@@ -219,9 +246,25 @@ export default {
 				: JSON.stringify(session.manifest) === JSON.stringify(MANIFEST)
 					? 'set'
 					: 'changed',
-			stage: top == null ? 'none' : `s${top}`,
-			rev: !newest ? 'none' : newest.score === 1 ? 'again' : 'good',
-			log: inOrder ? 'ok' : 'bad',
+			stage: newest?.stage == null ? 'none' : `s${newest.stage}`,
+			rev: !reviews[0] ? 'none' : reviews[0].score === 1 ? 'again' : 'good',
+			opens:
+				!log[0] || (log[0].event === 'session_started' && log[0].stage === 1)
+					? 'yes'
+					: 'no',
+			order: inOrder ? 'ok' : 'back',
+			swept: log.some(
+				(m, i) => i > 0 && m.stage === 5 && log[i - 1].stage === 2
+			)
+				? 'yes'
+				: 'no',
+			late:
+				newest?.stage === 5 &&
+				reviews.some(
+					(r) => r.created_at.getTime() > newest.created_at.getTime()
+				)
+					? 'yes'
+					: 'no',
 		}
 	},
 
@@ -295,7 +338,7 @@ export default {
 		},
 		MoveSessionA: {
 			intent:
-				'Open question: nothing written says whether a session may move to another day. The app never updates a session row.',
+				'The session row is written once: docs/database.md lists user_review_session as an append-only table, section 2 says the row is meant to be written once, and migration 20260715140000 calls it immutable.',
 			as: asA,
 			run: (db) =>
 				db(
@@ -305,7 +348,7 @@ export default {
 		},
 		NullStageA: {
 			intent:
-				'Open question: the app writes a stage on every milestone, and a newest milestone with a null stage makes every device fall back to the inferred stage. Nothing written says whether the database should refuse it.',
+				"Open question: the app writes a stage on every milestone, and a newest milestone with a null stage makes every device fall back to the inferred stage. Migration 20260715140000 says the stage is non-null for every event the app emits, yet its check allows null; it backfilled one milestone per existing session from that session's stage. Nothing written says whether new rows may carry a null.",
 			as: asA,
 			run: (db) =>
 				db(MILESTONE, [
@@ -406,6 +449,27 @@ export default {
 				declared: ['score', 'difficulty', 'stability'],
 			},
 		},
+		{
+			// The app never updates a session. user_review_milestone has no
+			// update policy, so it is not listed.
+			table: 'user_review_session',
+			actor: memberA,
+			insert: {
+				from: at({ manifest: 'none', stage: 'none' }),
+				row: {
+					lang: LANG,
+					day_session: DAY,
+					uid: A,
+					created_at: ACT_AT,
+					manifest: JSON.stringify(MANIFEST),
+				},
+			},
+			update: {
+				from: at(),
+				where: { uid: A, lang: LANG, day_session: DAY },
+				declared: [],
+			},
+		},
 	],
 
 	probes: [
@@ -451,42 +515,50 @@ export default {
 		{
 			name: 'Two devices at the again-round offer',
 			intent:
-				'The database keeps milestones in order (section 2): the stage never goes back, and no review lands in a completed session.',
+				'The database keeps milestones in order (section 2): the stage never goes backwards, and no review is inserted into a completed session.',
 			from: at({ rev: 'again' }),
 			consequence:
-				'Both devices showed variant b. One skipped step 3 and completed the session; the other, before the completion reached it, chose Review cards and reviewed the card. The newest milestone is stage 4 again, so the session reads as not complete, and a review was added after completion.',
+				'Both devices showed variant b. One skipped step 3; the other, before that milestone reached it, chose Review cards, re-reviewed the card Good, and its effect completed the session again. The session ends complete, but its log reads 1, 5, 4, 5 and holds a stage-3 review stamped after the first session_completed.',
 			async run(step) {
-				const done = await step(
-					memberA,
-					'on one device, skips step 3: session_completed at stage 5',
-					MILESTONE,
-					[NEW_MILESTONE, ACT_AT, A, LANG, DAY, 'session_completed', 5]
-				)
-				const back = await step(
-					memberA,
-					'on the other device, a minute later, starts the again round: stage_advanced at stage 4',
-					MILESTONE,
-					[id(904), `${DAY}T12:01:00Z`, A, LANG, DAY, 'stage_advanced', 4]
-				)
-				const late = await step(
-					memberA,
-					'and reviews the Again card in the again round',
-					REVIEW,
-					[
-						NEW_REVIEW,
-						`${DAY}T12:02:00Z`,
-						A,
-						PHRASE,
-						LANG,
-						3,
-						DAY,
-						3,
-						null,
-						null,
-						null,
-					]
-				)
-				return !(done.ok && back.ok && late.ok)
+				const steps = [
+					await step(
+						memberA,
+						'on one device, skips step 3: session_completed at stage 5',
+						MILESTONE,
+						[NEW_MILESTONE, ACT_AT, A, LANG, DAY, 'session_completed', 5]
+					),
+					await step(
+						memberA,
+						'on the other device, a minute later, starts the again round: stage_advanced at stage 4',
+						MILESTONE,
+						[id(904), `${DAY}T12:01:00Z`, A, LANG, DAY, 'stage_advanced', 4]
+					),
+					await step(
+						memberA,
+						're-reviews the card Good in the again round',
+						REVIEW,
+						[
+							NEW_REVIEW,
+							`${DAY}T12:02:00Z`,
+							A,
+							PHRASE,
+							LANG,
+							3,
+							DAY,
+							3,
+							null,
+							null,
+							null,
+						]
+					),
+					await step(
+						memberA,
+						'and the effect on that device writes session_completed again',
+						MILESTONE,
+						[id(906), `${DAY}T12:03:00Z`, A, LANG, DAY, 'session_completed', 5]
+					),
+				]
+				return !steps.every((o) => o.ok)
 			},
 		},
 		{
@@ -495,7 +567,7 @@ export default {
 				'The database keeps milestones in order (section 2): the newest milestone is the last one written.',
 			from: at({ stage: 's4', rev: 'again' }),
 			consequence:
-				'The completion is stamped before the stage-4 milestone, so useReviewStage still reads stage 4 on every device and the session never reads as complete.',
+				'The completion is stamped before the stage-4 milestone, so useReviewStage still reads stage 4. The slow device offers the round again, and each skip it sends sorts behind as well, so it cannot finish the session; a device with a true clock still can.',
 			async run(step, admin) {
 				const out = await step(
 					memberA,
@@ -518,6 +590,85 @@ export default {
 					)
 				).rows[0]
 				return !(out.ok && newest?.stage !== 5)
+			},
+		},
+		{
+			name: 'Two devices score the card in stage 1',
+			intent:
+				'Below stage 3 the app keeps one scoring review per card per session and corrects it in place (section 2, Review rows; the reviews.spec.ts correction scene). Nothing written says the database must enforce it.',
+			from: at(),
+			consequence:
+				'Neither device had the other’s review, so both inserted one. The card has two stage-1 reviews today; the model’s rev shows only the newer, and FSRS and the first-try stats read both.',
+			async run(step) {
+				const one = await step(
+					memberA,
+					'on one device, scores the card Again',
+					REVIEW,
+					[NEW_REVIEW, ACT_AT, A, PHRASE, LANG, 1, DAY, 1, ...scoring(1)]
+				)
+				const two = await step(
+					memberA,
+					'on the other device, a few seconds later, scores it Good',
+					REVIEW,
+					[
+						SECOND_REVIEW,
+						`${DAY}T12:00:05Z`,
+						A,
+						PHRASE,
+						LANG,
+						3,
+						DAY,
+						1,
+						...scoring(3),
+					]
+				)
+				return !(one.ok && two.ok)
+			},
+		},
+		{
+			name: 'Move a session to another language',
+			intent:
+				'The session row is written once (docs/database.md, append-only tables; section 2, Storage). The column probe skips lang because it is text.',
+			from: at({ stage: 's2' }),
+			consequence:
+				'A’s Konkani session for the day, with its milestones, is now a Marathi session: on update cascade moved the milestones with it. The Konkani review screen for the day reads as not started.',
+			async run(step, admin) {
+				const out = await step(
+					memberA,
+					'changes the session’s language to Marathi',
+					`update user_review_session set lang = $4 where uid = $1 and lang = $2 and day_session = $3`,
+					[A, LANG, DAY, FUZZ_LANG]
+				)
+				const moved = (
+					await admin.query(
+						`select count(*)::int as n from user_review_milestone where uid = $1 and lang = $2 and day_session = $3`,
+						[A, FUZZ_LANG, DAY]
+					)
+				).rows[0].n
+				return !(out.ok && moved > 0)
+			},
+		},
+		{
+			name: 'Move a review to another language',
+			intent:
+				'A review row is fixed once written (section 2). The column probe skips lang because it is text, and its foreign keys to the deck and the session are composite.',
+			from: at({ rev: 'good' }),
+			consequence:
+				'A Konkani card’s review now sits in A’s Marathi session for the day. The Konkani card reads as unreviewed and the Marathi session counts a review of a card it never showed.',
+			async run(step) {
+				const start = await step(
+					memberA,
+					'starts a Marathi session the same day',
+					START,
+					[FUZZ_LANG, DAY, A, ACT_AT, '[]']
+				)
+				const out = await step(
+					memberA,
+					'changes the language of the Konkani review to Marathi',
+					`update user_card_review set lang = $2 where id = $1`,
+					[STAGED_REVIEW, FUZZ_LANG]
+				)
+				return !(start.ok && out.ok && out.rows > 0)
 			},
 		},
 	],

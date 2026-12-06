@@ -161,14 +161,14 @@ export default {
 	offSpec: {
 		EraseVoteA: {
 			intent:
-				'Nothing is hard-deleted (section 9; docs/database.md). The delete policy on comment_upvote remains.',
+				'Nothing is hard-deleted (section 9; docs/database.md). The delete policy on comment_upvote remains (section 20 lists the three upvote tables).',
 			as: asA,
 			run: (db) =>
 				db(`delete from comment_upvote where comment_id in ${COMMENT}`),
 		},
 		SetCountB: {
 			intent:
-				'upvote_count stays in step (checked Ideal item, section 9). The owner update policy on request_comment pins no columns (section 8).',
+				'upvote_count stays in step (checked Ideal item, section 9). The owner update policy on request_comment pins no columns (sections 8 and 20).',
 			as: asB,
 			run: (db) =>
 				db(
@@ -224,7 +224,7 @@ export default {
 		{
 			name: 'Upvote a comment on a removed request',
 			intent:
-				'A deleted request takes no new comments or upvotes (section 8). The Ideal item names upvotes without saying which; this tries the comment upvote.',
+				'A deleted parent should block child writes: section 20 lists deleted requests and comments still accepting children, and section 8 says a deleted request takes no new comments or upvotes.',
 			from: at({ req: 'deleted' }),
 			consequence:
 				'A upvoted a comment on a request its owner removed; the comment count rose.',

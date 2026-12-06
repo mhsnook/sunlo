@@ -4,7 +4,8 @@
 (* handle_new_user creates the row with the flag set when the auth user is  *)
 (* created, guest or not.                                                   *)
 (* Db guards are enforced by Postgres: row-level security and triggers.     *)
-(* Untested guards exist only in the app's screens.                         *)
+(* Tested guards are in the app and checked by a scene. Untested guards     *)
+(* exist only in the app's screens.                                         *)
 
 CONSTANT Off    \* subset of {"db", "tested", "untested"}: defenses switched off
 
@@ -37,8 +38,8 @@ SignUpA ==
 \* /getting-started: username, languages and the flag in one update.
 FinishA ==
     /\ profile # "none"
-    /\ Db(kindA = "member")  \* guard_anonymous_profile refuses a username from a guest.
-    /\ Untested(profile = "needs")  \* The page redirects away once the flag is false.
+    /\ Db(kindA = "member")  \* guard_anonymous_profile refuses a guest's new username, on update only.
+    /\ Tested(profile = "needs")  \* The page redirects away once the flag is false (onboarding.spec.md, new user follows the nudge).
     /\ profile' = "done"
     /\ UNCHANGED <<kindA>>
 
@@ -46,7 +47,7 @@ FinishA ==
 DismissA ==
     /\ profile # "none"
     /\ Untested(kindA = "member")  \* The nudge shows only to someone with an account.
-    /\ Untested(profile = "needs")  \* The nudge shows only while the flag is true.
+    /\ Tested(profile = "needs")  \* The nudge shows only while the flag is true (onboarding.spec.md and auth.spec.md, new user follows the nudge).
     /\ profile' = "done"
     /\ UNCHANGED <<kindA>>
 
