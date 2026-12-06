@@ -1,0 +1,48 @@
+{
+	"module": "Decks",
+	"title": "Sunlo decks: one deck, whether it holds cards, and whether meta_language counts it",
+	"label": "decks",
+	"source": "mhsnook/sunlo: RLS on user_deck and user_card; uid_deck; user_card_lang_uid_fkey; meta_language and its refresh triggers on user_deck and phrase",
+	"init": {
+		"deck": "none",
+		"card": "none",
+		"counted": "no"
+	},
+	"dims": [
+		{
+			"name": "deck",
+			"values": ["none", "active", "archived"],
+			"about": "A's user_deck row for the language, and its archived flag"
+		},
+		{
+			"name": "card",
+			"values": ["none", "some"],
+			"about": "does A have any user_card row in that language"
+		},
+		{
+			"name": "counted",
+			"values": ["no", "yes"],
+			"about": "does meta_language.learners for the language count A: the stored count minus the other people who have a deck in it"
+		}
+	],
+	"constraints": [
+		{
+			"name": "CardNeedsDeck",
+			"sql": "user_card_lang_uid_fkey: (uid, lang) references user_deck (uid, lang)",
+			"says": "A card needs the deck of its language."
+		}
+	],
+	"invariants": [
+		{
+			"name": "CountsActiveDecks",
+			"says": "meta_language.learners counts only active decks. This is an unchecked Ideal item in docs/state-machines.md, section 5. The view's definition counts every deck, so it breaks however often the view is refreshed."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "deck",
+		"y": "card",
+		"z": "counted"
+	},
+	"note": "The spec was written from the policies on user_deck and user_card, the unique index uid_deck, the foreign key from user_card to user_deck, the materialized view meta_language and its refresh triggers, and the statements the client sends. meta_language is refreshed by statement triggers after an insert or delete on user_deck and after an insert or delete on phrase, by anyone, inside the writer's transaction (REFRESH CONCURRENTLY). So the count drifts after an archive or unarchive and is corrected at the next deck or phrase write by anyone in any language; and every deck or phrase insert in the app waits on the view's lock, so these writes run one at a time across all users. refresh_meta_language() is security definer and granted to anon and authenticated, so a visitor can also refresh it; that is an off-spec action with an open question. Both policies are FOR ALL, so the owner can also delete a deck or a card; those statements are off-spec. CreateA is guarded twice: by uid_deck and by the add-deck page, which disables the languages the learner has a deck in. The four Untested guards come from reading the add-deck page, deck settings and the inline creator, and are not confirmed. The inline phrase creator is split in two: with a deck it adds the phrase and its cards (AddPhraseInlineA); without one it sends the phrase alone, which only refreshes the view (OtherRefreshB). The model leaves out: guests, because no guard on these tables reads is_anonymous and guests get decks through the coach; card status (atlas/cards); reviews and review sessions, which probes add to an archived deck and carry along when a deck changes language; and the other deck columns (learning goal, daily goal, answer mode, intention), which no guard reads. The language of a deck is not a dimension: nothing in the app changes it, the database lets the owner change it while the deck has no cards, and review sessions follow it through an on-update-cascade foreign key. A card stands for any card of A in the language, so adding one to a deck that already has cards leaves card at some. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+}

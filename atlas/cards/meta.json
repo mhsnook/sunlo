@@ -1,0 +1,56 @@
+{
+	"module": "Cards",
+	"title": "Sunlo card status: one phrase and A's two cards of it",
+	"label": "cards",
+	"source": "mhsnook/sunlo: RLS on user_card; user_card_uid_phrase_id_direction_key; user_card foreign keys; card_status",
+	"init": {
+		"ph": "none",
+		"fwd": "none",
+		"rev": "none"
+	},
+	"dims": [
+		{
+			"name": "ph",
+			"values": ["none", "both", "onlyrev"],
+			"about": "the phrase row, and whether its only_reverse flag is set"
+		},
+		{
+			"name": "fwd",
+			"values": ["none", "active", "learned", "skipped", "null"],
+			"about": "A's forward user_card of the phrase and its status; null is a null status column"
+		},
+		{
+			"name": "rev",
+			"values": ["none", "active", "learned", "skipped", "null"],
+			"about": "A's reverse user_card of the phrase and its status"
+		}
+	],
+	"constraints": [
+		{
+			"name": "CardNeedsPhrase",
+			"sql": "user_card_phrase_id_fkey",
+			"says": "A card needs its phrase."
+		}
+	],
+	"invariants": [
+		{
+			"name": "DefinedStatus",
+			"says": "Every card has a defined status. Unchecked Ideal item, docs/state-machines.md section 4."
+		},
+		{
+			"name": "SameStatus",
+			"says": "The two directions of a phrase share one status. Unchecked Ideal item, section 4. Only the app keeps it: every status write goes to both cards, and no constraint compares them."
+		},
+		{
+			"name": "DirectionMatchesPhrase",
+			"says": "An only_reverse phrase has no forward card. Unchecked Ideal item, section 4: a card's direction matches the phrase."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "fwd",
+		"y": "rev",
+		"z": "ph"
+	},
+	"note": "The spec was written from the FOR ALL policy on user_card, its unique key and foreign keys, the card_status enum, and the statements the client sends. The status-setting screens (card dropdown, heart, review menu, manage deck) all write one status to every card of the phrase, so the spec has one action per target status and leaves out which screen offers which target; the heart only toggles active and skipped, and turns learned into active (section 4 asks whether it should). The spec has no guard for a write of the status the cards already have. The dropdown and the heart skip the write when the card they read (the forward card when there is one) already has the target status, and manage deck does not offer the row's status (the more active of the two); the review menu has no such check (section 4, Ideal). In a split state these checks still let a write through to both cards, and a write of the same status changes nothing, so the guard is left out. SameStatus relies on the app: the database lets the owner write one card. The model leaves out the client's optimistic count_learners, which the server derives in a view, and the card's language: A's Konkani deck is staged active, with a Hindi deck beside it (atlas/decks covers decks). Nothing ties user_card.lang to the phrase's language: A can add or move a card of a Konkani phrase into the Hindi deck (two probes). The column probe of lang on update is refused only because its sample language has no deck of A's. A deck's language can change while it has no cards (atlas/decks); a deck with cards cannot move, since user_card_lang_uid_fkey has no cascade. The Untested guard on AddA comes from reading the dropdown and the heart and is not confirmed. Which way a card loses its sibling direction in production (cards from before reverse cards existed, an admin changing only_reverse, or a hard delete) is not known: only the latter two are modelled, as off-spec. A card with a null status would fail CardSchema in the client's cards collection fetch; that was read from the code, not run. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+}
