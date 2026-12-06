@@ -1,0 +1,59 @@
+{
+	"feature": "message-tags",
+	"title": "Sunlo message tags: one tag, one message, and the links between them",
+	"states": {
+		"total": 12,
+		"ok": 9,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 0,
+		"db": 3,
+		"breach": 0
+	},
+	"invariants": [],
+	"database": {
+		"attempts": 45,
+		"matchSpec": 45,
+		"unnamedActions": 7,
+		"columnWrites": 11,
+		"probes": 2,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "AttachAdmin, DetachAdmin: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseLinkAdmin: Nothing is hard-deleted (section 9; docs/database.md). The admin delete policy on message_tag_link remains."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseTagAdmin: Nothing is hard-deleted (docs/database.md). Deleting a message_tag cascades to its links."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "message_tag: created_at on insert/update, archived on insert, sort_order on update, the whole row on delete"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "message_tag_link: created_at on insert, deleted on insert, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "Link an archived tag"
+		}
+	],
+	"held": [
+		"Only an admin creates a message tag.",
+		"Only an admin archives a message tag.",
+		"Only an admin tags a message.",
+		"Only an admin untags a message.",
+		"A link update changes only deleted (guard_message_tag_link_update, section 9).",
+		"3 undeclared column writes refused or overridden by the server",
+		"Restore a removed link while another is live"
+	]
+}

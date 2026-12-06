@@ -1,0 +1,58 @@
+{
+	"feature": "onboarding",
+	"title": "Sunlo profile onboarding: A's profile row and its needs-onboarding flag",
+	"states": {
+		"total": 6,
+		"ok": 3,
+		"bad": 0,
+		"untested": 1,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 0,
+		"db": 0,
+		"breach": 2
+	},
+	"invariants": [],
+	"database": {
+		"attempts": 12,
+		"matchSpec": 12,
+		"unnamedActions": 4,
+		"columnWrites": 3,
+		"probes": 2,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "DismissA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "ReflagA: Open question (section 13, \"Decide\"): whether a user can set the onboarding flag back to true."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseProfileA: Users mark rows deleted or archived, never hard delete (docs/database.md). The app has no way to delete a profile."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RecreateProfileA: Only handle_new_user creates a profile: migration 20260520120000 says there is no longer any client-side profile creation and the client only ever updates the row."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_profile: created_at on update, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "A guest picks a username by re-creating the profile"
+		},
+		{
+			"kind": "probe",
+			"title": "A deletes their own profile, and what goes with it"
+		}
+	],
+	"held": [
+		"Nobody changes another person's profile.",
+		"1 undeclared column write refused or overridden by the server"
+	]
+}

@@ -1,0 +1,30 @@
+{
+	"module": "Onboarding",
+	"title": "Sunlo profile onboarding: A's profile row and its needs-onboarding flag",
+	"label": "onboarding",
+	"source": "mhsnook/sunlo: the FOR ALL policy on user_profile; guard_anonymous_profile; handle_new_user",
+	"init": {
+		"profile": "needs",
+		"kindA": "guest"
+	},
+	"dims": [
+		{
+			"name": "profile",
+			"values": ["none", "needs", "done"],
+			"about": "A's user_profile row, and whether flags['needs-onboarding'] is true"
+		},
+		{
+			"name": "kindA",
+			"values": ["guest", "member"],
+			"about": "is A an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [],
+	"invariants": [],
+	"guards": {},
+	"view": {
+		"x": "profile",
+		"y": "kindA"
+	},
+	"note": "The spec was written from the policy on user_profile, guard_anonymous_profile, handle_new_user, and the statements the client sends (/getting-started and the sidebar nudge). The policy on user_profile names no command, so it covers select, insert, update and delete: A may delete and re-insert their own profile, which migration 20260520120000 says the client never does. A probe shows what the delete takes with it through ON DELETE CASCADE, other people's rows included. guard_anonymous_profile fires before update only. FinishA's Db guard holds for the update /getting-started sends, but a guest who deletes the profile and inserts it again can set a username and a photo, and both show on public_profile; a probe shows it. The tables entry has no insert, because the app never inserts a profile, and the column fuzz does not try text columns such as username and avatar_path, so only the probe tries this. Two guards are tested by scenes: onboarding.spec.md opens /getting-started after setup and checks the form is gone, and it and auth.spec.md check the nudge is gone once the flag is false. The guard that the nudge shows only to someone with an account is read from the screen and not confirmed. /getting-started also redirects guests to /signup. The client writes the whole flags object from its copy; with one flag in use that loses nothing today. Signing up is a GoTrue event on auth.users, which the tool cannot act: handle_new_user creates the row with the flag set, and on email confirmation claim_guest_username (migration 20261203120000) copies the username chosen at sign-up into user_profile.username when it is null. Neither touches the flag, so SignUpA leaves profile unchanged; the username is not modelled. Left out: the profile's other columns, which no guard here reads; the intros half of section 13, which lives in localStorage. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+}
