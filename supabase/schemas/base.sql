@@ -1359,28 +1359,56 @@ select distinct
 	on ("a"."uid_less", "a"."uid_more") "a"."uid_less",
 	"a"."uid_more",
 	case
-		when "a"."action_type" in ('decline', 'cancel', 'remove') then 'unconnected'::"text"
-		when exists (
-			select
-				1
-			from
-				"public"."friend_request_action" "y"
-			where
-				"y"."uid_less" = "a"."uid_less"
-				and "y"."uid_more" = "a"."uid_more"
-				and "y"."uid_by" = "a"."uid_for"
-				and "y"."action_type" in ('invite', 'accept')
-				and not exists (
-					select
-						1
-					from
-						"public"."friend_request_action" "n"
-					where
-						"n"."uid_less" = "a"."uid_less"
-						and "n"."uid_more" = "a"."uid_more"
-						and "n"."action_type" in ('decline', 'cancel', 'remove')
-						and ("n"."created_at", "n"."id") > ("y"."created_at", "y"."id")
-				)
+		when (
+			"a"."action_type" = any (
+				array[
+					'decline'::"public"."friend_request_response",
+					'cancel'::"public"."friend_request_response",
+					'remove'::"public"."friend_request_response"
+				]
+			)
+		) then 'unconnected'::"text"
+		when (
+			exists (
+				select
+					1
+				from
+					"public"."friend_request_action" "y"
+				where
+					(
+						("y"."uid_less" = "a"."uid_less")
+						and ("y"."uid_more" = "a"."uid_more")
+						and ("y"."uid_by" = "a"."uid_for")
+						and (
+							"y"."action_type" = any (array['invite'::"public"."friend_request_response", 'accept'::"public"."friend_request_response"])
+						)
+						and (
+							not (
+								exists (
+									select
+										1
+									from
+										"public"."friend_request_action" "n"
+									where
+										(
+											("n"."uid_less" = "a"."uid_less")
+											and ("n"."uid_more" = "a"."uid_more")
+											and (
+												"n"."action_type" = any (
+													array[
+														'decline'::"public"."friend_request_response",
+														'cancel'::"public"."friend_request_response",
+														'remove'::"public"."friend_request_response"
+													]
+												)
+											)
+											and (row ("n"."created_at", "n"."id") > row ("y"."created_at", "y"."id"))
+										)
+								)
+							)
+						)
+					)
+			)
 		) then 'friends'::"text"
 		else 'pending'::"text"
 	end as "status",
@@ -1395,7 +1423,7 @@ select distinct
 from
 	"public"."friend_request_action" "a"
 where
-	"a"."action_type" is not null
+	("a"."action_type" is not null)
 order by
 	"a"."uid_less",
 	"a"."uid_more",

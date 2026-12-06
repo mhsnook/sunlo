@@ -20,6 +20,7 @@ export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 				) : state.status === 'unconnected' ? (
 					<Button
 						variant="default"
+						disabled={friendRequest.isPending}
 						className="size-8"
 						size="icon"
 						aria-label="Send friend request"
@@ -33,6 +34,7 @@ export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 					<>
 						<Button
 							variant="default"
+							disabled={friendRequest.isPending}
 							className="size-8"
 							size="icon"
 							aria-label="Accept pending invitation"
@@ -46,6 +48,7 @@ export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 						>
 							<Button
 								variant="neutral"
+								disabled={friendRequest.isPending}
 								className="size-8"
 								size="icon"
 								aria-label="Decline pending invitation"
@@ -68,6 +71,7 @@ export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 					>
 						<Button
 							variant="neutral"
+							disabled={friendRequest.isPending}
 							className="size-8"
 							size="icon"
 							aria-label="Cancel friend request"
