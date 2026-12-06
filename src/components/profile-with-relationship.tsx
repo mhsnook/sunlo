@@ -10,14 +10,14 @@ import { useOnePublicProfile } from '@/features/social/public-profile'
 export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 	const { data: profile } = useOnePublicProfile(uid)
 	const friendRequest = useFriendRequestAction(uid)
-	const isMostRecentByThem = profile?.relation?.most_recent_uid_by === uid
+	const { state } = friendRequest
 
 	return !profile ? null : (
 		<AvatarIconRow {...profile}>
 			<div className="relative flex flex-row gap-2">
-				{friendRequest.isPending ? (
+				{state.status === 'unknown' ? (
 					<IconSizedLoader />
-				) : !profile.relation || profile.relation.status === 'unconnected' ? (
+				) : state.status === 'unconnected' ? (
 					<Button
 						variant="default"
 						className="size-8"
@@ -27,7 +27,9 @@ export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 					>
 						<Send className="mt-[0.1rem] mr-[0.1rem] size-6" />
 					</Button>
-				) : profile.relation.status === 'pending' && isMostRecentByThem ? (
+				) : state.status === 'friends' ? (
+					<UserCheck className="size-6 p-0" />
+				) : state.invitedBy === 'them' ? (
 					<>
 						<Button
 							variant="default"
@@ -59,7 +61,7 @@ export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 							</Button>
 						</ConfirmDestructiveActionDialog>
 					</>
-				) : profile.relation?.status === 'pending' && !isMostRecentByThem ? (
+				) : (
 					<ConfirmDestructiveActionDialog
 						title={`Cancel this request`}
 						description={`Please confirm whether you'd like to cancel this friend request`}
@@ -80,10 +82,6 @@ export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 							Confirm
 						</Button>
 					</ConfirmDestructiveActionDialog>
-				) : profile.relation.status === 'friends' ? (
-					<UserCheck className="size-6 p-0" />
-				) : (
-					<> status is "{profile.relation.status}" for some reason</>
 				)}
 				{/* The row underneath has already settled into the new status. This
 				    marks the moment it changed, then gets out of the way. Keyed by

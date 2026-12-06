@@ -25,6 +25,9 @@ export {
 // Live collections — the friend-summary fold over the action log
 export { friendSummaries, relationsFull, type RelationsFullType } from './live'
 
+// The relationship state and the buttons each state offers
+export { friendState, type FriendState } from './friendship'
+
 // Hooks
 export {
 	useRelationFriends,

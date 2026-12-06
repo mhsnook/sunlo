@@ -16,7 +16,7 @@ References name a file and a symbol rather than a line, because lines move. `bas
 
 | Machine                                                            | Now                                                    | Ideal                                                          | Enforced by                      |
 | ------------------------------------------------------------------ | ------------------------------------------------------ | -------------------------------------------------------------- | -------------------------------- |
-| [1. Friendship](#1-friendship)                                     | An append-only action log, folded into a status        | The database also owns pair keys, order and concurrency        | Trigger, RLS                     |
+| [1. Friendship](#1-friendship)                                     | Each person's answer, and a status read from both      | Friends only with both people's consent                        | RLS, check constraints           |
 | [2. Review session stage](#2-review-session-stage)                 | A milestone log, an inferred stage, and an effect      | The stage only moves forward, and only from evidence           | Nothing                          |
 | [3. Review cursor](#3-review-cursor)                               | A persisted index per language and day                 | One cursor per user, inside the manifest                       | The UI disables buttons          |
 | [4. Card status](#4-card-status)                                   | Any status to any other, per direction                 | One defined status per phrase, changed in one place            | Nothing                          |
@@ -42,40 +42,50 @@ References name a file and a symbol rather than a line, because lines move. `bas
 
 ## 1. Friendship
 
-The only machine with a real transition validator in the database.
+Two answers, one from each person, and a status read from both. `atlas/friends` models this machine and checks it against the database (`pnpm atlas run friends`).
 
-**Storage.** An append-only log, `friend_request_action`, with actions from the enum `friend_request_response` (`invite`, `accept`, `decline`, `cancel`, `remove`). Clients cannot update or delete rows. The view `friend_summary` folds the newest action per `(uid_less, uid_more)` pair into a status. The client repeats the fold in `src/features/social/friend-summary-fold.ts` (`STATUS_AFTER_ACTION` in `src/features/social/schemas.ts`).
+**Storage.** An append-only log, `friend_request_action`, with actions from the enum `friend_request_response`. Each action is its writer's answer about the pair: `invite` and `accept` say "yes", and `decline`, `cancel` and `remove` say "no" (`ANSWER_OF` in `src/features/social/friendship.ts`). Clients cannot update or delete rows.
+
+**The rule.** A "yes" counts while it is newer than every "no" in the pair. Two people are friends when both have a "yes" that counts, and the request is pending when only one has. The view `friend_summary` reads the status with this rule, and `are_friends()` reads the view. The client repeats the rule in `src/features/social/friend-summary-fold.ts`.
 
 ```mermaid
 stateDiagram-v2
 	[*] --> unconnected
-	unconnected --> pending_by_me: invite
-	pending_by_me --> unconnected: cancel (by me)
-	pending_by_me --> friends: accept (by them)
-	pending_by_me --> unconnected: decline (by them)
-	pending_by_them --> friends: accept, or invite (rewritten to accept)
-	pending_by_them --> unconnected: decline
-	friends --> unconnected: remove (either side)
+	unconnected --> pending_by_me: I say yes (invite)
+	unconnected --> pending_by_them: they say yes
+	pending_by_me --> unconnected: anyone says no (cancel, decline)
+	pending_by_me --> friends: they say yes (accept, or their own invite)
+	pending_by_them --> friends: I say yes (accept)
+	pending_by_them --> unconnected: anyone says no (decline, cancel)
+	friends --> unconnected: anyone says no (remove)
 ```
 
-`pending_by_me` and `pending_by_them` are one state, `pending`, seen from the two sides. `most_recent_uid_by` gives the direction.
+`pending_by_me` and `pending_by_them` are one status, `pending`, seen from the two sides. In a pending pair the newest action is always the asker's, so `most_recent_uid_by` gives the direction.
 
-**Guards.** The BEFORE INSERT trigger `validate_friend_request_action` (base.sql) raises on every transition outside the diagram. An `invite` into a pending request from the other side is rewritten to `accept`. RLS on insert requires `uid_by = auth.uid()` and that the caller is one side of the pair.
+**Guards.** The server stores every action and refuses none, so a client can show an action before the server stores it. What the database still enforces:
 
-**Client.** `useFriendRequestAction` (`src/features/social/hooks.ts`) sorts the two uids, inserts without an optimistic write, and drops a second click while one is pending. The buttons for each state are in `src/routes/_user/friends/-relationship-actions.tsx` and `src/components/profile-with-relationship.tsx`. `src/routes/_user/accept-invite.tsx` offers accept and decline whatever the state is, and relies on the trigger to refuse.
+- RLS on insert requires `uid_by = auth.uid()` and that the caller is one side of the pair.
+- Three `NOT VALID` check constraints: `friend_request_action_canonical_pair` (`uid_less < uid_more`), `friend_request_action_parties` (the two uids are the pair's two members, so not the same person) and `friend_request_action_has_type`.
+- The trigger `cap_friend_request_action_created_at` caps `created_at` at the server's clock. A stamp from the past stands, but it only weakens its writer's own answer: a "yes" from the past counts less, and a "no" from the past cancels less.
+
+**Client.** `useFriendRequestAction` (`src/features/social/hooks.ts`) offers the buttons in `FRIENDSHIP_OFFERS` (`src/features/social/friendship.ts`) and writes through `sendFriendRequestAction` (`src/features/social/collections.ts`). The write is optimistic, and a `queueStrategy` sends one action at a time in click order. The state is `unknown` until the action log loads, and `unknown` offers no buttons.
 
 **Terminal states.** None. A pair that is `unconnected` can always invite again.
 
 **Ideal.**
 
-- [x] The database refuses every transition outside the diagram. `validate_friend_request_action`.
 - [x] A person can only act as themselves, on a pair they belong to. RLS on insert.
-- [ ] The database refuses a reversed pair. Today there is no `CHECK (uid_less < uid_more)`, so a reversed pair is a second pair key with its own history. `are_friends()` checks both orders, so a `remove` on one key leaves a friendship recorded on the other.
-- [ ] The database refuses a self-invite. Today nothing checks that the two uids differ.
-- [ ] The server sets the order of actions. Today `created_at` is client-writable, and the view orders only by `created_at desc`, so a row stamped in the future stays the newest row and freezes the pair.
-- [ ] The view and the client fold break ties the same way. Today the view breaks no ties and the client fold breaks them by `id`. Two actions in one transaction share `now()`, so the server and the client can disagree.
-- [ ] The database checks concurrent actions one after the other. Today there is no lock, so two concurrent inserts are both checked against the same snapshot.
-- [ ] The client offers only the actions the server accepts. Today `accept-invite.tsx` offers accept and decline in every state.
+- [x] Friends means both people said "yes" after the newest "no" from either of them. The rule in `friend_summary` and the fold; `friend-summary-fold.test.ts`.
+- [x] Once a person's "no" is stored, their earlier "yes" does not count, whatever the other person sends and stamps. A back-dated stamp only weakens its writer's own answer, and a future one is capped.
+- [x] The database refuses a reversed pair and a self-invite. `friend_request_action_canonical_pair` and `friend_request_action_parties`, for new rows.
+- [x] The server sets the order of actions. `cap_friend_request_action_created_at`, and a `created_at` default of `clock_timestamp()`, so a later action in the same transaction never gets an earlier stamp.
+- [x] The view and the client fold break ties the same way: by `created_at`, then `id`.
+- [x] Concurrent actions need no lock. The status depends only on the stamps, so a cancel that races an accept leaves the accepter asking, never friends.
+- [ ] The components choose their buttons from `offeredActions(state)`. Today the three components choose them by hand, and `FRIENDSHIP_OFFERS` only gates `act()`.
+- [x] A client's own actions reach the server in the order the person took them. `queueStrategy` in `sendFriendRequestAction`.
+- [x] Both people converge on the status the log holds, whatever order realtime delivers rows in. The status depends only on the set of rows, not their arrival order.
+- [ ] Existing rows satisfy the check constraints. They are `NOT VALID`, so rows from before the migration are not checked. Run `alter table friend_request_action validate constraint ...` once a query finds no bad rows.
+- [ ] A client shows only a status the log has. Today a client shows its own action before the server stores it, and the other person's rows arrive late, so it can briefly show a status the log never had. This is accepted: the client renders incomplete data, and it catches up.
 - [ ] Decide whether `remove` hides earlier messages. Today existing `chat_message` rows stay readable, and only new messages check `are_friends`.
 - [ ] Decide whether the compact row in `profile-with-relationship.tsx` offers remove, as `-relationship-actions.tsx` does.
 
@@ -395,8 +405,8 @@ A turn's `results` is `null` while pending and an array when done. The cart and 
 - **Spreadsheet import.** `paste → map`, back to `paste`, reset on close or import (`src/components/spreadsheet-import-dialog.tsx`). Import needs one phrase column, at least one translation column, and a language on each translation column.
 - **Photo extractor.** idle / pending / error / success, from the mutation (`src/components/phrases/photo-phrase-extractor.tsx`).
 - **Bulk add.** An `isSubmitting` guard, then deck setup, then one batch write (`$lang.bulk-add.tsx`).
-- **Friend action.** idle → pending → last action or error (`useFriendRequestAction`). The result lives only in the component.
-- **Collection transactions.** Optimistic → persisted, or rolled back. Friend requests are not optimistic, and the review session row is awaited before navigation. See `docs/mutations.md`.
+- **Friend action.** idle → pending → last action or error (`useFriendRequestAction`). The action shows at once; the result lives only in the component.
+- **Collection transactions.** Optimistic → persisted, or rolled back. The review session row is awaited before navigation. See `docs/mutations.md`.
 - **Bury siblings.** An ordered rule chain, not a machine (`src/features/review/bury-siblings.ts`). The code numbers the rules 0–3, and `src/features/review/docs.md` numbers them 1–4.
 - **Search corpus freshness.** The trigger `skip_stale_corpus_upsert` drops an update whose `vectorized_at` is older than the stored one, so `vectorized_at` only moves forward.
 

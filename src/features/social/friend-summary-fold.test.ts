@@ -8,6 +8,8 @@ import type { myProfileCollection } from '@/features/profile/collections'
 const ME = '11111111-1111-4111-8111-111111111111'
 const ANA = '22222222-2222-4222-8222-222222222222'
 const BEN = '33333333-3333-4333-8333-333333333333'
+const CAL = '44444444-4444-4444-8444-444444444444'
+const DEV = '55555555-5555-4555-8555-555555555555'
 
 const action = (
 	overrides: Partial<FriendRequestActionType> & {
@@ -155,5 +157,56 @@ describe('the friend summary fold', () => {
 		)
 		expect(summaries.toArray).toHaveLength(2)
 		expect(byFriend(BEN)?.most_recent_action_type).toBe('remove')
+	})
+})
+
+describe('the per-person answers rule', () => {
+	beforeAll(async () => {
+		await summaries.preload()
+	})
+
+	const say = (
+		id: string,
+		day: number,
+		uid_by: string,
+		uid_for: string,
+		action_type: FriendRequestActionType['action_type']
+	) =>
+		pushAction(
+			action({
+				id,
+				created_at: `2026-02-${String(day).padStart(2, '0')}T00:00:00+00:00`,
+				uid_by,
+				uid_for,
+				action_type,
+			})
+		)
+
+	it('makes two invites friends, with no accept', () => {
+		say('c1', 1, ME, CAL, 'invite')
+		expect(byFriend(CAL)?.status).toBe('pending')
+		say('c2', 2, CAL, ME, 'invite')
+		expect(byFriend(CAL)?.status).toBe('friends')
+	})
+
+	it('does not count a yes from before the other person said no', () => {
+		say('c3', 3, CAL, ME, 'remove')
+		expect(byFriend(CAL)?.status).toBe('unconnected')
+		// My invite from day 1 is older than Cal's remove, so only Cal is asking.
+		say('c4', 4, CAL, ME, 'invite')
+		expect(byFriend(CAL)?.status).toBe('pending')
+		expect(byFriend(CAL)?.most_recent_uid_by).toBe(CAL)
+		say('c5', 5, ME, CAL, 'accept')
+		expect(byFriend(CAL)?.status).toBe('friends')
+	})
+
+	it('reads a cancel that loses a race with an accept as the accepter asking', () => {
+		say('d1', 1, ME, DEV, 'invite')
+		// Dev's accept is stamped after my cancel, but arrives first.
+		say('d3', 3, DEV, ME, 'accept')
+		expect(byFriend(DEV)?.status).toBe('friends')
+		say('d2', 2, ME, DEV, 'cancel')
+		expect(byFriend(DEV)?.status).toBe('pending')
+		expect(byFriend(DEV)?.most_recent_uid_by).toBe(DEV)
 	})
 })

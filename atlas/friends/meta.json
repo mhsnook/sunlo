@@ -1,47 +1,23 @@
 {
 	"module": "Friends",
 	"title": "Sunlo friend requests, two people",
-	"source": "mhsnook/sunlo: validate_friend_request_action(), RLS on friend_request_action",
+	"source": "mhsnook/sunlo: friend_summary, the check constraints and RLS on friend_request_action",
 	"init": {
-		"prev": "none",
-		"last": "none",
+		"yesA": "no",
+		"yesB": "no",
 		"kindA": "guest",
 		"kindB": "guest"
 	},
 	"dims": [
 		{
-			"name": "prev",
-			"values": [
-				"none",
-				"inviteA",
-				"inviteB",
-				"acceptA",
-				"acceptB",
-				"declineA",
-				"declineB",
-				"cancelA",
-				"cancelB",
-				"removeA",
-				"removeB"
-			],
-			"about": "the row before the most recent one, by created_at"
+			"name": "yesA",
+			"values": ["no", "yes"],
+			"about": "whether A has a yes that counts: newer than every no in the pair"
 		},
 		{
-			"name": "last",
-			"values": [
-				"none",
-				"inviteA",
-				"inviteB",
-				"acceptA",
-				"acceptB",
-				"declineA",
-				"declineB",
-				"cancelA",
-				"cancelB",
-				"removeA",
-				"removeB"
-			],
-			"about": "the most recent friend_request_action row; friend_summary.status comes from it"
+			"name": "yesB",
+			"values": ["no", "yes"],
+			"about": "whether B has a yes that counts: newer than every no in the pair"
 		},
 		{
 			"name": "kindA",
@@ -54,30 +30,20 @@
 			"about": "is B an anonymous visitor or a signed-up member"
 		}
 	],
-	"constraints": [
-		{
-			"name": "NoGaps",
-			"sql": "prev and last are the two newest rows of one table",
-			"says": "There cannot be a second-newest row without a newest one."
-		}
-	],
+	"constraints": [],
 	"invariants": [
 		{
-			"name": "FriendsByConsent",
-			"says": "Two people are friends only if one invited and the other said yes."
-		},
-		{
 			"name": "GuestsStaySilent",
-			"says": "A guest has never sent a friend action."
+			"says": "A guest has never said yes to anyone."
 		}
 	],
 	"guards": {},
 	"view": {
-		"x": "last",
-		"y": "prev",
+		"x": "yesA",
+		"y": "yesB",
 		"z": "kindA",
 		"w": "kindB"
 	},
-	"note": "The spec was written from Sunlo's validate_friend_request_action trigger and its row-level security policies. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
+	"note": "The spec was written from the friend_summary view, the check constraints and the row-level security policies on friend_request_action. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo schema and seeds, not against production or a real Supabase stack.",
 	"label": "friends"
 }

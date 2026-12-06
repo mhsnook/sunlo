@@ -58,7 +58,7 @@ function AcceptInvitePage() {
 
 	return (
 		<main className="w-app flex h-screen flex-col justify-center p-2 pb-20">
-			{isLoading ? (
+			{isLoading || friendRequest.state.status === 'unknown' ? (
 				<Loader />
 			) : (
 				<Card>
@@ -78,16 +78,21 @@ function AcceptInvitePage() {
 								error={friendRequest.error}
 								text="Something went wrong"
 							/>
-						) : !friendRequest.lastAction ? (
+						) : friendRequest.lastAction === 'decline' ? (
+							<ShowDeclined />
+						) : friendRequest.state.status === 'friends' ? (
+							<ShowAccepted friend={friend} />
+						) : friendRequest.state.status === 'pending' &&
+						  friendRequest.state.invitedBy === 'them' ? (
 							<AcceptInviteForm
 								profile={profile}
 								friend={friend}
 								friendRequest={friendRequest}
 							/>
-						) : friendRequest.lastAction === 'accept' ? (
-							<ShowAccepted friend={friend} />
+						) : friendRequest.state.status === 'pending' ? (
+							<ShowRequestSent />
 						) : (
-							<ShowDeclined />
+							<ShowInviteClosed />
 						)}
 					</CardContent>
 				</Card>
@@ -185,5 +190,27 @@ const ShowDeclined = () => (
 			<h2 className="h4">Invitation ignored</h2>
 			<p>We won't show you this invitation again.</p>
 		</div>
+	</Callout>
+)
+
+const ShowInviteClosed = () => (
+	<Callout>
+		<p>This invitation is no longer open. It may have been cancelled.</p>
+		<Link to="/friends" className={buttonVariants({ variant: 'neutral' })}>
+			Go to your friends
+		</Link>
+	</Callout>
+)
+
+/** Only you are asking: they withdrew their invitation, or never sent one. */
+const ShowRequestSent = () => (
+	<Callout>
+		<p>
+			This invitation is no longer open, so your answer was sent to them as a
+			friend request.
+		</p>
+		<Link to="/friends" className={buttonVariants({ variant: 'neutral' })}>
+			Go to your friends
+		</Link>
 	</Callout>
 )

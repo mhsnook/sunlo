@@ -13,7 +13,7 @@ Every pull request also gets a Cloudflare preview. If the pull request changes `
 
 ## Branches
 
-- **A feature branch** is named `<kind>/<topic>`, where the kind is `feature`, `fix`, `chore`, `spike`, `ci`, `docs` or `refactor`. It is squash-merged into its target, so each commit on `main` is one pull request.
+- **A feature branch** is named `<kind>/<topic>`, where the kind says what the work is: `feature`, `fix`, `refactor`, `ci`, `docs`, `chore`, `try`, etc. It is squash-merged into its target, so each commit on `main` is one pull request.
 - **A collecting branch** is named `develop/<topic>`. Use one only when landing the work one pull request at a time would hurt users: a migration that cannot be additive, a change that would cause skew or downtime, or work that a person must test before it deploys. Feature branches are squash-merged into it. It lands on `main` with a rebase or a merge commit, never a squash, so `main` still holds one commit per pull request.
 - **Nobody commits to `main` directly.** A version bump goes through a pull request too.
 

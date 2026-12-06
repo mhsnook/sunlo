@@ -61,9 +61,13 @@ See `src/components/card-pieces/card-status-dropdown.tsx` for the call site this
 
 `collection.insert / update` take `{ optimistic: false }`. The handler still runs and the transaction still resolves through `tx.when('settled')`; the row just never enters the optimistic layer, so it appears when the handler writes the server's row back.
 
-Reach for it when a rollback would be more confusing than a wait. Friend requests are the case in the app today: `validate_friend_request_action` rejects several transitions, and a relationship that reads "friends" for a moment and then reads "unconnected" again is a worse thing to show than a button that waits and then reports the error. `useFriendRequestAction` writes non-optimistically and holds its own `pendingAction` for the spinner.
+Reach for it when a rollback would be more confusing than a wait: when the server refuses some writes, and showing one for a moment and then taking it back is worse than a button that waits and reports the error. No call site needs it today.
 
 This is the exception, not the default. Most writes are safe to show immediately: the server accepts them, and the optimistic value is what the user came to see.
+
+### When the order of writes matters
+
+Two writes from one client travel as two requests, and the server can start the second one first. When the result depends on their order, send them through `createPacedMutations` with `queueStrategy`: each call is still optimistic, but the queue starts a transaction only after the previous one finishes. `sendFriendRequestAction` (`src/features/social/collections.ts`) does this, because an invite that reached the server after the cancel that followed it would stand. The paced mutation's `mutationFn` persists the rows, so its collection needs no `onInsert`.
 
 **Reasonable exceptions:**
 
