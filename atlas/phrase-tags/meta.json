@@ -1,0 +1,61 @@
+{
+	"module": "PhraseTags",
+	"title": "Sunlo phrase tags: one tag, one phrase, and the links between them",
+	"label": "phrase tags",
+	"source": "mhsnook/sunlo: RLS on tag and phrase_tag; tag_name_lang_key; phrase_tag_phrase_id_tag_id_live_idx; guard_soft_delete_only",
+	"init": {
+		"tag": "none",
+		"live": "none",
+		"goneA": "no",
+		"goneB": "no",
+		"kindB": "guest"
+	},
+	"dims": [
+		{
+			"name": "tag",
+			"values": ["none", "made"],
+			"about": "the tag row with the model's name in the phrase's language"
+		},
+		{
+			"name": "live",
+			"values": ["none", "A", "B"],
+			"about": "the live phrase_tag row linking the phrase and the tag, and who added it"
+		},
+		{
+			"name": "goneA",
+			"values": ["no", "yes"],
+			"about": "does A have a removed phrase_tag row for the pair"
+		},
+		{
+			"name": "goneB",
+			"values": ["no", "yes"],
+			"about": "does B have a removed phrase_tag row for the pair"
+		},
+		{
+			"name": "kindB",
+			"values": ["guest", "member"],
+			"about": "is B an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [
+		{
+			"name": "LinkNeedsTag",
+			"sql": "phrase_tag_tag_id_fkey",
+			"says": "A link needs its tag."
+		}
+	],
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"says": "A guest has never tagged a phrase. docs/database.md: anonymous users \"may write their own user_ tables and nothing else\"."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "live",
+		"y": "goneA",
+		"z": "goneB",
+		"w": "kindB"
+	},
+	"note": "The spec was written from the policies on tag and phrase_tag, the unique constraint on a tag's name and language, the partial unique index on live links, guard_soft_delete_only, and the statements the client sends. The partial unique index is built into the variables: live holds at most one person. AddA and AddB are guarded by the database, and the tags dialog also offers an existing tag only when the phrase has no live link to it. Only the admin phrase page shows a remove button; the update policy also lets the person who added a link remove it, and the app never sends that, so it is off-spec. Nothing in the app restores a removed link: adding the tag again inserts a new row. The tag table has insert and select policies only: nobody can rename or delete a tag through the API. When the link insert after a new tag fails, the tag stays with no link. tag_name_lang_key compares names exactly, so tags that differ only in case are separate tags. Nothing ties a tag's language to the phrase's: a probe links a Hindi tag to a Konkani phrase. The model leaves out the phrase's own state (archiving it is section 6), the tag's creator, and how many removed rows a person has, which no guard reads. The tag table is not on realtime, so a client can hold a stale list of tags; the race on a new tag's name shows what the database does when two clients insert the same name, and the effect on the client (the whole add fails) was read from the code. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+}
