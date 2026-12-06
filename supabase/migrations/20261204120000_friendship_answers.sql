@@ -17,10 +17,13 @@
 --    acting on themselves, and require an action type. They are NOT VALID,
 --    so existing rows are not checked.
 -- 4. friend_summary reads the status with the new rule. Its columns do not
---    change, so are_friends() and the chat policy keep working.
+--    change, so are_friends() and the chat policy keep working. A row with
+--    no action type is not an answer, so the view skips it.
 --
--- Every log the old trigger allowed reads the same under the new rule, so no
--- existing row changes status.
+-- Every log the old trigger allowed reads the same under the new rule, as long
+-- as its actions were inserted one at a time. The old trigger took no lock, so
+-- two concurrent actions could both pass it, and such a log can read
+-- differently. Production had no pair whose status changes.
 -- 1.
 drop trigger if exists "trigger_validate_friend_request_action" on "public"."friend_request_action";
 
@@ -119,6 +122,8 @@ select distinct
 	end as "uid"
 from
 	"public"."friend_request_action" "a"
+where
+	"a"."action_type" is not null
 order by
 	"a"."uid_less",
 	"a"."uid_more",

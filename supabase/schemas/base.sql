@@ -1394,6 +1394,8 @@ select distinct
 	end as "uid"
 from
 	"public"."friend_request_action" "a"
+where
+	"a"."action_type" is not null
 order by
 	"a"."uid_less",
 	"a"."uid_more",
