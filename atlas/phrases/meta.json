@@ -1,0 +1,55 @@
+{
+	"module": "Phrases",
+	"title": "Sunlo phrases: one phrase, its draft and archived flags, and who can confirm it",
+	"label": "phrases",
+	"source": "mhsnook/sunlo: RLS on phrase and user_profile; confirm_draft_phrase",
+	"init": {
+		"ph": "none",
+		"arch": "no",
+		"kindB": "guest",
+		"fluentB": "no"
+	},
+	"dims": [
+		{
+			"name": "ph",
+			"values": ["none", "draft", "final"],
+			"about": "A's phrase row and its draft flag; final means draft is false, whether it was added that way or confirmed"
+		},
+		{
+			"name": "arch",
+			"values": ["no", "yes"],
+			"about": "the phrase's archived flag, which only an admin changes"
+		},
+		{
+			"name": "kindB",
+			"values": ["guest", "member"],
+			"about": "is B an anonymous visitor or a signed-up member"
+		},
+		{
+			"name": "fluentB",
+			"values": ["no", "yes"],
+			"about": "does B's user_profile.languages_known list the phrase's language at fluent"
+		}
+	],
+	"constraints": [
+		{
+			"name": "ArchivedNeedsPhrase",
+			"sql": "archived is a column of phrase",
+			"says": "Without a phrase row there is no archived flag."
+		}
+	],
+	"invariants": [
+		{
+			"name": "GuestDeclaresNoFluency",
+			"says": "A guest has declared no language at fluent. Inferred from the app, which offers the languages field to members only; not confirmed by the owner. The written rule (docs/state-machines.md §6) is narrower: confirm rights need fluency that a registered account declared."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "ph",
+		"y": "arch",
+		"z": "fluentB",
+		"w": "kindB"
+	},
+	"note": "The spec was written from the row-level security policies on phrase and user_profile, from confirm_draft_phrase, and from the statements the client sends. The two Untested guards come from reading the profile page and getting-started, and are not confirmed. The confirm button is also shown only to a fluent speaker or an admin, but the RPC checks the same thing, so the spec has only the Db guard. GuestDeclaresNoFluency is inferred intent. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, and the corpus-embedding trigger skips its HTTP call without PostgREST's request headers."
+}

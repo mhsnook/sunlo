@@ -1,0 +1,49 @@
+{
+	"module": "Translations",
+	"title": "Sunlo translations: one phrase, A's and B's translations of it, and their archived flags",
+	"label": "translations",
+	"source": "mhsnook/sunlo: RLS on phrase_translation and phrase",
+	"init": {
+		"ph": "live",
+		"trA": "none",
+		"trB": "none",
+		"kindB": "guest"
+	},
+	"dims": [
+		{
+			"name": "ph",
+			"values": ["live", "archived"],
+			"about": "the phrase both translations belong to, added by a third person; only an admin archives it"
+		},
+		{
+			"name": "trA",
+			"values": ["none", "live", "archived"],
+			"about": "A's phrase_translation row of the phrase, and its archived flag"
+		},
+		{
+			"name": "trB",
+			"values": ["none", "live", "archived"],
+			"about": "B's phrase_translation row of the phrase"
+		},
+		{
+			"name": "kindB",
+			"values": ["guest", "member"],
+			"about": "is B an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [],
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"says": "A guest has never added a translation."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "trA",
+		"y": "trB",
+		"z": "ph",
+		"w": "kindB"
+	},
+	"note": "The spec was written from the row-level security policies on phrase_translation and phrase, and from the statements the client sends. The Untested guards come from reading the phrase page and the translations dialog, and are not confirmed. The admin's actions are modelled on A's translation only; on B's they are the same. Who archived a translation is not stored, so the spec cannot tell an admin's archive from an owner's; a probe tests whether an admin's archive sticks. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, and the corpus-embedding trigger skips its HTTP call without PostgREST's request headers."
+}

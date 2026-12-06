@@ -1,0 +1,37 @@
+{
+	"module": "ReadReceipts",
+	"title": "Sunlo read receipts: one chat message, one notification, and the friendship",
+	"label": "read receipts",
+	"source": "mhsnook/sunlo: RLS on chat_message and notification; notify_on_translation; are_friends",
+	"init": {
+		"fr": "friends",
+		"msg": "none",
+		"nt": "none"
+	},
+	"dims": [
+		{
+			"name": "fr",
+			"values": ["friends", "apart"],
+			"about": "are_friends(A, B): the newest friend_request_action of the pair is an accept"
+		},
+		{
+			"name": "msg",
+			"values": ["none", "unread", "read"],
+			"about": "A's chat_message to B, and whether its read_at is set"
+		},
+		{
+			"name": "nt",
+			"values": ["none", "unread", "read"],
+			"about": "B's notification that A translated B's phrase, and whether its read_at is set"
+		}
+	],
+	"constraints": [],
+	"invariants": [],
+	"guards": {},
+	"view": {
+		"x": "msg",
+		"y": "nt",
+		"z": "fr"
+	},
+	"note": "The spec was written from the row-level security policies on chat_message and notification, from the trigger notify_on_translation, and from the statements the client sends. It has no app guards: the database checks the one guard the spec has, and the chat page marks messages read whatever the friendship's status is. Whether an unfriended person can still open the thread was read from the code, not run. Becoming friends again takes two actions of the friends machine and is left out, so apart is final here. Every rule the section states is about what an update may change, not about which states can occur, so the findings are in the off-spec actions, the column probes and the probes. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST or Realtime."
+}
