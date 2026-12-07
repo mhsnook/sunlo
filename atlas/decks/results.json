@@ -1,6 +1,7 @@
 {
 	"feature": "decks",
 	"title": "Sunlo decks: one deck, whether it holds cards, and whether meta_language counts it",
+	"model": "b71a0ae35e233aa6101778a7c97a684e2e2284bc",
 	"states": {
 		"total": 12,
 		"ok": 3,

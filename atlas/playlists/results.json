@@ -1,6 +1,7 @@
 {
 	"feature": "playlists",
 	"title": "Sunlo playlists: one playlist, one phrase link, its upvotes",
+	"model": "ca6d78623c983a595f686a9873db01c2db65ddb5",
 	"states": {
 		"total": 540,
 		"ok": 50,

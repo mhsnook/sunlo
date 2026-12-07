@@ -1,6 +1,7 @@
 {
 	"feature": "friends",
 	"title": "Sunlo friend requests, two people",
+	"model": "d796d17a9484c145177042511fd1283d0f43d135",
 	"states": {
 		"total": 16,
 		"ok": 9,

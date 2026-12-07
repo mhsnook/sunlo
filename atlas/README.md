@@ -27,7 +27,7 @@ The skill documents and proposes only. In this repository that means it changes 
 ```bash
 npx --yes pnpm@12.23.0 install
 scripts/db-native.sh reset                 # native Postgres 16 on 127.0.0.1:54399, database sunlo
-npx --yes pnpm@12.23.0 atlas run friends   # baseline: 4440/4440 attempts match the spec
+npx --yes pnpm@12.23.0 atlas run friends   # baseline: 64/64 attempts match the spec
 npx --yes pnpm@12.23.0 atlas run <feature> # check, hammer, report
 ```
 
@@ -67,9 +67,9 @@ Commit the feature folder with the `results.json` from a real `atlas run`. `atla
 
 ## The worked examples
 
-- `friends`: a log the database validates.
+- `friends`: a log the database validates, written in Quint. The other specs are still in TLA+ until they are ported; the package's skill describes a port.
 - `requests` and `playlists`: soft-deleted rows, app-only guards and a counter. `playlists` was documented by following the skill.
 - `phrases`, `translations` and `read-receipts`: flags that an RPC or an update policy guards, with a third person (an admin) who has no variable. `read-receipts` has no invariants, because the rules its section states are about which columns an update may change, so its findings come from the off-spec actions, the column probes and the probes.
 - `decks`, `cards` and `phrase-tags`: a materialized view read back as a variable (`decks`), invariants taken from unchecked Ideal items (`cards`), and a partial unique index built into the variables (`phrase-tags`).
-- `friends-refactored` and `requests-refactored`: redesigns. `requests-refactored/adapter.ts` shows how a redesign reuses the adapter of the machine it replaces.
-- `playlists/Playlists.tla` and `playlists/adapter.ts` are the shapes to copy for a new spec and adapter. `friends/adapter.ts` has the `races` to copy.
+- `requests-refactored`: a redesign. Its `adapter.ts` shows how a redesign reuses the adapter of the machine it replaces.
+- `friends/Friends.qnt` is the shape to copy for a new spec, with `commit` as in the package README where the tables enforce constraints of their own. `playlists/adapter.ts` is the shape to copy for an adapter, and `friends/adapter.ts` has the `races` to copy.

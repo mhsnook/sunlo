@@ -1,6 +1,7 @@
 {
 	"feature": "phrases",
 	"title": "Sunlo phrases: one phrase, its draft and archived flags, and who can confirm it",
+	"model": "0c3b311de6a5378c695cd0ca64e19a22871b4392",
 	"states": {
 		"total": 48,
 		"ok": 30,

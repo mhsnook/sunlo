@@ -2,6 +2,7 @@
 // file per feature for the explorer, and a short summary that can be
 // committed and compared between branches.
 
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -44,6 +45,61 @@ function edgeKeys(flat: number[]) {
 	return keys
 }
 
+/**
+ * A hash of everything `fold` reads from the model to write results.json. Two
+ * models with the same hash give the same results.json from the same
+ * observations, whatever language the spec is written in.
+ */
+function modelHash(model: {
+	title: string
+	total: number
+	dims: unknown
+	init: number
+	classes: Array<string>
+	cls: string
+	invViol: Array<number>
+	invariants: Array<{ name: string; holds: boolean; brokenAt: string | null }>
+	actions: Array<{
+		name: string
+		guards: Array<{ kind: string; says: string }>
+	}>
+	universeEdges: Array<number>
+	universeDbEdges: Array<number>
+}) {
+	return createHash('sha1')
+		.update(
+			JSON.stringify([
+				model.title,
+				model.total,
+				model.dims,
+				model.init,
+				model.classes,
+				model.cls,
+				model.invViol,
+				model.invariants.map((i) => [i.name, i.holds, i.brokenAt]),
+				model.actions.map((a) => [
+					a.name,
+					a.guards.map((g) => [g.kind, g.says]),
+				]),
+				model.universeEdges,
+				model.universeDbEdges,
+			])
+		)
+		.digest('hex')
+}
+
+async function readResults(file: string) {
+	if (!existsSync(file)) return null
+	try {
+		return JSON.parse(await readFile(file, 'utf8')) as {
+			model?: string
+			database: unknown
+		}
+	} catch {
+		return null
+	}
+}
+
 export async function fold(name: string, featureDir: string, outDir: string) {
 	const model = JSON.parse(
 		await readFile(join(outDir, `${name}.model.json`), 'utf8')
@@ -52,11 +108,13 @@ export async function fold(name: string, featureDir: string, outDir: string) {
 	const stored: Observed | null = existsSync(observedPath)
 		? JSON.parse(await readFile(observedPath, 'utf8'))
 		: null
-	const observed = stored?.spec === specHash(model) ? stored : null
-	if (stored && !observed)
-		console.log(
-			`  ${name}: the spec changed since the database was last hammered, so those results are left out; run "atlas hammer ${name}"`
-		)
+	const spec = specHash(model)
+	const observed =
+		stored?.spec === spec || stored?.spec === model.legacySpec ? stored : null
+	if (observed && observed.spec !== spec) {
+		observed.spec = spec
+		await writeFile(observedPath, JSON.stringify(observed))
+	}
 	const { decode } = lattice(model.dims)
 	const init = decode(model.init)
 	const show = (s: number) => {
@@ -217,7 +275,6 @@ export async function fold(name: string, featureDir: string, outDir: string) {
 		}
 
 		for (const r of observed.offSpec) {
-			const live: OffMove[] = r.moves.filter((m) => real(m.from))
 			let changed = 0
 			for (let i = 0; i < r.edges.length; i += 2)
 				if (real(r.edges[i])) changed++
@@ -229,7 +286,7 @@ export async function fold(name: string, featureDir: string, outDir: string) {
 				)
 				continue
 			}
-			const eg = live[0] ?? r.moves[0]
+			const eg: OffMove = r.moves.find((m) => real(m.from)) ?? r.moves[0]
 			cards.push({
 				c: 'breach',
 				title: `Not enforced: ${r.intent}`,
@@ -373,6 +430,7 @@ export async function fold(name: string, featureDir: string, outDir: string) {
 	const summary = {
 		feature: name,
 		title: model.title,
+		model: modelHash(model),
 		states: { total: model.total, ...counts },
 		invariants: model.invariants.map(
 			(
@@ -408,10 +466,27 @@ export async function fold(name: string, featureDir: string, outDir: string) {
 		findings,
 		held,
 	}
-	await writeFile(
-		join(featureDir, 'results.json'),
-		JSON.stringify(summary, null, '\t') + '\n'
-	)
+	// results.json is committed, and .out/ is not: on a fresh checkout there
+	// are no observations. Then a results.json that holds database findings is
+	// left as it is, and only checked against the model.
+	const resultsPath = join(featureDir, 'results.json')
+	const committed = observed ? null : await readResults(resultsPath)
+	if (committed?.database) {
+		if (committed.model === summary.model)
+			console.log(
+				`  ${name}: results.json unchanged. There are no database observations for this spec in ${outDir}, and the model is the one its database findings were folded with.`
+			)
+		else
+			console.log(
+				`  ${name}: results.json NOT updated. It holds database findings, there are no observations for this spec in ${outDir}${stored ? ' (the spec changed since the last hammer)' : ''}, and the model differs from the one those findings were folded with. Run "atlas hammer ${name}" against a database to bring it up to date.`
+			)
+	} else {
+		if (stored && !observed)
+			console.log(
+				`  ${name}: the spec changed since the database was last hammered, so those results are left out; run "atlas hammer ${name}"`
+			)
+		await writeFile(resultsPath, JSON.stringify(summary, null, '\t') + '\n')
+	}
 
 	const index: Array<{
 		key: string

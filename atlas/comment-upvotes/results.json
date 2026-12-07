@@ -1,6 +1,7 @@
 {
 	"feature": "comment-upvotes",
 	"title": "Sunlo comment upvotes: one comment on a request, two people's upvotes, and its count",
+	"model": "dcd2daa84f7fe921aca621a88755104de4f0bd8c",
 	"states": {
 		"total": 360,
 		"ok": 68,

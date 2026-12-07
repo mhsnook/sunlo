@@ -1,6 +1,7 @@
 {
 	"feature": "requests-refactored",
 	"title": "Phrase requests, refactored: closed when removed, ghost comments",
+	"model": "f90370674436aacf019c7cc1031c32dbcf983df1",
 	"states": {
 		"total": 972,
 		"ok": 78,
