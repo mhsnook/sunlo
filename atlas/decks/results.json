@@ -1,0 +1,72 @@
+{
+	"feature": "decks",
+	"title": "Sunlo decks: one deck, whether it holds cards, and whether meta_language counts it",
+	"states": {
+		"total": 12,
+		"ok": 3,
+		"bad": 2,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 0,
+		"db": 2,
+		"breach": 5
+	},
+	"invariants": [
+		{
+			"name": "CountsActiveDecks",
+			"holds": false,
+			"reliesOn": null,
+			"brokenOnDatabase": 5
+		}
+	],
+	"database": {
+		"attempts": 70,
+		"matchSpec": 70,
+		"unnamedActions": 7,
+		"columnWrites": 11,
+		"probes": 2,
+		"races": 1
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "AddPhraseInlineA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RefreshAsGuestB: Open question: refresh_meta_language is security definer and granted to anon and authenticated, so any visitor can refresh the view; the app never calls it. docs/database.md asks for an is_anonymous check in a security definer function that writes public content."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseDeckA: Users mark rows deleted or archived, never hard delete (docs/database.md)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseCardsA: Users mark rows deleted or archived, never hard delete (docs/database.md)."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_deck: created_at on insert/update, archived on insert, id on update, lang on update, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a deck with review sessions to another language"
+		},
+		{
+			"kind": "probe",
+			"title": "Review a card in an archived deck"
+		},
+		{
+			"kind": "race",
+			"title": "A and B start a deck in the same language at once"
+		}
+	],
+	"held": [
+		"Nobody archives another person's deck.",
+		"Nobody restores another person's deck.",
+		"Nobody creates a deck in another person's name.",
+		"Nobody adds a card to another person's deck.",
+		"5 undeclared column writes refused or overridden by the server"
+	]
+}

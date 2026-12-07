@@ -1,92 +1,44 @@
 ---
 name: Sunlo Release Manager
-description: 'Cut a Sunlo release: prepare the open next-<version> branch for its merge into main. Regenerates the schema artifacts, runs the gates, bumps the version, writes the CHANGELOG entry, pushes. Carries the changelog voice rules. Triggers: prepare next-0.34 for deployment, prep the release, cut 0.34, prepare a new deployment.'
-version: 1.0.0
+description: 'Cut a Sunlo release: list what shipped since the last tag, look for missing tests (or over-testing) and seeds across it, write the CHANGELOG entry in its voice, bump the version, and tag. Separate from landing features or collecting branches, which sunlo-ship prepares. Triggers: cut 0.37, cut a new release, prep the release, prepare a new release, write the changelog.'
+version: 3.0.0
 ---
 
 # Sunlo Release Manager
 
-Prepare the open `next-<version>` branch for its release merge into `main`: regenerate the schema artifacts, run the gates, bump the version, write the changelog entry, push.
+A release names what already shipped. Every pull request is in production when it merges to `main`, so a release gates nothing: it is a version number, a changelog entry and a tag. Cut one whenever enough has shipped to name.
 
-Invoke when the developer says _"prepare next-0.34 for deployment,"_ _"prep the release,"_ _"cut 0.34"_ or similar.
+A release is separate from a collecting branch (`develop/0.38`, `develop/some-bigger-feature`). Landing a collecting branch is a deploy, and `sunlo-ship` prepares it. Cut a release before or after that, or with no collecting branch at all. On a collecting branch, the release commit can be one un-squashed commit so it lands on main as one commit.
 
-**This skill never merges and never tags.** The developer merges `next-<version>` → `main` themselves and tags it `v<version>`. Say so when you hand off.
+## 1. List what shipped
 
-One rule governs the branching: **migrations only reach `main` through a `next-<version>` → `main` release merge.** A branch cut from `next-<version>` therefore PRs back into it — that is the rule's implication, not a second condition, and it is spelled out because the footgun is real (branch, open the PR, discover it targets `main`, fix the base).
-
-`docs/deployment.md` has the rest. This skill covers only the release cut.
-
-## What the branch looks like
-
-Whether targeting `main` or a `next-<version>` branch, features and fixes get squash-merged, so the git log for `main` is one line per PR, and there's no need to worry about squashing and interactively rebasing on feature branches to keep the log tidy.
-
-`git log --oneline origin/main..origin/next-<version>` is one input to the changelog. The other is what shipped straight to `main` — see step 5.
-
-## 1. Read the state
+Everything since the last release tag:
 
 ```bash
-git fetch origin main "next-<version>"
-git log --oneline origin/main..origin/next-<version>          # one commit per PR
-git merge-tree --write-tree origin/main origin/next-<version> >/dev/null \
-  && echo "merges clean" || echo "CONFLICT"
+git fetch origin main --tags
+git log --oneline "$(git describe --tags --abbrev=0 origin/main)"..origin/main
 ```
 
-Also check for open PRs still targeting the branch — a release cut with work in flight will need redoing. If one is close to merging, say so and let the developer decide whether to wait.
+If a collecting branch is about to land, its commits belong in this release too: `git log --oneline origin/main..origin/develop/<name>`.
 
-A commit that appears on both `main` and the branch with different hashes is usually a cherry-pick. Diff the two before worrying: identical content merges without conflict.
+## 2. Look for gaps
 
-## 2. Regenerate the schema artifacts
+Each pull request was reviewed on its own. Look across the whole range for what slipped between them, and report it rather than fixing it here:
 
-Only when the branch added migrations.
+- behavior that shipped without a test (`CLAUDE.md`: vitest for isolated logic, scenetest for browser flows)
+- new tables or columns without seed rows (`docs/database.md`, "Seed Data Conventions")
+- a manual step after a migration that nobody has done yet, such as a role password or a backfill
+- over-testing where we may have written more expensive tests in feature development than are needed to prevent regressions
+- un-documented state machines (see `docs/state-machines.md`)
+- cross-module architectural concerns not documented in `docs/architecture.md`
+- single-module implementation concerns inappropriately documented in `docs/architecture.md` -- keep that file high-level, propose other docs like `src/<feature-folder>/readme.md` or `docs/<concern>.md`
 
-```bash
-pnpm db-reset && pnpm types && pnpm schema
-```
+## 3. Write the changelog entry
 
-**Review the `base.sql` diff closely.** A regeneration can silently drop the `supabase_realtime` publication list — `docs/database.md` warns about this and `src/lib/realtime-publication.test.ts` only catches part of it.
-
-Without Docker (a Claude Code web session), `scripts/db-native.sh` validates that migrations apply and seeds load, but its `dump` and `types` go through `pg_dump` and a standalone `postgres-meta`, so the output is **not** byte-identical. Hand-edit `base.sql` and `src/types/supabase.ts` to match, and tell the developer they want a real regeneration locally before merging.
-
-## 3. Run the gates
-
-```bash
-pnpm format          # oxfmt for TS/JS/CSS/MD/JSON, prettier for SQL
-pnpm check           # tsrs -b
-pnpm lint            # oxlint then eslint
-pnpm test:unit       # vitest
-pnpm scene           # needs supabase running + a dev server
-```
-
-Report the lint warning count against the previous release's count rather than calling a standing warning a failure.
-
-Then the build, which has a footgun (`docs/deployment.md`, "Build Environment Footgun"):
-
-```bash
-cp .env.example .env        # dummy-but-truthy VITE_SUPABASE_* values are enough
-pnpm build
-grep -l GoTrueClient dist/assets/*.js    # must match, or the SDK got tree-shaken out
-```
-
-Do not proceed on a failing gate. A skipped gate goes in the hand-off, named.
-
-## 4. Bump the version
-
-The branch name is the version: `next-0.34` → `0.34.0`, `next-0.28.1` → `0.28.1`. Do not ask which component to bump.
-
-Edit `package.json` only. `pnpm-lock.yaml` does not record the root version, so `pnpm install` changes nothing — do not stage it.
-
-## 5. Write the changelog entry
-
-The entry covers **everything that changed since the last changelog entry**, not just the branch you are cutting. Fast-track work that went straight to `main` belongs here too, as one-liners in their own section below the migration-branch work:
-
-```bash
-git log --oneline <last-version-bump-commit>..origin/main
-```
-
-Add the entry above the previous version heading in `CHANGELOG.md`:
+The entry covers every commit from step 1. Add the entry above the previous version heading in `CHANGELOG.md`:
 
 ```markdown
-## v0.34 - <Theme naming the two or three things that actually landed>
+## v0.37 - <Theme naming the two or three things that actually landed>
 
 _3 September, 2026_
 
@@ -94,27 +46,36 @@ _3 September, 2026_
 ### Improvements
 ### Fixes
 ### Testing
-### Also shipped to `main` since v<previous>
+### Tooling
 ### Migrations
 ```
 
-Use only the sections that have content, in that order.
+If you like, it's fine to use different headings, e.g. in a release where the vast majority of the work concerns a single feature area or milestone or epic, you might instead do this:
+
+```markdown
+_3 September, 2026_
+
+### New User Journey Management System
+
+- brief explanation (#234, #235, #236)
+- general outline (#237, #238, #239)
+
+### Refactors
+### Fixes
+### Migrations
+```
+
+Use only the sections that have content, and feel free to adapt the categories as you deem fit; take guidance more from previous releases, so our style evolves with the content. Tooling is for changes to how we build, run and develop the app (the package manager, CI, local scripts), not to the app itself.
 
 ### Keep it short
 
-**One or two sentences per bullet.** A third is a smell; reach for it only on exceedingly gnarly work. The PR is one click away — do not reconstruct its reasoning, its mechanism, or its call-site counts.
+**Use imperative commit-subject style for each bullet.** The PR is one click away — do not reconstruct its reasoning, its mechanism, or its call-site counts. The best bullet is "verb object location" with about 2 words for each part, and a PR number:
 
-The best bullet is three words and a PR number:
+✅ Add realtime threads to DMs #790
+✅ Finish soft deletes for public content #787
+✅ Exclude archived content from reading surfaces #794
 
-✅ Realtime threads #790
-✅ Finish soft deletes #787
-✅ #794 keeps archived phrases and translations off the reading surfaces.
-
-❌ Any of those plus the RLS-frame mechanics, the table names, the trigger names, the view names, and how many read sites changed.
-
-### Name the subject in every clause
-
-Write "`phrasesFull` drops archived rows and `phrasesComposed` keeps them" — never "the pair", "one of them", "both halves", "that one". A reader should not have to work out which thing a clause is about.
+**Name the subject in every clause.** Write "Drop archived rows from `phrasesFull` but not `phrasesComposed`" — not "the pair", "one of them", "both halves", "that one". A reader should not have to work out which thing a clause is about.
 
 ### Migrations: describe the change, not the schema
 
@@ -128,27 +89,22 @@ The filename carries the technical detail and a reader can open the file.
 
 Every important change should have tests, so tests alone are not news. Include the section only when the way we test changed — a scenetest upgrade that changes how assertions work — or when the range of coverage moved notably. One new unit test is one line, or nothing.
 
-✅ Added a new unit test to fail when a published table violates our soft-delete policy.
+✅ Added unit tests to fail when violating our soft-delete policy #621
 
-## 6. Commit and push
+## 4. Bump the version and tag
+
+Bump the minor version in `package.json` (`0.36.0` → `0.37.0`) unless the maintainer names a different type of version change. Edit `package.json` only; `pnpm-lock.yaml` does not record the root version.
+
+The bump and the changelog entry land like any other change: as a feature branch into `main`, through `sunlo-ship`. If a collecting branch is about to land, they can go on that branch instead.
+
+Then tag the commit that carries the bump, and push the tag:
 
 ```bash
-git add package.json CHANGELOG.md
-git commit -m "Bump to v<version> and write its changelog entry"
-git push -u origin "next-<version>"
+git tag v<version> <commit> && git push origin v<version>
 ```
 
-If the push is rejected, a PR merged while you worked. Fetch, `git rebase origin/next-<version>`, re-run `pnpm check` and `pnpm test:unit`, and check whether the new PR needs a changelog bullet.
+In Sunlo a tag has no side effects: nothing builds or deploys from one. So tag it yourself once the bump is on `main`. In a repo where a tag triggers a build or a publish, ask first.
 
-## 7. Hand off
+## 5. Hand off
 
-Report, briefly:
-
-- the version prepared, and the one-line-per-PR list going into it
-- merge state against `main` (clean, or the conflict)
-- every gate that ran, with its result — and every gate that did not run, with why
-- anything deferred, and whether you opened a follow-up issue for it
-
-Then remind the developer that merging `next-<version>` → `main` and `git tag v<version>` are theirs to do.
-
-Offer a follow-up issue for anything the release leaves undone. Title it for the work, not the release — "Misc cleanups from release" tells a triager nothing.
+Report briefly: the version, the one-line-per-PR list in it, the gaps from step 2, and whether the tag is pushed. Offer a follow-up issue for each gap, titled for the work, not the release: "Misc cleanups from release" tells a triager nothing.

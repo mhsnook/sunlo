@@ -1,0 +1,46 @@
+{
+	"feature": "friends",
+	"title": "Sunlo friend requests, two people",
+	"states": {
+		"total": 16,
+		"ok": 9,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 7,
+		"nopath": 0,
+		"db": 0,
+		"breach": 0
+	},
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		}
+	],
+	"database": {
+		"attempts": 64,
+		"matchSpec": 64,
+		"unnamedActions": 0,
+		"columnWrites": 11,
+		"probes": 9,
+		"races": 2
+	},
+	"findings": [],
+	"held": [
+		"11 undeclared column writes refused or overridden by the server",
+		"Forge the other person's accept",
+		"Invite yourself",
+		"Act for a pair you are not in",
+		"Leave the pair keys empty",
+		"Swap the pair keys",
+		"Send no action type",
+		"Post-date an accept, then get removed",
+		"Post-date an invite, then get declined",
+		"Chat without being friends",
+		"Race: A cancels while B accepts",
+		"Race: B accepts while A cancels"
+	]
+}

@@ -4,6 +4,7 @@ import { Bubble } from '@/components/ui/bubble'
 import { Button } from '@/components/ui/button'
 import { ComposeBar } from '@/components/ui/compose-bar'
 import { MessageScroller } from '@/components/ui/message-scroller'
+import { useSetGuestSignup } from '@/components/guest-signup/reasons'
 import languages from '@/lib/languages'
 import { cn } from '@/lib/utils'
 import {
@@ -12,6 +13,7 @@ import {
 	type CoachLogEntry,
 } from '../conversation'
 import { usePageState } from '../store'
+import { GuestChoice } from './guest-choice'
 
 type Props = {
 	coachKey: string
@@ -20,9 +22,14 @@ type Props = {
 	deckSize: number
 	log: Array<CoachLogEntry>
 	suggestions: Array<string>
+	// The coach offered a guest an account in its last turn.
+	offersAccount: boolean
 	ready: boolean
 	started: boolean
 	busy: boolean
+	// Set for a visitor with no uid yet: the chat asks them to log in or
+	// continue as a guest before it takes a message.
+	guest: { joining: boolean; join: () => void } | null
 	send: (text: string) => void
 }
 
@@ -33,13 +40,16 @@ export function CoachChat({
 	deckSize,
 	log,
 	suggestions,
+	offersAccount,
 	ready,
 	started,
 	busy,
+	guest,
 	send,
 }: Props) {
 	const [draft, setDraft] = useState('')
 	const { notes } = usePageState(coachKey)
+	const setGuestSignup = useSetGuestSignup()
 	const replies = !ready ? [] : started ? suggestions : OPENING_REPLIES
 
 	return (
@@ -89,8 +99,21 @@ export function CoachChat({
 				</div>
 			</MessageScroller>
 
-			{!busy && replies.length > 0 && (
+			{guest ? (
+				<GuestChoice joining={guest.joining} onGuest={guest.join} />
+			) : null}
+
+			{!guest && !busy && (replies.length > 0 || offersAccount) && (
 				<div className="flex flex-wrap gap-2" data-testid="coach-suggestions">
+					{offersAccount ? (
+						<Button
+							size="sm"
+							data-testid="coach-create-account"
+							onClick={() => setGuestSignup('coach')}
+						>
+							Create my profile
+						</Button>
+					) : null}
 					{replies.map((reply) => (
 						<Button
 							key={reply}
@@ -106,19 +129,21 @@ export function CoachChat({
 				</div>
 			)}
 
-			<ComposeBar
-				value={draft}
-				onValueChange={setDraft}
-				onSend={(text) => {
-					send(text)
-					setDraft('')
-				}}
-				busy={busy || !ready}
-				placeholder="Tell your coach what you want to learn"
-				inputLabel="Message your coach"
-				inputTestId="coach-input"
-				sendTestId="coach-send"
-			/>
+			{guest ? null : (
+				<ComposeBar
+					value={draft}
+					onValueChange={setDraft}
+					onSend={(text) => {
+						send(text)
+						setDraft('')
+					}}
+					busy={busy || !ready}
+					placeholder="Tell your coach what you want to learn"
+					inputLabel="Message your coach"
+					inputTestId="coach-input"
+					sendTestId="coach-send"
+				/>
+			)}
 		</div>
 	)
 }
@@ -146,6 +171,7 @@ function LogEntry({ entry }: { entry: CoachLogEntry }) {
 			return (
 				<p
 					data-testid={`coach-${entry.kind}`}
+					data-busy={entry.busy || undefined}
 					className={cn(
 						'flex items-center gap-2 text-xs',
 						entry.kind === 'error' ? 'text-danger-700' : 'text-muted-foreground'
@@ -155,7 +181,8 @@ function LogEntry({ entry }: { entry: CoachLogEntry }) {
 						aria-hidden
 						className={cn(
 							'size-1.5 shrink-0 rounded-full',
-							entry.kind === 'error' ? 'bg-danger-500' : 'bg-primary-500'
+							entry.kind === 'error' ? 'bg-danger-500' : 'bg-primary-500',
+							entry.busy && 'animate-pulse'
 						)}
 					/>
 					{entry.text}

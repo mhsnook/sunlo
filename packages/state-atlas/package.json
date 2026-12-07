@@ -1,0 +1,39 @@
+{
+	"name": "state-atlas",
+	"version": "0.0.1",
+	"private": true,
+	"description": "Map a feature's states with a model checker, then fire every action at a real database to see which walls hold",
+	"keywords": [
+		"tanstack-intent"
+	],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/mhsnook/sunlo.git",
+		"directory": "packages/state-atlas"
+	},
+	"bin": {
+		"atlas": "./bin/atlas.ts"
+	},
+	"files": [
+		"bin",
+		"lib",
+		"viewer",
+		"skills"
+	],
+	"type": "module",
+	"exports": {
+		".": "./lib/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p . --noEmit"
+	},
+	"dependencies": {
+		"pg": "^8.23.1"
+	},
+	"devDependencies": {
+		"@tanstack/intent": "^0.0.29",
+		"@types/node": "^24.0.0",
+		"@types/pg": "^8.11.10",
+		"typescript": "^6.0.3"
+	}
+}

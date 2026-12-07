@@ -1,0 +1,54 @@
+{
+	"feature": "translations",
+	"title": "Sunlo translations: one phrase, A's and B's translations of it, and their archived flags",
+	"states": {
+		"total": 36,
+		"ok": 24,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 12,
+		"nopath": 0,
+		"db": 0,
+		"breach": 0
+	},
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		}
+	],
+	"database": {
+		"attempts": 312,
+		"matchSpec": 312,
+		"unnamedActions": 5,
+		"columnWrites": 11,
+		"probes": 2,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "AddA, AddB, ArchiveB, UnarchiveB, ArchiveA, UnarchiveA: stopped only by the app"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase_translation: created_at on insert/update, archived on insert, updated_at on insert, id on update, phrase_id on update, lang on update"
+		},
+		{
+			"kind": "probe",
+			"title": "An admin's archive sticks"
+		}
+	],
+	"held": [
+		"Only the owner or an admin archives a translation.",
+		"Only the owner or an admin restores a translation.",
+		"A translation is archived, never erased.",
+		"A translation is archived, never erased.",
+		"Nobody adds a translation in another person's name.",
+		"4 undeclared column writes refused or overridden by the server",
+		"Add the text of an archived translation again"
+	]
+}

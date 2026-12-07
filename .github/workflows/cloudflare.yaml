@@ -9,7 +9,7 @@ name: Cloudflare preview
 #
 # Production is not deployed here: Cloudflare Workers Builds deploys main.
 # Every job is off until the repo variable CLOUDFLARE_ACCOUNT_ID is set.
-# Setup steps: docs/deployment.md, "Cloudflare".
+# Setup steps: worker/README.md, "Deploying".
 
 on:
   pull_request:

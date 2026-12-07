@@ -2,6 +2,7 @@ import {
 	type PropsWithChildren,
 	useState,
 	useRef,
+	useEffect,
 	useEffectEvent,
 	useLayoutEffect,
 } from 'react'
@@ -46,7 +47,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
 			}
 			if (isIdentityChange && !nextUserId) setIsAdmin(false)
 
-			if (nextUserId && (isInitial || isIdentityChange)) {
+			if (
+				nextUserId &&
+				!session?.user.is_anonymous &&
+				(isInitial || isIdentityChange)
+			) {
 				// Defer out of the auth callback: the auth client holds an
 				// internal lock for its duration and a query fired inside it can
 				// go out unauthenticated. A macrotask hop releases the lock.
@@ -79,14 +84,33 @@ export function AuthProvider({ children }: PropsWithChildren) {
 		}
 	}, [])
 
+	const pendingEmail = sessionState?.user.new_email ?? null
+	useEffect(() => {
+		if (!pendingEmail) return
+		// The link may be opened on another device. This tab's cached session
+		// keeps new_email and is_anonymous until it refreshes, up to an hour.
+		const refreshWhenVisible = () => {
+			if (document.visibilityState === 'visible')
+				void supabase.auth.refreshSession()
+		}
+		document.addEventListener('visibilitychange', refreshWhenVisible)
+		return () =>
+			document.removeEventListener('visibilitychange', refreshWhenVisible)
+	}, [pendingEmail])
+
+	const isAuth = sessionState?.user.role === 'authenticated'
+	const isAnonymous = sessionState?.user.is_anonymous ?? false
 	const value = isLoaded
 		? ({
-				isAuth: sessionState?.user.role === 'authenticated',
+				isAuth,
 				userId: sessionState?.user.id ?? null,
 				userEmail: sessionState?.user.email ?? null,
 				userRole:
 					(sessionState?.user?.user_metadata?.role as RolesEnum) ?? null,
 				isAdmin,
+				isAnonymous,
+				hasAccount: isAuth && !isAnonymous,
+				pendingEmail,
 				isLoaded: true,
 				connectionError,
 			} as AuthLoaded)

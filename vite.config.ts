@@ -72,7 +72,6 @@ function workerPlugins(
 	]
 }
 
-// The admin app's crew room reads this file to see which commit is live.
 // Workers Builds sets WORKERS_CI_COMMIT_SHA.
 const versionFile: Plugin = {
 	name: 'sunlo-version-file',
@@ -108,10 +107,20 @@ export default defineConfig(({ command, mode }) => {
 		resolve: {
 			tsconfigPaths: true,
 		},
-		// The Cloudflare plugin builds the app into dist/client and the Worker
-		// into dist/sunlo. These options are for the browser bundle only.
+		// The Cloudflare plugin builds the app into dist/client (the `client`
+		// environment) and the Worker into dist/sunlo (the `sunlo` environment).
 		environments: {
+			// The dev server's dependency scan misses these imports, finds them on
+			// the first page load, and re-bundles; the browser then gets 504s for
+			// every chunk it already requested.
 			client: {
+				optimizeDeps: {
+					// By default the scan crawls every .html in the repo, and one that
+					// fails to resolve (packages/state-atlas/viewer) aborts the scan.
+					entries: ['index.html'],
+					// Injected by the scenetest plugin, so no source file imports it.
+					include: ['@scenetest/checks/panel'],
+				},
 				build: {
 					chunkSizeWarningLimit: 750,
 					rollupOptions: {
@@ -139,10 +148,36 @@ export default defineConfig(({ command, mode }) => {
 										name: 'lucide-vendor',
 										test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
 									},
+									{
+										name: 'tanstack-db-vendor',
+										test: /[\\/]node_modules[\\/]@tanstack[\\/](db|db-ivm|react-db|query-db-collection)[\\/]/,
+									},
+									{
+										name: 'router-vendor',
+										test: /[\\/]node_modules[\\/]@tanstack[\\/](router-core|react-router|history)[\\/]/,
+									},
 								],
 							},
 						},
 					},
+				},
+			},
+			// Must match `name` in wrangler.jsonc, or this block silently does nothing.
+			sunlo: {
+				optimizeDeps: {
+					include: [
+						'@flue/runtime',
+						'@flue/runtime/internal',
+						'@flue/runtime/routing',
+						'@flue/runtime/cloudflare/internal',
+						'@flue/runtime/cloudflare/workers-ai',
+						'agents',
+						'hono',
+						'@supabase/supabase-js',
+						'valibot',
+						'zod',
+						'@earendil-works/pi-ai/providers/faux',
+					],
 				},
 			},
 		},
@@ -172,7 +207,7 @@ export default defineConfig(({ command, mode }) => {
 			include: [
 				'src/**/*.test.ts',
 				'worker/**/*.test.ts',
-				'apps/admin/{worker,src}/**/*.test.ts',
+				'.github/ci/**/*.test.mjs',
 			],
 		},
 	}

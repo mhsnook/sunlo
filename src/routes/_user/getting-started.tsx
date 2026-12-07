@@ -8,10 +8,10 @@ import {
 import * as z from 'zod'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 
-import type { uuid } from '@/types/main'
 import {
 	FLAG_NEEDS_ONBOARDING,
 	LanguagesKnownSchema,
+	UsernameSchema,
 	type MyProfileType,
 } from '@/features/profile/schemas'
 import { useProfile } from '@/features/profile/hooks'
@@ -20,25 +20,18 @@ import { LanguagesKnownField } from '@/components/fields/languages-known-field'
 import { SuccessCheckmarkTrans } from '@/components/success-checkmark'
 import { Loader } from '@/components/ui/loader'
 import { useAppForm } from '@/components/form'
-
-type GettingStartedProps = {
-	referrer?: uuid
-}
+import { validateReferrerSearch } from '../-referrer-search'
 
 export const Route = createFileRoute('/_user/getting-started')({
-	validateSearch: (search?: Record<string, unknown>): GettingStartedProps => {
-		return search
-			? {
-					referrer: (search.referrer as string) || undefined,
-				}
-			: {}
-	},
+	validateSearch: validateReferrerSearch,
 	component: GettingStartedPage,
 	staticData: {
 		focusMode: true,
 		chromeless: true,
 	},
 	beforeLoad: ({ context }) => {
+		// Signing up converts an anonymous user, and keeps their deck.
+		if (context.auth.isAnonymous) throw redirect({ to: '/signup' })
 		if (!context.auth.isAuth) {
 			console.log(
 				'Issuing redirect to /login from /getting-started page bc not logged in'
@@ -51,7 +44,7 @@ export const Route = createFileRoute('/_user/getting-started')({
 const style = { viewTransitionName: `main-area` } as CSSProperties
 
 function GettingStartedPage() {
-	const { referrer }: GettingStartedProps = Route.useSearch()
+	const { referrer } = Route.useSearch()
 	const { data: profile, isLoading } = useProfile()
 
 	const nextPage = referrer ? `/friends/chats/${referrer}` : '/welcome'
@@ -84,10 +77,7 @@ function GettingStartedPage() {
 }
 
 const formSchema = z.object({
-	username: z
-		.string()
-		.min(3, 'Username should be at least 3 characters')
-		.max(20, 'Username should be at most 20 characters'),
+	username: UsernameSchema,
 	languages_known: LanguagesKnownSchema,
 })
 
@@ -119,7 +109,7 @@ function ProfileSetupForm({
 				draft.flags = { ...draft.flags, [FLAG_NEEDS_ONBOARDING]: false }
 			})
 			try {
-				await tx.isPersisted.promise
+				await tx.when('settled')
 				toastSuccess('Success!')
 				void navigate({ to: nextPage })
 			} catch (error) {

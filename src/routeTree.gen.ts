@@ -11,141 +11,116 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as CoachRouteImport } from './routes/coach'
-import { Route as ChatsRouteImport } from './routes/chats'
-import { Route as UserRouteImport } from './routes/_user'
-import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as CoachLangRouteImport } from './routes/coach.$lang'
-import { Route as UserWelcomeRouteImport } from './routes/_user/welcome'
-import { Route as UserSearchRouteImport } from './routes/_user/search'
-import { Route as UserProfileRouteImport } from './routes/_user/profile'
-import { Route as UserNotificationsRouteImport } from './routes/_user/notifications'
-import { Route as UserLearnRouteImport } from './routes/_user/learn'
-import { Route as UserGettingStartedRouteImport } from './routes/_user/getting-started'
-import { Route as UserFriendsRouteImport } from './routes/_user/friends'
-import { Route as UserBrowseRouteImport } from './routes/_user/browse'
-import { Route as UserAcceptInviteRouteImport } from './routes/_user/accept-invite'
-import { Route as AuthSignupRouteImport } from './routes/_auth/signup'
-import { Route as AuthSetNewPasswordRouteImport } from './routes/_auth/set-new-password'
-import { Route as AuthLoginRouteImport } from './routes/_auth/login'
+import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as UserRouteImport } from './routes/_user'
+import { Route as ChatsRouteImport } from './routes/chats'
+import { Route as CoachRouteImport } from './routes/coach'
 import { Route as AuthForgotPasswordRouteImport } from './routes/_auth/forgot-password'
-import { Route as UserProfileIndexRouteImport } from './routes/_user/profile/index'
-import { Route as UserLearnIndexRouteImport } from './routes/_user/learn/index'
-import { Route as UserFriendsIndexRouteImport } from './routes/_user/friends/index'
-import { Route as UserBrowseIndexRouteImport } from './routes/_user/browse.index'
+import { Route as AuthLoginRouteImport } from './routes/_auth/login'
+import { Route as AuthSetNewPasswordRouteImport } from './routes/_auth/set-new-password'
+import { Route as AuthSignupRouteImport } from './routes/_auth/signup'
+import { Route as UserAcceptInviteRouteImport } from './routes/_user/accept-invite'
+import { Route as UserBrowseRouteImport } from './routes/_user/browse'
+import { Route as UserFeedbackRouteImport } from './routes/_user/feedback'
+import { Route as UserFriendsRouteImport } from './routes/_user/friends'
+import { Route as UserGettingStartedRouteImport } from './routes/_user/getting-started'
+import { Route as UserLearnRouteImport } from './routes/_user/learn'
+import { Route as UserNotificationsRouteImport } from './routes/_user/notifications'
+import { Route as UserProfileRouteImport } from './routes/_user/profile'
+import { Route as UserSearchRouteImport } from './routes/_user/search'
+import { Route as UserWelcomeRouteImport } from './routes/_user/welcome'
+import { Route as CoachLangRouteImport } from './routes/coach.$lang'
 import { Route as UserAdminIndexRouteImport } from './routes/_user/admin/index'
-import { Route as UserProfileChangePasswordRouteImport } from './routes/_user/profile/change-password'
-import { Route as UserProfileChangeEmailConfirmRouteImport } from './routes/_user/profile/change-email-confirm'
-import { Route as UserProfileChangeEmailRouteImport } from './routes/_user/profile/change-email'
-import { Route as UserLearnContributionsRouteImport } from './routes/_user/learn/contributions'
-import { Route as UserLearnArchivedRouteImport } from './routes/_user/learn/archived'
-import { Route as UserLearnAddDeckRouteImport } from './routes/_user/learn/add-deck'
-import { Route as UserLearnLangRouteImport } from './routes/_user/learn/$lang'
-import { Route as UserFriendsChatsRouteImport } from './routes/_user/friends/chats'
-import { Route as UserFriendsUidRouteImport } from './routes/_user/friends/$uid'
-import { Route as UserBrowseChartsRouteImport } from './routes/_user/browse.charts'
-import { Route as UserBrowseLangRouteImport } from './routes/_user/browse.$lang'
-import { Route as UserAdminRoutesRouteImport } from './routes/_user/admin/routes'
-import { Route as UserAdminMessagesRouteImport } from './routes/_user/admin/messages'
 import { Route as UserAdminLangRouteImport } from './routes/_user/admin/$lang'
-import { Route as UserLearnLangIndexRouteImport } from './routes/_user/learn/$lang.index'
-import { Route as UserFriendsChatsIndexRouteImport } from './routes/_user/friends/chats.index'
-import { Route as UserAdminMessagesIndexRouteImport } from './routes/_user/admin/messages.index'
+import { Route as UserAdminMessagesRouteImport } from './routes/_user/admin/messages'
+import { Route as UserAdminRoutesRouteImport } from './routes/_user/admin/routes'
+import { Route as UserBrowseIndexRouteImport } from './routes/_user/browse.index'
+import { Route as UserBrowseLangRouteImport } from './routes/_user/browse.$lang'
+import { Route as UserBrowseChartsRouteImport } from './routes/_user/browse.charts'
+import { Route as UserFriendsIndexRouteImport } from './routes/_user/friends/index'
+import { Route as UserFriendsUidRouteImport } from './routes/_user/friends/$uid'
+import { Route as UserFriendsChatsRouteImport } from './routes/_user/friends/chats'
+import { Route as UserLearnIndexRouteImport } from './routes/_user/learn/index'
+import { Route as UserLearnLangRouteImport } from './routes/_user/learn/$lang'
+import { Route as UserLearnAddDeckRouteImport } from './routes/_user/learn/add-deck'
+import { Route as UserLearnArchivedRouteImport } from './routes/_user/learn/archived'
+import { Route as UserLearnContributionsRouteImport } from './routes/_user/learn/contributions'
+import { Route as UserProfileIndexRouteImport } from './routes/_user/profile/index'
+import { Route as UserProfileChangeEmailRouteImport } from './routes/_user/profile/change-email'
+import { Route as UserProfileChangeEmailConfirmRouteImport } from './routes/_user/profile/change-email-confirm'
+import { Route as UserProfileChangePasswordRouteImport } from './routes/_user/profile/change-password'
 import { Route as UserAdminLangIndexRouteImport } from './routes/_user/admin/$lang.index'
-import { Route as UserLearnLangStatsRouteImport } from './routes/_user/learn/$lang.stats'
-import { Route as UserLearnLangReviewRouteImport } from './routes/_user/learn/$lang.review'
-import { Route as UserLearnLangPlaylistsRouteImport } from './routes/_user/learn/$lang.playlists'
-import { Route as UserLearnLangManageDeckRouteImport } from './routes/_user/learn/$lang.manage-deck'
-import { Route as UserLearnLangFeedRouteImport } from './routes/_user/learn/$lang.feed'
-import { Route as UserLearnLangDeckSettingsRouteImport } from './routes/_user/learn/$lang.deck-settings'
-import { Route as UserLearnLangContributionsRouteImport } from './routes/_user/learn/$lang.contributions'
-import { Route as UserLearnLangBulkAddRouteImport } from './routes/_user/learn/$lang.bulk-add'
-import { Route as UserFriendsChatsFriendUidRouteImport } from './routes/_user/friends/chats.$friendUid'
-import { Route as UserAdminMessagesIdRouteImport } from './routes/_user/admin/messages.$id'
-import { Route as UserAdminLangRequestsRouteImport } from './routes/_user/admin/$lang.requests'
 import { Route as UserAdminLangPhrasesRouteImport } from './routes/_user/admin/$lang.phrases'
-import { Route as UserLearnLangReviewIndexRouteImport } from './routes/_user/learn/$lang.review.index'
-import { Route as UserLearnLangRequestsIndexRouteImport } from './routes/_user/learn/$lang.requests.index'
-import { Route as UserLearnLangPlaylistsIndexRouteImport } from './routes/_user/learn/$lang.playlists.index'
-import { Route as UserLearnLangReviewPreviewRouteImport } from './routes/_user/learn/$lang.review.preview'
-import { Route as UserLearnLangReviewGoRouteImport } from './routes/_user/learn/$lang.review.go'
-import { Route as UserLearnLangRequestsNewRouteImport } from './routes/_user/learn/$lang.requests.new'
-import { Route as UserLearnLangRequestsIdRouteImport } from './routes/_user/learn/$lang.requests.$id'
-import { Route as UserLearnLangPlaylistsNewRouteImport } from './routes/_user/learn/$lang.playlists.new'
-import { Route as UserLearnLangPlaylistsPlaylistIdRouteImport } from './routes/_user/learn/$lang.playlists.$playlistId'
-import { Route as UserLearnLangPhrasesNewRouteImport } from './routes/_user/learn/$lang.phrases.new'
-import { Route as UserLearnLangPhrasesIdRouteImport } from './routes/_user/learn/$lang.phrases.$id'
+import { Route as UserAdminLangRequestsRouteImport } from './routes/_user/admin/$lang.requests'
+import { Route as UserAdminMessagesIndexRouteImport } from './routes/_user/admin/messages.index'
+import { Route as UserAdminMessagesIdRouteImport } from './routes/_user/admin/messages.$id'
+import { Route as UserFriendsChatsIndexRouteImport } from './routes/_user/friends/chats.index'
+import { Route as UserFriendsChatsFriendUidRouteImport } from './routes/_user/friends/chats.$friendUid'
+import { Route as UserLearnLangIndexRouteImport } from './routes/_user/learn/$lang.index'
+import { Route as UserLearnLangBulkAddRouteImport } from './routes/_user/learn/$lang.bulk-add'
+import { Route as UserLearnLangContributionsRouteImport } from './routes/_user/learn/$lang.contributions'
+import { Route as UserLearnLangDeckSettingsRouteImport } from './routes/_user/learn/$lang.deck-settings'
+import { Route as UserLearnLangFeedRouteImport } from './routes/_user/learn/$lang.feed'
+import { Route as UserLearnLangManageDeckRouteImport } from './routes/_user/learn/$lang.manage-deck'
+import { Route as UserLearnLangPlaylistsRouteImport } from './routes/_user/learn/$lang.playlists'
+import { Route as UserLearnLangReviewRouteImport } from './routes/_user/learn/$lang.review'
+import { Route as UserLearnLangStatsRouteImport } from './routes/_user/learn/$lang.stats'
 import { Route as UserFriendsChatsFriendUidRecommendRouteImport } from './routes/_user/friends/chats.$friendUid.recommend'
+import { Route as UserLearnLangPhrasesIdRouteImport } from './routes/_user/learn/$lang.phrases.$id'
+import { Route as UserLearnLangPhrasesNewRouteImport } from './routes/_user/learn/$lang.phrases.new'
+import { Route as UserLearnLangPlaylistsIndexRouteImport } from './routes/_user/learn/$lang.playlists.index'
+import { Route as UserLearnLangPlaylistsPlaylistIdRouteImport } from './routes/_user/learn/$lang.playlists.$playlistId'
+import { Route as UserLearnLangPlaylistsNewRouteImport } from './routes/_user/learn/$lang.playlists.new'
+import { Route as UserLearnLangRequestsIndexRouteImport } from './routes/_user/learn/$lang.requests.index'
+import { Route as UserLearnLangRequestsIdRouteImport } from './routes/_user/learn/$lang.requests.$id'
+import { Route as UserLearnLangRequestsNewRouteImport } from './routes/_user/learn/$lang.requests.new'
+import { Route as UserLearnLangReviewIndexRouteImport } from './routes/_user/learn/$lang.review.index'
+import { Route as UserLearnLangReviewGoRouteImport } from './routes/_user/learn/$lang.review.go'
+import { Route as UserLearnLangReviewPreviewRouteImport } from './routes/_user/learn/$lang.review.preview'
 
-const ThemesLazyRouteImport = createFileRoute('/themes')()
-const RequestRemovalLazyRouteImport = createFileRoute('/request-removal')()
-const PrivacyPolicyLazyRouteImport = createFileRoute('/privacy-policy')()
-const MicrocopyLazyRouteImport = createFileRoute('/microcopy')()
-const FsrsLazyRouteImport = createFileRoute('/fsrs')()
 const ComponentsLazyRouteImport = createFileRoute('/components')()
-const ThemesIndexLazyRouteImport = createFileRoute('/themes/')()
-const CoachIndexLazyRouteImport = createFileRoute('/coach/')()
-const ChatsIndexLazyRouteImport = createFileRoute('/chats/')()
-const ThemesTypographyLazyRouteImport = createFileRoute('/themes/typography')()
-const ThemesChatLazyRouteImport = createFileRoute('/themes/chat')()
-const ChatsLangLazyRouteImport = createFileRoute('/chats/$lang')()
+const FsrsLazyRouteImport = createFileRoute('/fsrs')()
+const MicrocopyLazyRouteImport = createFileRoute('/microcopy')()
+const PrivacyPolicyLazyRouteImport = createFileRoute('/privacy-policy')()
+const RequestRemovalLazyRouteImport = createFileRoute('/request-removal')()
+const ThemesLazyRouteImport = createFileRoute('/themes')()
 const UserAdminLazyRouteImport = createFileRoute('/_user/admin')()
-const UserSearchIndexLazyRouteImport = createFileRoute('/_user/search/')()
-const UserSearchTestLazyRouteImport = createFileRoute('/_user/search/test')()
+const ChatsIndexLazyRouteImport = createFileRoute('/chats/')()
+const ChatsLangLazyRouteImport = createFileRoute('/chats/$lang')()
+const CoachIndexLazyRouteImport = createFileRoute('/coach/')()
+const ThemesIndexLazyRouteImport = createFileRoute('/themes/')()
+const ThemesChatLazyRouteImport = createFileRoute('/themes/chat')()
+const ThemesTypographyLazyRouteImport = createFileRoute('/themes/typography')()
 const UserFriendsInviteLazyRouteImport = createFileRoute(
   '/_user/friends/invite',
 )()
-const UserAdminLangRequestsIndexLazyRouteImport = createFileRoute(
-  '/_user/admin/$lang/requests/',
-)()
+const UserSearchIndexLazyRouteImport = createFileRoute('/_user/search/')()
+const UserSearchTestLazyRouteImport = createFileRoute('/_user/search/test')()
 const UserAdminLangPhrasesIndexLazyRouteImport = createFileRoute(
   '/_user/admin/$lang/phrases/',
-)()
-const UserAdminLangRequestsIdLazyRouteImport = createFileRoute(
-  '/_user/admin/$lang/requests/$id',
 )()
 const UserAdminLangPhrasesIdLazyRouteImport = createFileRoute(
   '/_user/admin/$lang/phrases/$id',
 )()
+const UserAdminLangRequestsIndexLazyRouteImport = createFileRoute(
+  '/_user/admin/$lang/requests/',
+)()
+const UserAdminLangRequestsIdLazyRouteImport = createFileRoute(
+  '/_user/admin/$lang/requests/$id',
+)()
 
-const ThemesLazyRoute = ThemesLazyRouteImport.update({
-  id: '/themes',
-  path: '/themes',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
-} as any).lazy(() => import('./routes/themes.lazy').then((d) => d.Route))
-const RequestRemovalLazyRoute = RequestRemovalLazyRouteImport.update({
-  id: '/request-removal',
-  path: '/request-removal',
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/_auth',
   getParentRoute: () => rootRouteImport,
-} as any).lazy(() =>
-  import('./routes/request-removal.lazy').then((d) => d.Route),
-)
-const PrivacyPolicyLazyRoute = PrivacyPolicyLazyRouteImport.update({
-  id: '/privacy-policy',
-  path: '/privacy-policy',
-  getParentRoute: () => rootRouteImport,
-} as any).lazy(() =>
-  import('./routes/privacy-policy.lazy').then((d) => d.Route),
-)
-const MicrocopyLazyRoute = MicrocopyLazyRouteImport.update({
-  id: '/microcopy',
-  path: '/microcopy',
-  getParentRoute: () => rootRouteImport,
-} as any).lazy(() => import('./routes/microcopy.lazy').then((d) => d.Route))
-const FsrsLazyRoute = FsrsLazyRouteImport.update({
-  id: '/fsrs',
-  path: '/fsrs',
-  getParentRoute: () => rootRouteImport,
-} as any).lazy(() => import('./routes/fsrs.lazy').then((d) => d.Route))
-const ComponentsLazyRoute = ComponentsLazyRouteImport.update({
-  id: '/components',
-  path: '/components',
-  getParentRoute: () => rootRouteImport,
-} as any).lazy(() => import('./routes/components.lazy').then((d) => d.Route))
-const CoachRoute = CoachRouteImport.update({
-  id: '/coach',
-  path: '/coach',
+} as any)
+const UserRoute = UserRouteImport.update({
+  id: '/_user',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChatsRoute = ChatsRouteImport.update({
@@ -153,114 +128,48 @@ const ChatsRoute = ChatsRouteImport.update({
   path: '/chats',
   getParentRoute: () => rootRouteImport,
 } as any)
-const UserRoute = UserRouteImport.update({
-  id: '/_user',
+const CoachRoute = CoachRouteImport.update({
+  id: '/coach',
+  path: '/coach',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthRoute = AuthRouteImport.update({
-  id: '/_auth',
+const ComponentsLazyRoute = ComponentsLazyRouteImport.update({
+  id: '/components',
+  path: '/components',
   getParentRoute: () => rootRouteImport,
-} as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+} as any).lazy(() => import('./routes/components.lazy').then((d) => d.Route))
+const FsrsLazyRoute = FsrsLazyRouteImport.update({
+  id: '/fsrs',
+  path: '/fsrs',
   getParentRoute: () => rootRouteImport,
-} as any)
-const ThemesIndexLazyRoute = ThemesIndexLazyRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => ThemesLazyRoute,
-} as any).lazy(() => import('./routes/themes.index.lazy').then((d) => d.Route))
-const CoachIndexLazyRoute = CoachIndexLazyRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => CoachRoute,
-} as any).lazy(() => import('./routes/coach.index.lazy').then((d) => d.Route))
-const ChatsIndexLazyRoute = ChatsIndexLazyRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => ChatsRoute,
-} as any).lazy(() => import('./routes/chats.index.lazy').then((d) => d.Route))
-const ThemesTypographyLazyRoute = ThemesTypographyLazyRouteImport.update({
-  id: '/typography',
-  path: '/typography',
-  getParentRoute: () => ThemesLazyRoute,
+} as any).lazy(() => import('./routes/fsrs.lazy').then((d) => d.Route))
+const MicrocopyLazyRoute = MicrocopyLazyRouteImport.update({
+  id: '/microcopy',
+  path: '/microcopy',
+  getParentRoute: () => rootRouteImport,
+} as any).lazy(() => import('./routes/microcopy.lazy').then((d) => d.Route))
+const PrivacyPolicyLazyRoute = PrivacyPolicyLazyRouteImport.update({
+  id: '/privacy-policy',
+  path: '/privacy-policy',
+  getParentRoute: () => rootRouteImport,
 } as any).lazy(() =>
-  import('./routes/themes.typography.lazy').then((d) => d.Route),
+  import('./routes/privacy-policy.lazy').then((d) => d.Route),
 )
-const ThemesChatLazyRoute = ThemesChatLazyRouteImport.update({
-  id: '/chat',
-  path: '/chat',
-  getParentRoute: () => ThemesLazyRoute,
-} as any).lazy(() => import('./routes/themes.chat.lazy').then((d) => d.Route))
-const ChatsLangLazyRoute = ChatsLangLazyRouteImport.update({
-  id: '/$lang',
-  path: '/$lang',
-  getParentRoute: () => ChatsRoute,
-} as any).lazy(() => import('./routes/chats.$lang.lazy').then((d) => d.Route))
-const UserAdminLazyRoute = UserAdminLazyRouteImport.update({
-  id: '/admin',
-  path: '/admin',
-  getParentRoute: () => UserRoute,
-} as any).lazy(() => import('./routes/_user/admin.lazy').then((d) => d.Route))
-const CoachLangRoute = CoachLangRouteImport.update({
-  id: '/$lang',
-  path: '/$lang',
-  getParentRoute: () => CoachRoute,
-} as any).lazy(() => import('./routes/coach.$lang.lazy').then((d) => d.Route))
-const UserWelcomeRoute = UserWelcomeRouteImport.update({
-  id: '/welcome',
-  path: '/welcome',
-  getParentRoute: () => UserRoute,
-} as any)
-const UserSearchRoute = UserSearchRouteImport.update({
-  id: '/search',
-  path: '/search',
-  getParentRoute: () => UserRoute,
-} as any)
-const UserProfileRoute = UserProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => UserRoute,
-} as any)
-const UserNotificationsRoute = UserNotificationsRouteImport.update({
-  id: '/notifications',
-  path: '/notifications',
-  getParentRoute: () => UserRoute,
-} as any)
-const UserLearnRoute = UserLearnRouteImport.update({
-  id: '/learn',
-  path: '/learn',
-  getParentRoute: () => UserRoute,
-} as any)
-const UserGettingStartedRoute = UserGettingStartedRouteImport.update({
-  id: '/getting-started',
-  path: '/getting-started',
-  getParentRoute: () => UserRoute,
-} as any)
-const UserFriendsRoute = UserFriendsRouteImport.update({
-  id: '/friends',
-  path: '/friends',
-  getParentRoute: () => UserRoute,
-} as any)
-const UserBrowseRoute = UserBrowseRouteImport.update({
-  id: '/browse',
-  path: '/browse',
-  getParentRoute: () => UserRoute,
-} as any)
-const UserAcceptInviteRoute = UserAcceptInviteRouteImport.update({
-  id: '/accept-invite',
-  path: '/accept-invite',
-  getParentRoute: () => UserRoute,
-} as any)
-const AuthSignupRoute = AuthSignupRouteImport.update({
-  id: '/signup',
-  path: '/signup',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthSetNewPasswordRoute = AuthSetNewPasswordRouteImport.update({
-  id: '/set-new-password',
-  path: '/set-new-password',
+const RequestRemovalLazyRoute = RequestRemovalLazyRouteImport.update({
+  id: '/request-removal',
+  path: '/request-removal',
+  getParentRoute: () => rootRouteImport,
+} as any).lazy(() =>
+  import('./routes/request-removal.lazy').then((d) => d.Route),
+)
+const ThemesLazyRoute = ThemesLazyRouteImport.update({
+  id: '/themes',
+  path: '/themes',
+  getParentRoute: () => rootRouteImport,
+} as any).lazy(() => import('./routes/themes.lazy').then((d) => d.Route))
+const AuthForgotPasswordRoute = AuthForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthLoginRoute = AuthLoginRouteImport.update({
@@ -268,129 +177,114 @@ const AuthLoginRoute = AuthLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => AuthRoute,
 } as any)
-const AuthForgotPasswordRoute = AuthForgotPasswordRouteImport.update({
-  id: '/forgot-password',
-  path: '/forgot-password',
+const AuthSetNewPasswordRoute = AuthSetNewPasswordRouteImport.update({
+  id: '/set-new-password',
+  path: '/set-new-password',
   getParentRoute: () => AuthRoute,
 } as any)
-const UserSearchIndexLazyRoute = UserSearchIndexLazyRouteImport.update({
+const AuthSignupRoute = AuthSignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
+  getParentRoute: () => AuthRoute,
+} as any)
+const UserAcceptInviteRoute = UserAcceptInviteRouteImport.update({
+  id: '/accept-invite',
+  path: '/accept-invite',
+  getParentRoute: () => UserRoute,
+} as any)
+const UserAdminLazyRoute = UserAdminLazyRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => UserRoute,
+} as any).lazy(() => import('./routes/_user/admin.lazy').then((d) => d.Route))
+const UserBrowseRoute = UserBrowseRouteImport.update({
+  id: '/browse',
+  path: '/browse',
+  getParentRoute: () => UserRoute,
+} as any)
+const UserFeedbackRoute = UserFeedbackRouteImport.update({
+  id: '/feedback',
+  path: '/feedback',
+  getParentRoute: () => UserRoute,
+} as any)
+const UserFriendsRoute = UserFriendsRouteImport.update({
+  id: '/friends',
+  path: '/friends',
+  getParentRoute: () => UserRoute,
+} as any)
+const UserGettingStartedRoute = UserGettingStartedRouteImport.update({
+  id: '/getting-started',
+  path: '/getting-started',
+  getParentRoute: () => UserRoute,
+} as any)
+const UserLearnRoute = UserLearnRouteImport.update({
+  id: '/learn',
+  path: '/learn',
+  getParentRoute: () => UserRoute,
+} as any)
+const UserNotificationsRoute = UserNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => UserRoute,
+} as any)
+const UserProfileRoute = UserProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => UserRoute,
+} as any)
+const UserSearchRoute = UserSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => UserRoute,
+} as any)
+const UserWelcomeRoute = UserWelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => UserRoute,
+} as any)
+const ChatsIndexLazyRoute = ChatsIndexLazyRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => UserSearchRoute,
+  getParentRoute: () => ChatsRoute,
+} as any).lazy(() => import('./routes/chats.index.lazy').then((d) => d.Route))
+const ChatsLangLazyRoute = ChatsLangLazyRouteImport.update({
+  id: '/$lang',
+  path: '/$lang',
+  getParentRoute: () => ChatsRoute,
+} as any).lazy(() => import('./routes/chats.$lang.lazy').then((d) => d.Route))
+const CoachIndexLazyRoute = CoachIndexLazyRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => CoachRoute,
+} as any).lazy(() => import('./routes/coach.index.lazy').then((d) => d.Route))
+const CoachLangRoute = CoachLangRouteImport.update({
+  id: '/$lang',
+  path: '/$lang',
+  getParentRoute: () => CoachRoute,
+} as any).lazy(() => import('./routes/coach.$lang.lazy').then((d) => d.Route))
+const ThemesIndexLazyRoute = ThemesIndexLazyRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ThemesLazyRoute,
+} as any).lazy(() => import('./routes/themes.index.lazy').then((d) => d.Route))
+const ThemesChatLazyRoute = ThemesChatLazyRouteImport.update({
+  id: '/chat',
+  path: '/chat',
+  getParentRoute: () => ThemesLazyRoute,
+} as any).lazy(() => import('./routes/themes.chat.lazy').then((d) => d.Route))
+const ThemesTypographyLazyRoute = ThemesTypographyLazyRouteImport.update({
+  id: '/typography',
+  path: '/typography',
+  getParentRoute: () => ThemesLazyRoute,
 } as any).lazy(() =>
-  import('./routes/_user/search.index.lazy').then((d) => d.Route),
+  import('./routes/themes.typography.lazy').then((d) => d.Route),
 )
-const UserProfileIndexRoute = UserProfileIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => UserProfileRoute,
-} as any)
-const UserLearnIndexRoute = UserLearnIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => UserLearnRoute,
-} as any)
-const UserFriendsIndexRoute = UserFriendsIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => UserFriendsRoute,
-} as any)
-const UserBrowseIndexRoute = UserBrowseIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => UserBrowseRoute,
-} as any)
 const UserAdminIndexRoute = UserAdminIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => UserAdminLazyRoute,
 } as any).lazy(() =>
   import('./routes/_user/admin/index.lazy').then((d) => d.Route),
-)
-const UserSearchTestLazyRoute = UserSearchTestLazyRouteImport.update({
-  id: '/test',
-  path: '/test',
-  getParentRoute: () => UserSearchRoute,
-} as any).lazy(() =>
-  import('./routes/_user/search.test.lazy').then((d) => d.Route),
-)
-const UserFriendsInviteLazyRoute = UserFriendsInviteLazyRouteImport.update({
-  id: '/invite',
-  path: '/invite',
-  getParentRoute: () => UserFriendsRoute,
-} as any).lazy(() =>
-  import('./routes/_user/friends/invite.lazy').then((d) => d.Route),
-)
-const UserProfileChangePasswordRoute =
-  UserProfileChangePasswordRouteImport.update({
-    id: '/change-password',
-    path: '/change-password',
-    getParentRoute: () => UserProfileRoute,
-  } as any)
-const UserProfileChangeEmailConfirmRoute =
-  UserProfileChangeEmailConfirmRouteImport.update({
-    id: '/change-email-confirm',
-    path: '/change-email-confirm',
-    getParentRoute: () => UserProfileRoute,
-  } as any)
-const UserProfileChangeEmailRoute = UserProfileChangeEmailRouteImport.update({
-  id: '/change-email',
-  path: '/change-email',
-  getParentRoute: () => UserProfileRoute,
-} as any)
-const UserLearnContributionsRoute = UserLearnContributionsRouteImport.update({
-  id: '/contributions',
-  path: '/contributions',
-  getParentRoute: () => UserLearnRoute,
-} as any)
-const UserLearnArchivedRoute = UserLearnArchivedRouteImport.update({
-  id: '/archived',
-  path: '/archived',
-  getParentRoute: () => UserLearnRoute,
-} as any)
-const UserLearnAddDeckRoute = UserLearnAddDeckRouteImport.update({
-  id: '/add-deck',
-  path: '/add-deck',
-  getParentRoute: () => UserLearnRoute,
-} as any)
-const UserLearnLangRoute = UserLearnLangRouteImport.update({
-  id: '/$lang',
-  path: '/$lang',
-  getParentRoute: () => UserLearnRoute,
-} as any)
-const UserFriendsChatsRoute = UserFriendsChatsRouteImport.update({
-  id: '/chats',
-  path: '/chats',
-  getParentRoute: () => UserFriendsRoute,
-} as any)
-const UserFriendsUidRoute = UserFriendsUidRouteImport.update({
-  id: '/$uid',
-  path: '/$uid',
-  getParentRoute: () => UserFriendsRoute,
-} as any)
-const UserBrowseChartsRoute = UserBrowseChartsRouteImport.update({
-  id: '/charts',
-  path: '/charts',
-  getParentRoute: () => UserBrowseRoute,
-} as any)
-const UserBrowseLangRoute = UserBrowseLangRouteImport.update({
-  id: '/$lang',
-  path: '/$lang',
-  getParentRoute: () => UserBrowseRoute,
-} as any)
-const UserAdminRoutesRoute = UserAdminRoutesRouteImport.update({
-  id: '/routes',
-  path: '/routes',
-  getParentRoute: () => UserAdminLazyRoute,
-} as any).lazy(() =>
-  import('./routes/_user/admin/routes.lazy').then((d) => d.Route),
-)
-const UserAdminMessagesRoute = UserAdminMessagesRouteImport.update({
-  id: '/messages',
-  path: '/messages',
-  getParentRoute: () => UserAdminLazyRoute,
-} as any).lazy(() =>
-  import('./routes/_user/admin/messages.lazy').then((d) => d.Route),
 )
 const UserAdminLangRoute = UserAdminLangRouteImport.update({
   id: '/$lang',
@@ -399,82 +293,129 @@ const UserAdminLangRoute = UserAdminLangRouteImport.update({
 } as any).lazy(() =>
   import('./routes/_user/admin/$lang.lazy').then((d) => d.Route),
 )
-const UserLearnLangIndexRoute = UserLearnLangIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => UserLearnLangRoute,
-} as any)
-const UserFriendsChatsIndexRoute = UserFriendsChatsIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => UserFriendsChatsRoute,
-} as any)
-const UserAdminMessagesIndexRoute = UserAdminMessagesIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => UserAdminMessagesRoute,
+const UserAdminMessagesRoute = UserAdminMessagesRouteImport.update({
+  id: '/messages',
+  path: '/messages',
+  getParentRoute: () => UserAdminLazyRoute,
 } as any).lazy(() =>
-  import('./routes/_user/admin/messages.index.lazy').then((d) => d.Route),
+  import('./routes/_user/admin/messages.lazy').then((d) => d.Route),
+)
+const UserAdminRoutesRoute = UserAdminRoutesRouteImport.update({
+  id: '/routes',
+  path: '/routes',
+  getParentRoute: () => UserAdminLazyRoute,
+} as any).lazy(() =>
+  import('./routes/_user/admin/routes.lazy').then((d) => d.Route),
+)
+const UserBrowseIndexRoute = UserBrowseIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => UserBrowseRoute,
+} as any)
+const UserBrowseLangRoute = UserBrowseLangRouteImport.update({
+  id: '/$lang',
+  path: '/$lang',
+  getParentRoute: () => UserBrowseRoute,
+} as any)
+const UserBrowseChartsRoute = UserBrowseChartsRouteImport.update({
+  id: '/charts',
+  path: '/charts',
+  getParentRoute: () => UserBrowseRoute,
+} as any)
+const UserFriendsIndexRoute = UserFriendsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => UserFriendsRoute,
+} as any)
+const UserFriendsUidRoute = UserFriendsUidRouteImport.update({
+  id: '/$uid',
+  path: '/$uid',
+  getParentRoute: () => UserFriendsRoute,
+} as any)
+const UserFriendsChatsRoute = UserFriendsChatsRouteImport.update({
+  id: '/chats',
+  path: '/chats',
+  getParentRoute: () => UserFriendsRoute,
+} as any)
+const UserFriendsInviteLazyRoute = UserFriendsInviteLazyRouteImport.update({
+  id: '/invite',
+  path: '/invite',
+  getParentRoute: () => UserFriendsRoute,
+} as any).lazy(() =>
+  import('./routes/_user/friends/invite.lazy').then((d) => d.Route),
+)
+const UserLearnIndexRoute = UserLearnIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => UserLearnRoute,
+} as any)
+const UserLearnLangRoute = UserLearnLangRouteImport.update({
+  id: '/$lang',
+  path: '/$lang',
+  getParentRoute: () => UserLearnRoute,
+} as any)
+const UserLearnAddDeckRoute = UserLearnAddDeckRouteImport.update({
+  id: '/add-deck',
+  path: '/add-deck',
+  getParentRoute: () => UserLearnRoute,
+} as any)
+const UserLearnArchivedRoute = UserLearnArchivedRouteImport.update({
+  id: '/archived',
+  path: '/archived',
+  getParentRoute: () => UserLearnRoute,
+} as any)
+const UserLearnContributionsRoute = UserLearnContributionsRouteImport.update({
+  id: '/contributions',
+  path: '/contributions',
+  getParentRoute: () => UserLearnRoute,
+} as any)
+const UserProfileIndexRoute = UserProfileIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => UserProfileRoute,
+} as any)
+const UserProfileChangeEmailRoute = UserProfileChangeEmailRouteImport.update({
+  id: '/change-email',
+  path: '/change-email',
+  getParentRoute: () => UserProfileRoute,
+} as any)
+const UserProfileChangeEmailConfirmRoute =
+  UserProfileChangeEmailConfirmRouteImport.update({
+    id: '/change-email-confirm',
+    path: '/change-email-confirm',
+    getParentRoute: () => UserProfileRoute,
+  } as any)
+const UserProfileChangePasswordRoute =
+  UserProfileChangePasswordRouteImport.update({
+    id: '/change-password',
+    path: '/change-password',
+    getParentRoute: () => UserProfileRoute,
+  } as any)
+const UserSearchIndexLazyRoute = UserSearchIndexLazyRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => UserSearchRoute,
+} as any).lazy(() =>
+  import('./routes/_user/search.index.lazy').then((d) => d.Route),
+)
+const UserSearchTestLazyRoute = UserSearchTestLazyRouteImport.update({
+  id: '/test',
+  path: '/test',
+  getParentRoute: () => UserSearchRoute,
+} as any).lazy(() =>
+  import('./routes/_user/search.test.lazy').then((d) => d.Route),
 )
 const UserAdminLangIndexRoute = UserAdminLangIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => UserAdminLangRoute,
 } as any)
-const UserLearnLangStatsRoute = UserLearnLangStatsRouteImport.update({
-  id: '/stats',
-  path: '/stats',
-  getParentRoute: () => UserLearnLangRoute,
-} as any)
-const UserLearnLangReviewRoute = UserLearnLangReviewRouteImport.update({
-  id: '/review',
-  path: '/review',
-  getParentRoute: () => UserLearnLangRoute,
-} as any)
-const UserLearnLangPlaylistsRoute = UserLearnLangPlaylistsRouteImport.update({
-  id: '/playlists',
-  path: '/playlists',
-  getParentRoute: () => UserLearnLangRoute,
-} as any)
-const UserLearnLangManageDeckRoute = UserLearnLangManageDeckRouteImport.update({
-  id: '/manage-deck',
-  path: '/manage-deck',
-  getParentRoute: () => UserLearnLangRoute,
-} as any)
-const UserLearnLangFeedRoute = UserLearnLangFeedRouteImport.update({
-  id: '/feed',
-  path: '/feed',
-  getParentRoute: () => UserLearnLangRoute,
-} as any)
-const UserLearnLangDeckSettingsRoute =
-  UserLearnLangDeckSettingsRouteImport.update({
-    id: '/deck-settings',
-    path: '/deck-settings',
-    getParentRoute: () => UserLearnLangRoute,
-  } as any)
-const UserLearnLangContributionsRoute =
-  UserLearnLangContributionsRouteImport.update({
-    id: '/contributions',
-    path: '/contributions',
-    getParentRoute: () => UserLearnLangRoute,
-  } as any)
-const UserLearnLangBulkAddRoute = UserLearnLangBulkAddRouteImport.update({
-  id: '/bulk-add',
-  path: '/bulk-add',
-  getParentRoute: () => UserLearnLangRoute,
-} as any)
-const UserFriendsChatsFriendUidRoute =
-  UserFriendsChatsFriendUidRouteImport.update({
-    id: '/$friendUid',
-    path: '/$friendUid',
-    getParentRoute: () => UserFriendsChatsRoute,
-  } as any)
-const UserAdminMessagesIdRoute = UserAdminMessagesIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => UserAdminMessagesRoute,
+const UserAdminLangPhrasesRoute = UserAdminLangPhrasesRouteImport.update({
+  id: '/phrases',
+  path: '/phrases',
+  getParentRoute: () => UserAdminLangRoute,
 } as any).lazy(() =>
-  import('./routes/_user/admin/messages.$id.lazy').then((d) => d.Route),
+  import('./routes/_user/admin/$lang.phrases.lazy').then((d) => d.Route),
 )
 const UserAdminLangRequestsRoute = UserAdminLangRequestsRouteImport.update({
   id: '/requests',
@@ -483,23 +424,78 @@ const UserAdminLangRequestsRoute = UserAdminLangRequestsRouteImport.update({
 } as any).lazy(() =>
   import('./routes/_user/admin/$lang.requests.lazy').then((d) => d.Route),
 )
-const UserAdminLangPhrasesRoute = UserAdminLangPhrasesRouteImport.update({
-  id: '/phrases',
-  path: '/phrases',
-  getParentRoute: () => UserAdminLangRoute,
+const UserAdminMessagesIndexRoute = UserAdminMessagesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => UserAdminMessagesRoute,
 } as any).lazy(() =>
-  import('./routes/_user/admin/$lang.phrases.lazy').then((d) => d.Route),
+  import('./routes/_user/admin/messages.index.lazy').then((d) => d.Route),
 )
-const UserAdminLangRequestsIndexLazyRoute =
-  UserAdminLangRequestsIndexLazyRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => UserAdminLangRequestsRoute,
-  } as any).lazy(() =>
-    import('./routes/_user/admin/$lang.requests.index.lazy').then(
-      (d) => d.Route,
-    ),
-  )
+const UserAdminMessagesIdRoute = UserAdminMessagesIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => UserAdminMessagesRoute,
+} as any).lazy(() =>
+  import('./routes/_user/admin/messages.$id.lazy').then((d) => d.Route),
+)
+const UserFriendsChatsIndexRoute = UserFriendsChatsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => UserFriendsChatsRoute,
+} as any)
+const UserFriendsChatsFriendUidRoute =
+  UserFriendsChatsFriendUidRouteImport.update({
+    id: '/$friendUid',
+    path: '/$friendUid',
+    getParentRoute: () => UserFriendsChatsRoute,
+  } as any)
+const UserLearnLangIndexRoute = UserLearnLangIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => UserLearnLangRoute,
+} as any)
+const UserLearnLangBulkAddRoute = UserLearnLangBulkAddRouteImport.update({
+  id: '/bulk-add',
+  path: '/bulk-add',
+  getParentRoute: () => UserLearnLangRoute,
+} as any)
+const UserLearnLangContributionsRoute =
+  UserLearnLangContributionsRouteImport.update({
+    id: '/contributions',
+    path: '/contributions',
+    getParentRoute: () => UserLearnLangRoute,
+  } as any)
+const UserLearnLangDeckSettingsRoute =
+  UserLearnLangDeckSettingsRouteImport.update({
+    id: '/deck-settings',
+    path: '/deck-settings',
+    getParentRoute: () => UserLearnLangRoute,
+  } as any)
+const UserLearnLangFeedRoute = UserLearnLangFeedRouteImport.update({
+  id: '/feed',
+  path: '/feed',
+  getParentRoute: () => UserLearnLangRoute,
+} as any)
+const UserLearnLangManageDeckRoute = UserLearnLangManageDeckRouteImport.update({
+  id: '/manage-deck',
+  path: '/manage-deck',
+  getParentRoute: () => UserLearnLangRoute,
+} as any)
+const UserLearnLangPlaylistsRoute = UserLearnLangPlaylistsRouteImport.update({
+  id: '/playlists',
+  path: '/playlists',
+  getParentRoute: () => UserLearnLangRoute,
+} as any)
+const UserLearnLangReviewRoute = UserLearnLangReviewRouteImport.update({
+  id: '/review',
+  path: '/review',
+  getParentRoute: () => UserLearnLangRoute,
+} as any)
+const UserLearnLangStatsRoute = UserLearnLangStatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
+  getParentRoute: () => UserLearnLangRoute,
+} as any)
 const UserAdminLangPhrasesIndexLazyRoute =
   UserAdminLangPhrasesIndexLazyRouteImport.update({
     id: '/',
@@ -510,32 +506,6 @@ const UserAdminLangPhrasesIndexLazyRoute =
       (d) => d.Route,
     ),
   )
-const UserLearnLangReviewIndexRoute =
-  UserLearnLangReviewIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => UserLearnLangReviewRoute,
-  } as any)
-const UserLearnLangRequestsIndexRoute =
-  UserLearnLangRequestsIndexRouteImport.update({
-    id: '/requests/',
-    path: '/requests/',
-    getParentRoute: () => UserLearnLangRoute,
-  } as any)
-const UserLearnLangPlaylistsIndexRoute =
-  UserLearnLangPlaylistsIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => UserLearnLangPlaylistsRoute,
-  } as any)
-const UserAdminLangRequestsIdLazyRoute =
-  UserAdminLangRequestsIdLazyRouteImport.update({
-    id: '/$id',
-    path: '/$id',
-    getParentRoute: () => UserAdminLangRequestsRoute,
-  } as any).lazy(() =>
-    import('./routes/_user/admin/$lang.requests.$id.lazy').then((d) => d.Route),
-  )
 const UserAdminLangPhrasesIdLazyRoute =
   UserAdminLangPhrasesIdLazyRouteImport.update({
     id: '/$id',
@@ -544,32 +514,44 @@ const UserAdminLangPhrasesIdLazyRoute =
   } as any).lazy(() =>
     import('./routes/_user/admin/$lang.phrases.$id.lazy').then((d) => d.Route),
   )
-const UserLearnLangReviewPreviewRoute =
-  UserLearnLangReviewPreviewRouteImport.update({
-    id: '/preview',
-    path: '/preview',
-    getParentRoute: () => UserLearnLangReviewRoute,
+const UserAdminLangRequestsIndexLazyRoute =
+  UserAdminLangRequestsIndexLazyRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => UserAdminLangRequestsRoute,
+  } as any).lazy(() =>
+    import('./routes/_user/admin/$lang.requests.index.lazy').then(
+      (d) => d.Route,
+    ),
+  )
+const UserAdminLangRequestsIdLazyRoute =
+  UserAdminLangRequestsIdLazyRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => UserAdminLangRequestsRoute,
+  } as any).lazy(() =>
+    import('./routes/_user/admin/$lang.requests.$id.lazy').then((d) => d.Route),
+  )
+const UserFriendsChatsFriendUidRecommendRoute =
+  UserFriendsChatsFriendUidRecommendRouteImport.update({
+    id: '/recommend',
+    path: '/recommend',
+    getParentRoute: () => UserFriendsChatsFriendUidRoute,
   } as any)
-const UserLearnLangReviewGoRoute = UserLearnLangReviewGoRouteImport.update({
-  id: '/go',
-  path: '/go',
-  getParentRoute: () => UserLearnLangReviewRoute,
-} as any)
-const UserLearnLangRequestsNewRoute =
-  UserLearnLangRequestsNewRouteImport.update({
-    id: '/requests/new',
-    path: '/requests/new',
-    getParentRoute: () => UserLearnLangRoute,
-  } as any)
-const UserLearnLangRequestsIdRoute = UserLearnLangRequestsIdRouteImport.update({
-  id: '/requests/$id',
-  path: '/requests/$id',
+const UserLearnLangPhrasesIdRoute = UserLearnLangPhrasesIdRouteImport.update({
+  id: '/phrases/$id',
+  path: '/phrases/$id',
   getParentRoute: () => UserLearnLangRoute,
 } as any)
-const UserLearnLangPlaylistsNewRoute =
-  UserLearnLangPlaylistsNewRouteImport.update({
-    id: '/new',
-    path: '/new',
+const UserLearnLangPhrasesNewRoute = UserLearnLangPhrasesNewRouteImport.update({
+  id: '/phrases/new',
+  path: '/phrases/new',
+  getParentRoute: () => UserLearnLangRoute,
+} as any)
+const UserLearnLangPlaylistsIndexRoute =
+  UserLearnLangPlaylistsIndexRouteImport.update({
+    id: '/',
+    path: '/',
     getParentRoute: () => UserLearnLangPlaylistsRoute,
   } as any)
 const UserLearnLangPlaylistsPlaylistIdRoute =
@@ -578,21 +560,45 @@ const UserLearnLangPlaylistsPlaylistIdRoute =
     path: '/$playlistId',
     getParentRoute: () => UserLearnLangPlaylistsRoute,
   } as any)
-const UserLearnLangPhrasesNewRoute = UserLearnLangPhrasesNewRouteImport.update({
-  id: '/phrases/new',
-  path: '/phrases/new',
+const UserLearnLangPlaylistsNewRoute =
+  UserLearnLangPlaylistsNewRouteImport.update({
+    id: '/new',
+    path: '/new',
+    getParentRoute: () => UserLearnLangPlaylistsRoute,
+  } as any)
+const UserLearnLangRequestsIndexRoute =
+  UserLearnLangRequestsIndexRouteImport.update({
+    id: '/requests/',
+    path: '/requests/',
+    getParentRoute: () => UserLearnLangRoute,
+  } as any)
+const UserLearnLangRequestsIdRoute = UserLearnLangRequestsIdRouteImport.update({
+  id: '/requests/$id',
+  path: '/requests/$id',
   getParentRoute: () => UserLearnLangRoute,
 } as any)
-const UserLearnLangPhrasesIdRoute = UserLearnLangPhrasesIdRouteImport.update({
-  id: '/phrases/$id',
-  path: '/phrases/$id',
-  getParentRoute: () => UserLearnLangRoute,
+const UserLearnLangRequestsNewRoute =
+  UserLearnLangRequestsNewRouteImport.update({
+    id: '/requests/new',
+    path: '/requests/new',
+    getParentRoute: () => UserLearnLangRoute,
+  } as any)
+const UserLearnLangReviewIndexRoute =
+  UserLearnLangReviewIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => UserLearnLangReviewRoute,
+  } as any)
+const UserLearnLangReviewGoRoute = UserLearnLangReviewGoRouteImport.update({
+  id: '/go',
+  path: '/go',
+  getParentRoute: () => UserLearnLangReviewRoute,
 } as any)
-const UserFriendsChatsFriendUidRecommendRoute =
-  UserFriendsChatsFriendUidRecommendRouteImport.update({
-    id: '/recommend',
-    path: '/recommend',
-    getParentRoute: () => UserFriendsChatsFriendUidRoute,
+const UserLearnLangReviewPreviewRoute =
+  UserLearnLangReviewPreviewRouteImport.update({
+    id: '/preview',
+    path: '/preview',
+    getParentRoute: () => UserLearnLangReviewRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -611,6 +617,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof AuthSignupRoute
   '/accept-invite': typeof UserAcceptInviteRoute
   '/browse': typeof UserBrowseRouteWithChildren
+  '/feedback': typeof UserFeedbackRoute
   '/friends': typeof UserFriendsRouteWithChildren
   '/getting-started': typeof UserGettingStartedRoute
   '/learn': typeof UserLearnRouteWithChildren
@@ -693,6 +700,7 @@ export interface FileRoutesByTo {
   '/set-new-password': typeof AuthSetNewPasswordRoute
   '/signup': typeof AuthSignupRoute
   '/accept-invite': typeof UserAcceptInviteRoute
+  '/feedback': typeof UserFeedbackRoute
   '/getting-started': typeof UserGettingStartedRoute
   '/notifications': typeof UserNotificationsRoute
   '/welcome': typeof UserWelcomeRoute
@@ -769,6 +777,7 @@ export interface FileRoutesById {
   '/_auth/signup': typeof AuthSignupRoute
   '/_user/accept-invite': typeof UserAcceptInviteRoute
   '/_user/browse': typeof UserBrowseRouteWithChildren
+  '/_user/feedback': typeof UserFeedbackRoute
   '/_user/friends': typeof UserFriendsRouteWithChildren
   '/_user/getting-started': typeof UserGettingStartedRoute
   '/_user/learn': typeof UserLearnRouteWithChildren
@@ -857,6 +866,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/accept-invite'
     | '/browse'
+    | '/feedback'
     | '/friends'
     | '/getting-started'
     | '/learn'
@@ -939,6 +949,7 @@ export interface FileRouteTypes {
     | '/set-new-password'
     | '/signup'
     | '/accept-invite'
+    | '/feedback'
     | '/getting-started'
     | '/notifications'
     | '/welcome'
@@ -1014,6 +1025,7 @@ export interface FileRouteTypes {
     | '/_auth/signup'
     | '/_user/accept-invite'
     | '/_user/browse'
+    | '/_user/feedback'
     | '/_user/friends'
     | '/_user/getting-started'
     | '/_user/learn'
@@ -1101,67 +1113,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/themes': {
-      id: '/themes'
-      path: '/themes'
-      fullPath: '/themes'
-      preLoaderRoute: typeof ThemesLazyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/request-removal': {
-      id: '/request-removal'
-      path: '/request-removal'
-      fullPath: '/request-removal'
-      preLoaderRoute: typeof RequestRemovalLazyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy-policy': {
-      id: '/privacy-policy'
-      path: '/privacy-policy'
-      fullPath: '/privacy-policy'
-      preLoaderRoute: typeof PrivacyPolicyLazyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/microcopy': {
-      id: '/microcopy'
-      path: '/microcopy'
-      fullPath: '/microcopy'
-      preLoaderRoute: typeof MicrocopyLazyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/fsrs': {
-      id: '/fsrs'
-      path: '/fsrs'
-      fullPath: '/fsrs'
-      preLoaderRoute: typeof FsrsLazyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/components': {
-      id: '/components'
-      path: '/components'
-      fullPath: '/components'
-      preLoaderRoute: typeof ComponentsLazyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/coach': {
-      id: '/coach'
-      path: '/coach'
-      fullPath: '/coach'
-      preLoaderRoute: typeof CoachRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/chats': {
-      id: '/chats'
-      path: '/chats'
-      fullPath: '/chats'
-      preLoaderRoute: typeof ChatsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_user': {
-      id: '/_user'
-      path: ''
+    '/': {
+      id: '/'
+      path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof UserRouteImport
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth': {
@@ -1171,144 +1127,74 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
+    '/_user': {
+      id: '/_user'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof UserRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/themes/': {
-      id: '/themes/'
-      path: '/'
-      fullPath: '/themes/'
-      preLoaderRoute: typeof ThemesIndexLazyRouteImport
-      parentRoute: typeof ThemesLazyRoute
+    '/chats': {
+      id: '/chats'
+      path: '/chats'
+      fullPath: '/chats'
+      preLoaderRoute: typeof ChatsRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/coach/': {
-      id: '/coach/'
-      path: '/'
-      fullPath: '/coach/'
-      preLoaderRoute: typeof CoachIndexLazyRouteImport
-      parentRoute: typeof CoachRoute
+    '/coach': {
+      id: '/coach'
+      path: '/coach'
+      fullPath: '/coach'
+      preLoaderRoute: typeof CoachRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/chats/': {
-      id: '/chats/'
-      path: '/'
-      fullPath: '/chats/'
-      preLoaderRoute: typeof ChatsIndexLazyRouteImport
-      parentRoute: typeof ChatsRoute
+    '/components': {
+      id: '/components'
+      path: '/components'
+      fullPath: '/components'
+      preLoaderRoute: typeof ComponentsLazyRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/themes/typography': {
-      id: '/themes/typography'
-      path: '/typography'
-      fullPath: '/themes/typography'
-      preLoaderRoute: typeof ThemesTypographyLazyRouteImport
-      parentRoute: typeof ThemesLazyRoute
+    '/fsrs': {
+      id: '/fsrs'
+      path: '/fsrs'
+      fullPath: '/fsrs'
+      preLoaderRoute: typeof FsrsLazyRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/themes/chat': {
-      id: '/themes/chat'
-      path: '/chat'
-      fullPath: '/themes/chat'
-      preLoaderRoute: typeof ThemesChatLazyRouteImport
-      parentRoute: typeof ThemesLazyRoute
+    '/microcopy': {
+      id: '/microcopy'
+      path: '/microcopy'
+      fullPath: '/microcopy'
+      preLoaderRoute: typeof MicrocopyLazyRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/chats/$lang': {
-      id: '/chats/$lang'
-      path: '/$lang'
-      fullPath: '/chats/$lang'
-      preLoaderRoute: typeof ChatsLangLazyRouteImport
-      parentRoute: typeof ChatsRoute
+    '/privacy-policy': {
+      id: '/privacy-policy'
+      path: '/privacy-policy'
+      fullPath: '/privacy-policy'
+      preLoaderRoute: typeof PrivacyPolicyLazyRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_user/admin': {
-      id: '/_user/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof UserAdminLazyRouteImport
-      parentRoute: typeof UserRoute
+    '/request-removal': {
+      id: '/request-removal'
+      path: '/request-removal'
+      fullPath: '/request-removal'
+      preLoaderRoute: typeof RequestRemovalLazyRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/coach/$lang': {
-      id: '/coach/$lang'
-      path: '/$lang'
-      fullPath: '/coach/$lang'
-      preLoaderRoute: typeof CoachLangRouteImport
-      parentRoute: typeof CoachRoute
+    '/themes': {
+      id: '/themes'
+      path: '/themes'
+      fullPath: '/themes'
+      preLoaderRoute: typeof ThemesLazyRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_user/welcome': {
-      id: '/_user/welcome'
-      path: '/welcome'
-      fullPath: '/welcome'
-      preLoaderRoute: typeof UserWelcomeRouteImport
-      parentRoute: typeof UserRoute
-    }
-    '/_user/search': {
-      id: '/_user/search'
-      path: '/search'
-      fullPath: '/search'
-      preLoaderRoute: typeof UserSearchRouteImport
-      parentRoute: typeof UserRoute
-    }
-    '/_user/profile': {
-      id: '/_user/profile'
-      path: '/profile'
-      fullPath: '/profile'
-      preLoaderRoute: typeof UserProfileRouteImport
-      parentRoute: typeof UserRoute
-    }
-    '/_user/notifications': {
-      id: '/_user/notifications'
-      path: '/notifications'
-      fullPath: '/notifications'
-      preLoaderRoute: typeof UserNotificationsRouteImport
-      parentRoute: typeof UserRoute
-    }
-    '/_user/learn': {
-      id: '/_user/learn'
-      path: '/learn'
-      fullPath: '/learn'
-      preLoaderRoute: typeof UserLearnRouteImport
-      parentRoute: typeof UserRoute
-    }
-    '/_user/getting-started': {
-      id: '/_user/getting-started'
-      path: '/getting-started'
-      fullPath: '/getting-started'
-      preLoaderRoute: typeof UserGettingStartedRouteImport
-      parentRoute: typeof UserRoute
-    }
-    '/_user/friends': {
-      id: '/_user/friends'
-      path: '/friends'
-      fullPath: '/friends'
-      preLoaderRoute: typeof UserFriendsRouteImport
-      parentRoute: typeof UserRoute
-    }
-    '/_user/browse': {
-      id: '/_user/browse'
-      path: '/browse'
-      fullPath: '/browse'
-      preLoaderRoute: typeof UserBrowseRouteImport
-      parentRoute: typeof UserRoute
-    }
-    '/_user/accept-invite': {
-      id: '/_user/accept-invite'
-      path: '/accept-invite'
-      fullPath: '/accept-invite'
-      preLoaderRoute: typeof UserAcceptInviteRouteImport
-      parentRoute: typeof UserRoute
-    }
-    '/_auth/signup': {
-      id: '/_auth/signup'
-      path: '/signup'
-      fullPath: '/signup'
-      preLoaderRoute: typeof AuthSignupRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/set-new-password': {
-      id: '/_auth/set-new-password'
-      path: '/set-new-password'
-      fullPath: '/set-new-password'
-      preLoaderRoute: typeof AuthSetNewPasswordRouteImport
+    '/_auth/forgot-password': {
+      id: '/_auth/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof AuthForgotPasswordRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/login': {
@@ -1318,158 +1204,151 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthLoginRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_auth/forgot-password': {
-      id: '/_auth/forgot-password'
-      path: '/forgot-password'
-      fullPath: '/forgot-password'
-      preLoaderRoute: typeof AuthForgotPasswordRouteImport
+    '/_auth/set-new-password': {
+      id: '/_auth/set-new-password'
+      path: '/set-new-password'
+      fullPath: '/set-new-password'
+      preLoaderRoute: typeof AuthSetNewPasswordRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_user/search/': {
-      id: '/_user/search/'
-      path: '/'
-      fullPath: '/search/'
-      preLoaderRoute: typeof UserSearchIndexLazyRouteImport
-      parentRoute: typeof UserSearchRoute
+    '/_auth/signup': {
+      id: '/_auth/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof AuthSignupRouteImport
+      parentRoute: typeof AuthRoute
     }
-    '/_user/profile/': {
-      id: '/_user/profile/'
-      path: '/'
-      fullPath: '/profile/'
-      preLoaderRoute: typeof UserProfileIndexRouteImport
-      parentRoute: typeof UserProfileRoute
+    '/_user/accept-invite': {
+      id: '/_user/accept-invite'
+      path: '/accept-invite'
+      fullPath: '/accept-invite'
+      preLoaderRoute: typeof UserAcceptInviteRouteImport
+      parentRoute: typeof UserRoute
     }
-    '/_user/learn/': {
-      id: '/_user/learn/'
-      path: '/'
-      fullPath: '/learn/'
-      preLoaderRoute: typeof UserLearnIndexRouteImport
-      parentRoute: typeof UserLearnRoute
+    '/_user/admin': {
+      id: '/_user/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof UserAdminLazyRouteImport
+      parentRoute: typeof UserRoute
     }
-    '/_user/friends/': {
-      id: '/_user/friends/'
-      path: '/'
-      fullPath: '/friends/'
-      preLoaderRoute: typeof UserFriendsIndexRouteImport
-      parentRoute: typeof UserFriendsRoute
+    '/_user/browse': {
+      id: '/_user/browse'
+      path: '/browse'
+      fullPath: '/browse'
+      preLoaderRoute: typeof UserBrowseRouteImport
+      parentRoute: typeof UserRoute
     }
-    '/_user/browse/': {
-      id: '/_user/browse/'
+    '/_user/feedback': {
+      id: '/_user/feedback'
+      path: '/feedback'
+      fullPath: '/feedback'
+      preLoaderRoute: typeof UserFeedbackRouteImport
+      parentRoute: typeof UserRoute
+    }
+    '/_user/friends': {
+      id: '/_user/friends'
+      path: '/friends'
+      fullPath: '/friends'
+      preLoaderRoute: typeof UserFriendsRouteImport
+      parentRoute: typeof UserRoute
+    }
+    '/_user/getting-started': {
+      id: '/_user/getting-started'
+      path: '/getting-started'
+      fullPath: '/getting-started'
+      preLoaderRoute: typeof UserGettingStartedRouteImport
+      parentRoute: typeof UserRoute
+    }
+    '/_user/learn': {
+      id: '/_user/learn'
+      path: '/learn'
+      fullPath: '/learn'
+      preLoaderRoute: typeof UserLearnRouteImport
+      parentRoute: typeof UserRoute
+    }
+    '/_user/notifications': {
+      id: '/_user/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof UserNotificationsRouteImport
+      parentRoute: typeof UserRoute
+    }
+    '/_user/profile': {
+      id: '/_user/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof UserProfileRouteImport
+      parentRoute: typeof UserRoute
+    }
+    '/_user/search': {
+      id: '/_user/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof UserSearchRouteImport
+      parentRoute: typeof UserRoute
+    }
+    '/_user/welcome': {
+      id: '/_user/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof UserWelcomeRouteImport
+      parentRoute: typeof UserRoute
+    }
+    '/chats/': {
+      id: '/chats/'
       path: '/'
-      fullPath: '/browse/'
-      preLoaderRoute: typeof UserBrowseIndexRouteImport
-      parentRoute: typeof UserBrowseRoute
+      fullPath: '/chats/'
+      preLoaderRoute: typeof ChatsIndexLazyRouteImport
+      parentRoute: typeof ChatsRoute
+    }
+    '/chats/$lang': {
+      id: '/chats/$lang'
+      path: '/$lang'
+      fullPath: '/chats/$lang'
+      preLoaderRoute: typeof ChatsLangLazyRouteImport
+      parentRoute: typeof ChatsRoute
+    }
+    '/coach/': {
+      id: '/coach/'
+      path: '/'
+      fullPath: '/coach/'
+      preLoaderRoute: typeof CoachIndexLazyRouteImport
+      parentRoute: typeof CoachRoute
+    }
+    '/coach/$lang': {
+      id: '/coach/$lang'
+      path: '/$lang'
+      fullPath: '/coach/$lang'
+      preLoaderRoute: typeof CoachLangRouteImport
+      parentRoute: typeof CoachRoute
+    }
+    '/themes/': {
+      id: '/themes/'
+      path: '/'
+      fullPath: '/themes/'
+      preLoaderRoute: typeof ThemesIndexLazyRouteImport
+      parentRoute: typeof ThemesLazyRoute
+    }
+    '/themes/chat': {
+      id: '/themes/chat'
+      path: '/chat'
+      fullPath: '/themes/chat'
+      preLoaderRoute: typeof ThemesChatLazyRouteImport
+      parentRoute: typeof ThemesLazyRoute
+    }
+    '/themes/typography': {
+      id: '/themes/typography'
+      path: '/typography'
+      fullPath: '/themes/typography'
+      preLoaderRoute: typeof ThemesTypographyLazyRouteImport
+      parentRoute: typeof ThemesLazyRoute
     }
     '/_user/admin/': {
       id: '/_user/admin/'
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof UserAdminIndexRouteImport
-      parentRoute: typeof UserAdminLazyRoute
-    }
-    '/_user/search/test': {
-      id: '/_user/search/test'
-      path: '/test'
-      fullPath: '/search/test'
-      preLoaderRoute: typeof UserSearchTestLazyRouteImport
-      parentRoute: typeof UserSearchRoute
-    }
-    '/_user/friends/invite': {
-      id: '/_user/friends/invite'
-      path: '/invite'
-      fullPath: '/friends/invite'
-      preLoaderRoute: typeof UserFriendsInviteLazyRouteImport
-      parentRoute: typeof UserFriendsRoute
-    }
-    '/_user/profile/change-password': {
-      id: '/_user/profile/change-password'
-      path: '/change-password'
-      fullPath: '/profile/change-password'
-      preLoaderRoute: typeof UserProfileChangePasswordRouteImport
-      parentRoute: typeof UserProfileRoute
-    }
-    '/_user/profile/change-email-confirm': {
-      id: '/_user/profile/change-email-confirm'
-      path: '/change-email-confirm'
-      fullPath: '/profile/change-email-confirm'
-      preLoaderRoute: typeof UserProfileChangeEmailConfirmRouteImport
-      parentRoute: typeof UserProfileRoute
-    }
-    '/_user/profile/change-email': {
-      id: '/_user/profile/change-email'
-      path: '/change-email'
-      fullPath: '/profile/change-email'
-      preLoaderRoute: typeof UserProfileChangeEmailRouteImport
-      parentRoute: typeof UserProfileRoute
-    }
-    '/_user/learn/contributions': {
-      id: '/_user/learn/contributions'
-      path: '/contributions'
-      fullPath: '/learn/contributions'
-      preLoaderRoute: typeof UserLearnContributionsRouteImport
-      parentRoute: typeof UserLearnRoute
-    }
-    '/_user/learn/archived': {
-      id: '/_user/learn/archived'
-      path: '/archived'
-      fullPath: '/learn/archived'
-      preLoaderRoute: typeof UserLearnArchivedRouteImport
-      parentRoute: typeof UserLearnRoute
-    }
-    '/_user/learn/add-deck': {
-      id: '/_user/learn/add-deck'
-      path: '/add-deck'
-      fullPath: '/learn/add-deck'
-      preLoaderRoute: typeof UserLearnAddDeckRouteImport
-      parentRoute: typeof UserLearnRoute
-    }
-    '/_user/learn/$lang': {
-      id: '/_user/learn/$lang'
-      path: '/$lang'
-      fullPath: '/learn/$lang'
-      preLoaderRoute: typeof UserLearnLangRouteImport
-      parentRoute: typeof UserLearnRoute
-    }
-    '/_user/friends/chats': {
-      id: '/_user/friends/chats'
-      path: '/chats'
-      fullPath: '/friends/chats'
-      preLoaderRoute: typeof UserFriendsChatsRouteImport
-      parentRoute: typeof UserFriendsRoute
-    }
-    '/_user/friends/$uid': {
-      id: '/_user/friends/$uid'
-      path: '/$uid'
-      fullPath: '/friends/$uid'
-      preLoaderRoute: typeof UserFriendsUidRouteImport
-      parentRoute: typeof UserFriendsRoute
-    }
-    '/_user/browse/charts': {
-      id: '/_user/browse/charts'
-      path: '/charts'
-      fullPath: '/browse/charts'
-      preLoaderRoute: typeof UserBrowseChartsRouteImport
-      parentRoute: typeof UserBrowseRoute
-    }
-    '/_user/browse/$lang': {
-      id: '/_user/browse/$lang'
-      path: '/$lang'
-      fullPath: '/browse/$lang'
-      preLoaderRoute: typeof UserBrowseLangRouteImport
-      parentRoute: typeof UserBrowseRoute
-    }
-    '/_user/admin/routes': {
-      id: '/_user/admin/routes'
-      path: '/routes'
-      fullPath: '/admin/routes'
-      preLoaderRoute: typeof UserAdminRoutesRouteImport
-      parentRoute: typeof UserAdminLazyRoute
-    }
-    '/_user/admin/messages': {
-      id: '/_user/admin/messages'
-      path: '/messages'
-      fullPath: '/admin/messages'
-      preLoaderRoute: typeof UserAdminMessagesRouteImport
       parentRoute: typeof UserAdminLazyRoute
     }
     '/_user/admin/$lang': {
@@ -1479,109 +1358,151 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UserAdminLangRouteImport
       parentRoute: typeof UserAdminLazyRoute
     }
-    '/_user/learn/$lang/': {
-      id: '/_user/learn/$lang/'
-      path: '/'
-      fullPath: '/learn/$lang/'
-      preLoaderRoute: typeof UserLearnLangIndexRouteImport
-      parentRoute: typeof UserLearnLangRoute
+    '/_user/admin/messages': {
+      id: '/_user/admin/messages'
+      path: '/messages'
+      fullPath: '/admin/messages'
+      preLoaderRoute: typeof UserAdminMessagesRouteImport
+      parentRoute: typeof UserAdminLazyRoute
     }
-    '/_user/friends/chats/': {
-      id: '/_user/friends/chats/'
-      path: '/'
-      fullPath: '/friends/chats/'
-      preLoaderRoute: typeof UserFriendsChatsIndexRouteImport
-      parentRoute: typeof UserFriendsChatsRoute
+    '/_user/admin/routes': {
+      id: '/_user/admin/routes'
+      path: '/routes'
+      fullPath: '/admin/routes'
+      preLoaderRoute: typeof UserAdminRoutesRouteImport
+      parentRoute: typeof UserAdminLazyRoute
     }
-    '/_user/admin/messages/': {
-      id: '/_user/admin/messages/'
+    '/_user/browse/': {
+      id: '/_user/browse/'
       path: '/'
-      fullPath: '/admin/messages/'
-      preLoaderRoute: typeof UserAdminMessagesIndexRouteImport
-      parentRoute: typeof UserAdminMessagesRoute
+      fullPath: '/browse/'
+      preLoaderRoute: typeof UserBrowseIndexRouteImport
+      parentRoute: typeof UserBrowseRoute
+    }
+    '/_user/browse/$lang': {
+      id: '/_user/browse/$lang'
+      path: '/$lang'
+      fullPath: '/browse/$lang'
+      preLoaderRoute: typeof UserBrowseLangRouteImport
+      parentRoute: typeof UserBrowseRoute
+    }
+    '/_user/browse/charts': {
+      id: '/_user/browse/charts'
+      path: '/charts'
+      fullPath: '/browse/charts'
+      preLoaderRoute: typeof UserBrowseChartsRouteImport
+      parentRoute: typeof UserBrowseRoute
+    }
+    '/_user/friends/': {
+      id: '/_user/friends/'
+      path: '/'
+      fullPath: '/friends/'
+      preLoaderRoute: typeof UserFriendsIndexRouteImport
+      parentRoute: typeof UserFriendsRoute
+    }
+    '/_user/friends/$uid': {
+      id: '/_user/friends/$uid'
+      path: '/$uid'
+      fullPath: '/friends/$uid'
+      preLoaderRoute: typeof UserFriendsUidRouteImport
+      parentRoute: typeof UserFriendsRoute
+    }
+    '/_user/friends/chats': {
+      id: '/_user/friends/chats'
+      path: '/chats'
+      fullPath: '/friends/chats'
+      preLoaderRoute: typeof UserFriendsChatsRouteImport
+      parentRoute: typeof UserFriendsRoute
+    }
+    '/_user/friends/invite': {
+      id: '/_user/friends/invite'
+      path: '/invite'
+      fullPath: '/friends/invite'
+      preLoaderRoute: typeof UserFriendsInviteLazyRouteImport
+      parentRoute: typeof UserFriendsRoute
+    }
+    '/_user/learn/': {
+      id: '/_user/learn/'
+      path: '/'
+      fullPath: '/learn/'
+      preLoaderRoute: typeof UserLearnIndexRouteImport
+      parentRoute: typeof UserLearnRoute
+    }
+    '/_user/learn/$lang': {
+      id: '/_user/learn/$lang'
+      path: '/$lang'
+      fullPath: '/learn/$lang'
+      preLoaderRoute: typeof UserLearnLangRouteImport
+      parentRoute: typeof UserLearnRoute
+    }
+    '/_user/learn/add-deck': {
+      id: '/_user/learn/add-deck'
+      path: '/add-deck'
+      fullPath: '/learn/add-deck'
+      preLoaderRoute: typeof UserLearnAddDeckRouteImport
+      parentRoute: typeof UserLearnRoute
+    }
+    '/_user/learn/archived': {
+      id: '/_user/learn/archived'
+      path: '/archived'
+      fullPath: '/learn/archived'
+      preLoaderRoute: typeof UserLearnArchivedRouteImport
+      parentRoute: typeof UserLearnRoute
+    }
+    '/_user/learn/contributions': {
+      id: '/_user/learn/contributions'
+      path: '/contributions'
+      fullPath: '/learn/contributions'
+      preLoaderRoute: typeof UserLearnContributionsRouteImport
+      parentRoute: typeof UserLearnRoute
+    }
+    '/_user/profile/': {
+      id: '/_user/profile/'
+      path: '/'
+      fullPath: '/profile/'
+      preLoaderRoute: typeof UserProfileIndexRouteImport
+      parentRoute: typeof UserProfileRoute
+    }
+    '/_user/profile/change-email': {
+      id: '/_user/profile/change-email'
+      path: '/change-email'
+      fullPath: '/profile/change-email'
+      preLoaderRoute: typeof UserProfileChangeEmailRouteImport
+      parentRoute: typeof UserProfileRoute
+    }
+    '/_user/profile/change-email-confirm': {
+      id: '/_user/profile/change-email-confirm'
+      path: '/change-email-confirm'
+      fullPath: '/profile/change-email-confirm'
+      preLoaderRoute: typeof UserProfileChangeEmailConfirmRouteImport
+      parentRoute: typeof UserProfileRoute
+    }
+    '/_user/profile/change-password': {
+      id: '/_user/profile/change-password'
+      path: '/change-password'
+      fullPath: '/profile/change-password'
+      preLoaderRoute: typeof UserProfileChangePasswordRouteImport
+      parentRoute: typeof UserProfileRoute
+    }
+    '/_user/search/': {
+      id: '/_user/search/'
+      path: '/'
+      fullPath: '/search/'
+      preLoaderRoute: typeof UserSearchIndexLazyRouteImport
+      parentRoute: typeof UserSearchRoute
+    }
+    '/_user/search/test': {
+      id: '/_user/search/test'
+      path: '/test'
+      fullPath: '/search/test'
+      preLoaderRoute: typeof UserSearchTestLazyRouteImport
+      parentRoute: typeof UserSearchRoute
     }
     '/_user/admin/$lang/': {
       id: '/_user/admin/$lang/'
       path: '/'
       fullPath: '/admin/$lang/'
       preLoaderRoute: typeof UserAdminLangIndexRouteImport
-      parentRoute: typeof UserAdminLangRoute
-    }
-    '/_user/learn/$lang/stats': {
-      id: '/_user/learn/$lang/stats'
-      path: '/stats'
-      fullPath: '/learn/$lang/stats'
-      preLoaderRoute: typeof UserLearnLangStatsRouteImport
-      parentRoute: typeof UserLearnLangRoute
-    }
-    '/_user/learn/$lang/review': {
-      id: '/_user/learn/$lang/review'
-      path: '/review'
-      fullPath: '/learn/$lang/review'
-      preLoaderRoute: typeof UserLearnLangReviewRouteImport
-      parentRoute: typeof UserLearnLangRoute
-    }
-    '/_user/learn/$lang/playlists': {
-      id: '/_user/learn/$lang/playlists'
-      path: '/playlists'
-      fullPath: '/learn/$lang/playlists'
-      preLoaderRoute: typeof UserLearnLangPlaylistsRouteImport
-      parentRoute: typeof UserLearnLangRoute
-    }
-    '/_user/learn/$lang/manage-deck': {
-      id: '/_user/learn/$lang/manage-deck'
-      path: '/manage-deck'
-      fullPath: '/learn/$lang/manage-deck'
-      preLoaderRoute: typeof UserLearnLangManageDeckRouteImport
-      parentRoute: typeof UserLearnLangRoute
-    }
-    '/_user/learn/$lang/feed': {
-      id: '/_user/learn/$lang/feed'
-      path: '/feed'
-      fullPath: '/learn/$lang/feed'
-      preLoaderRoute: typeof UserLearnLangFeedRouteImport
-      parentRoute: typeof UserLearnLangRoute
-    }
-    '/_user/learn/$lang/deck-settings': {
-      id: '/_user/learn/$lang/deck-settings'
-      path: '/deck-settings'
-      fullPath: '/learn/$lang/deck-settings'
-      preLoaderRoute: typeof UserLearnLangDeckSettingsRouteImport
-      parentRoute: typeof UserLearnLangRoute
-    }
-    '/_user/learn/$lang/contributions': {
-      id: '/_user/learn/$lang/contributions'
-      path: '/contributions'
-      fullPath: '/learn/$lang/contributions'
-      preLoaderRoute: typeof UserLearnLangContributionsRouteImport
-      parentRoute: typeof UserLearnLangRoute
-    }
-    '/_user/learn/$lang/bulk-add': {
-      id: '/_user/learn/$lang/bulk-add'
-      path: '/bulk-add'
-      fullPath: '/learn/$lang/bulk-add'
-      preLoaderRoute: typeof UserLearnLangBulkAddRouteImport
-      parentRoute: typeof UserLearnLangRoute
-    }
-    '/_user/friends/chats/$friendUid': {
-      id: '/_user/friends/chats/$friendUid'
-      path: '/$friendUid'
-      fullPath: '/friends/chats/$friendUid'
-      preLoaderRoute: typeof UserFriendsChatsFriendUidRouteImport
-      parentRoute: typeof UserFriendsChatsRoute
-    }
-    '/_user/admin/messages/$id': {
-      id: '/_user/admin/messages/$id'
-      path: '/$id'
-      fullPath: '/admin/messages/$id'
-      preLoaderRoute: typeof UserAdminMessagesIdRouteImport
-      parentRoute: typeof UserAdminMessagesRoute
-    }
-    '/_user/admin/$lang/requests': {
-      id: '/_user/admin/$lang/requests'
-      path: '/requests'
-      fullPath: '/admin/$lang/requests'
-      preLoaderRoute: typeof UserAdminLangRequestsRouteImport
       parentRoute: typeof UserAdminLangRoute
     }
     '/_user/admin/$lang/phrases': {
@@ -1591,12 +1512,103 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UserAdminLangPhrasesRouteImport
       parentRoute: typeof UserAdminLangRoute
     }
-    '/_user/admin/$lang/requests/': {
-      id: '/_user/admin/$lang/requests/'
+    '/_user/admin/$lang/requests': {
+      id: '/_user/admin/$lang/requests'
+      path: '/requests'
+      fullPath: '/admin/$lang/requests'
+      preLoaderRoute: typeof UserAdminLangRequestsRouteImport
+      parentRoute: typeof UserAdminLangRoute
+    }
+    '/_user/admin/messages/': {
+      id: '/_user/admin/messages/'
       path: '/'
-      fullPath: '/admin/$lang/requests/'
-      preLoaderRoute: typeof UserAdminLangRequestsIndexLazyRouteImport
-      parentRoute: typeof UserAdminLangRequestsRoute
+      fullPath: '/admin/messages/'
+      preLoaderRoute: typeof UserAdminMessagesIndexRouteImport
+      parentRoute: typeof UserAdminMessagesRoute
+    }
+    '/_user/admin/messages/$id': {
+      id: '/_user/admin/messages/$id'
+      path: '/$id'
+      fullPath: '/admin/messages/$id'
+      preLoaderRoute: typeof UserAdminMessagesIdRouteImport
+      parentRoute: typeof UserAdminMessagesRoute
+    }
+    '/_user/friends/chats/': {
+      id: '/_user/friends/chats/'
+      path: '/'
+      fullPath: '/friends/chats/'
+      preLoaderRoute: typeof UserFriendsChatsIndexRouteImport
+      parentRoute: typeof UserFriendsChatsRoute
+    }
+    '/_user/friends/chats/$friendUid': {
+      id: '/_user/friends/chats/$friendUid'
+      path: '/$friendUid'
+      fullPath: '/friends/chats/$friendUid'
+      preLoaderRoute: typeof UserFriendsChatsFriendUidRouteImport
+      parentRoute: typeof UserFriendsChatsRoute
+    }
+    '/_user/learn/$lang/': {
+      id: '/_user/learn/$lang/'
+      path: '/'
+      fullPath: '/learn/$lang/'
+      preLoaderRoute: typeof UserLearnLangIndexRouteImport
+      parentRoute: typeof UserLearnLangRoute
+    }
+    '/_user/learn/$lang/bulk-add': {
+      id: '/_user/learn/$lang/bulk-add'
+      path: '/bulk-add'
+      fullPath: '/learn/$lang/bulk-add'
+      preLoaderRoute: typeof UserLearnLangBulkAddRouteImport
+      parentRoute: typeof UserLearnLangRoute
+    }
+    '/_user/learn/$lang/contributions': {
+      id: '/_user/learn/$lang/contributions'
+      path: '/contributions'
+      fullPath: '/learn/$lang/contributions'
+      preLoaderRoute: typeof UserLearnLangContributionsRouteImport
+      parentRoute: typeof UserLearnLangRoute
+    }
+    '/_user/learn/$lang/deck-settings': {
+      id: '/_user/learn/$lang/deck-settings'
+      path: '/deck-settings'
+      fullPath: '/learn/$lang/deck-settings'
+      preLoaderRoute: typeof UserLearnLangDeckSettingsRouteImport
+      parentRoute: typeof UserLearnLangRoute
+    }
+    '/_user/learn/$lang/feed': {
+      id: '/_user/learn/$lang/feed'
+      path: '/feed'
+      fullPath: '/learn/$lang/feed'
+      preLoaderRoute: typeof UserLearnLangFeedRouteImport
+      parentRoute: typeof UserLearnLangRoute
+    }
+    '/_user/learn/$lang/manage-deck': {
+      id: '/_user/learn/$lang/manage-deck'
+      path: '/manage-deck'
+      fullPath: '/learn/$lang/manage-deck'
+      preLoaderRoute: typeof UserLearnLangManageDeckRouteImport
+      parentRoute: typeof UserLearnLangRoute
+    }
+    '/_user/learn/$lang/playlists': {
+      id: '/_user/learn/$lang/playlists'
+      path: '/playlists'
+      fullPath: '/learn/$lang/playlists'
+      preLoaderRoute: typeof UserLearnLangPlaylistsRouteImport
+      parentRoute: typeof UserLearnLangRoute
+    }
+    '/_user/learn/$lang/review': {
+      id: '/_user/learn/$lang/review'
+      path: '/review'
+      fullPath: '/learn/$lang/review'
+      preLoaderRoute: typeof UserLearnLangReviewRouteImport
+      parentRoute: typeof UserLearnLangRoute
+    }
+    '/_user/learn/$lang/stats': {
+      id: '/_user/learn/$lang/stats'
+      path: '/stats'
+      fullPath: '/learn/$lang/stats'
+      preLoaderRoute: typeof UserLearnLangStatsRouteImport
+      parentRoute: typeof UserLearnLangRoute
     }
     '/_user/admin/$lang/phrases/': {
       id: '/_user/admin/$lang/phrases/'
@@ -1605,18 +1617,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UserAdminLangPhrasesIndexLazyRouteImport
       parentRoute: typeof UserAdminLangPhrasesRoute
     }
-    '/_user/learn/$lang/review/': {
-      id: '/_user/learn/$lang/review/'
-      path: '/'
-      fullPath: '/learn/$lang/review/'
-      preLoaderRoute: typeof UserLearnLangReviewIndexRouteImport
-      parentRoute: typeof UserLearnLangReviewRoute
+    '/_user/admin/$lang/phrases/$id': {
+      id: '/_user/admin/$lang/phrases/$id'
+      path: '/$id'
+      fullPath: '/admin/$lang/phrases/$id'
+      preLoaderRoute: typeof UserAdminLangPhrasesIdLazyRouteImport
+      parentRoute: typeof UserAdminLangPhrasesRoute
     }
-    '/_user/learn/$lang/requests/': {
-      id: '/_user/learn/$lang/requests/'
-      path: '/requests'
-      fullPath: '/learn/$lang/requests/'
-      preLoaderRoute: typeof UserLearnLangRequestsIndexRouteImport
+    '/_user/admin/$lang/requests/': {
+      id: '/_user/admin/$lang/requests/'
+      path: '/'
+      fullPath: '/admin/$lang/requests/'
+      preLoaderRoute: typeof UserAdminLangRequestsIndexLazyRouteImport
+      parentRoute: typeof UserAdminLangRequestsRoute
+    }
+    '/_user/admin/$lang/requests/$id': {
+      id: '/_user/admin/$lang/requests/$id'
+      path: '/$id'
+      fullPath: '/admin/$lang/requests/$id'
+      preLoaderRoute: typeof UserAdminLangRequestsIdLazyRouteImport
+      parentRoute: typeof UserAdminLangRequestsRoute
+    }
+    '/_user/friends/chats/$friendUid/recommend': {
+      id: '/_user/friends/chats/$friendUid/recommend'
+      path: '/recommend'
+      fullPath: '/friends/chats/$friendUid/recommend'
+      preLoaderRoute: typeof UserFriendsChatsFriendUidRecommendRouteImport
+      parentRoute: typeof UserFriendsChatsFriendUidRoute
+    }
+    '/_user/learn/$lang/phrases/$id': {
+      id: '/_user/learn/$lang/phrases/$id'
+      path: '/phrases/$id'
+      fullPath: '/learn/$lang/phrases/$id'
+      preLoaderRoute: typeof UserLearnLangPhrasesIdRouteImport
+      parentRoute: typeof UserLearnLangRoute
+    }
+    '/_user/learn/$lang/phrases/new': {
+      id: '/_user/learn/$lang/phrases/new'
+      path: '/phrases/new'
+      fullPath: '/learn/$lang/phrases/new'
+      preLoaderRoute: typeof UserLearnLangPhrasesNewRouteImport
       parentRoute: typeof UserLearnLangRoute
     }
     '/_user/learn/$lang/playlists/': {
@@ -1626,39 +1666,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UserLearnLangPlaylistsIndexRouteImport
       parentRoute: typeof UserLearnLangPlaylistsRoute
     }
-    '/_user/admin/$lang/requests/$id': {
-      id: '/_user/admin/$lang/requests/$id'
-      path: '/$id'
-      fullPath: '/admin/$lang/requests/$id'
-      preLoaderRoute: typeof UserAdminLangRequestsIdLazyRouteImport
-      parentRoute: typeof UserAdminLangRequestsRoute
+    '/_user/learn/$lang/playlists/$playlistId': {
+      id: '/_user/learn/$lang/playlists/$playlistId'
+      path: '/$playlistId'
+      fullPath: '/learn/$lang/playlists/$playlistId'
+      preLoaderRoute: typeof UserLearnLangPlaylistsPlaylistIdRouteImport
+      parentRoute: typeof UserLearnLangPlaylistsRoute
     }
-    '/_user/admin/$lang/phrases/$id': {
-      id: '/_user/admin/$lang/phrases/$id'
-      path: '/$id'
-      fullPath: '/admin/$lang/phrases/$id'
-      preLoaderRoute: typeof UserAdminLangPhrasesIdLazyRouteImport
-      parentRoute: typeof UserAdminLangPhrasesRoute
+    '/_user/learn/$lang/playlists/new': {
+      id: '/_user/learn/$lang/playlists/new'
+      path: '/new'
+      fullPath: '/learn/$lang/playlists/new'
+      preLoaderRoute: typeof UserLearnLangPlaylistsNewRouteImport
+      parentRoute: typeof UserLearnLangPlaylistsRoute
     }
-    '/_user/learn/$lang/review/preview': {
-      id: '/_user/learn/$lang/review/preview'
-      path: '/preview'
-      fullPath: '/learn/$lang/review/preview'
-      preLoaderRoute: typeof UserLearnLangReviewPreviewRouteImport
-      parentRoute: typeof UserLearnLangReviewRoute
-    }
-    '/_user/learn/$lang/review/go': {
-      id: '/_user/learn/$lang/review/go'
-      path: '/go'
-      fullPath: '/learn/$lang/review/go'
-      preLoaderRoute: typeof UserLearnLangReviewGoRouteImport
-      parentRoute: typeof UserLearnLangReviewRoute
-    }
-    '/_user/learn/$lang/requests/new': {
-      id: '/_user/learn/$lang/requests/new'
-      path: '/requests/new'
-      fullPath: '/learn/$lang/requests/new'
-      preLoaderRoute: typeof UserLearnLangRequestsNewRouteImport
+    '/_user/learn/$lang/requests/': {
+      id: '/_user/learn/$lang/requests/'
+      path: '/requests'
+      fullPath: '/learn/$lang/requests/'
+      preLoaderRoute: typeof UserLearnLangRequestsIndexRouteImport
       parentRoute: typeof UserLearnLangRoute
     }
     '/_user/learn/$lang/requests/$id': {
@@ -1668,40 +1694,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UserLearnLangRequestsIdRouteImport
       parentRoute: typeof UserLearnLangRoute
     }
-    '/_user/learn/$lang/playlists/new': {
-      id: '/_user/learn/$lang/playlists/new'
-      path: '/new'
-      fullPath: '/learn/$lang/playlists/new'
-      preLoaderRoute: typeof UserLearnLangPlaylistsNewRouteImport
-      parentRoute: typeof UserLearnLangPlaylistsRoute
-    }
-    '/_user/learn/$lang/playlists/$playlistId': {
-      id: '/_user/learn/$lang/playlists/$playlistId'
-      path: '/$playlistId'
-      fullPath: '/learn/$lang/playlists/$playlistId'
-      preLoaderRoute: typeof UserLearnLangPlaylistsPlaylistIdRouteImport
-      parentRoute: typeof UserLearnLangPlaylistsRoute
-    }
-    '/_user/learn/$lang/phrases/new': {
-      id: '/_user/learn/$lang/phrases/new'
-      path: '/phrases/new'
-      fullPath: '/learn/$lang/phrases/new'
-      preLoaderRoute: typeof UserLearnLangPhrasesNewRouteImport
+    '/_user/learn/$lang/requests/new': {
+      id: '/_user/learn/$lang/requests/new'
+      path: '/requests/new'
+      fullPath: '/learn/$lang/requests/new'
+      preLoaderRoute: typeof UserLearnLangRequestsNewRouteImport
       parentRoute: typeof UserLearnLangRoute
     }
-    '/_user/learn/$lang/phrases/$id': {
-      id: '/_user/learn/$lang/phrases/$id'
-      path: '/phrases/$id'
-      fullPath: '/learn/$lang/phrases/$id'
-      preLoaderRoute: typeof UserLearnLangPhrasesIdRouteImport
-      parentRoute: typeof UserLearnLangRoute
+    '/_user/learn/$lang/review/': {
+      id: '/_user/learn/$lang/review/'
+      path: '/'
+      fullPath: '/learn/$lang/review/'
+      preLoaderRoute: typeof UserLearnLangReviewIndexRouteImport
+      parentRoute: typeof UserLearnLangReviewRoute
     }
-    '/_user/friends/chats/$friendUid/recommend': {
-      id: '/_user/friends/chats/$friendUid/recommend'
-      path: '/recommend'
-      fullPath: '/friends/chats/$friendUid/recommend'
-      preLoaderRoute: typeof UserFriendsChatsFriendUidRecommendRouteImport
-      parentRoute: typeof UserFriendsChatsFriendUidRoute
+    '/_user/learn/$lang/review/go': {
+      id: '/_user/learn/$lang/review/go'
+      path: '/go'
+      fullPath: '/learn/$lang/review/go'
+      preLoaderRoute: typeof UserLearnLangReviewGoRouteImport
+      parentRoute: typeof UserLearnLangReviewRoute
+    }
+    '/_user/learn/$lang/review/preview': {
+      id: '/_user/learn/$lang/review/preview'
+      path: '/preview'
+      fullPath: '/learn/$lang/review/preview'
+      preLoaderRoute: typeof UserLearnLangReviewPreviewRouteImport
+      parentRoute: typeof UserLearnLangReviewRoute
     }
   }
 }
@@ -1986,6 +2005,7 @@ const UserAdminLazyRouteWithChildren = UserAdminLazyRoute._addFileChildren(
 interface UserRouteChildren {
   UserAcceptInviteRoute: typeof UserAcceptInviteRoute
   UserBrowseRoute: typeof UserBrowseRouteWithChildren
+  UserFeedbackRoute: typeof UserFeedbackRoute
   UserFriendsRoute: typeof UserFriendsRouteWithChildren
   UserGettingStartedRoute: typeof UserGettingStartedRoute
   UserLearnRoute: typeof UserLearnRouteWithChildren
@@ -1999,6 +2019,7 @@ interface UserRouteChildren {
 const UserRouteChildren: UserRouteChildren = {
   UserAcceptInviteRoute: UserAcceptInviteRoute,
   UserBrowseRoute: UserBrowseRouteWithChildren,
+  UserFeedbackRoute: UserFeedbackRoute,
   UserFriendsRoute: UserFriendsRouteWithChildren,
   UserGettingStartedRoute: UserGettingStartedRoute,
   UserLearnRoute: UserLearnRouteWithChildren,

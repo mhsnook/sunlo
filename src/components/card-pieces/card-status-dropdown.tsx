@@ -177,12 +177,11 @@ function useCardStatusMutator(
 						undefined,
 						status
 					)
-					if (revertCount)
-						insertTx.isPersisted.promise.then(undefined, revertCount)
+					if (revertCount) insertTx.when('settled').then(undefined, revertCount)
 					return insertTx
 				})()
 
-		return tx.isPersisted.promise.then(
+		return tx.when('settled').then(
 			() => {
 				if (!options?.silent) {
 					toastSuccess(
@@ -210,6 +209,7 @@ export function CardStatusDropdown({
 	className,
 }: CardStatusDropdownProps) {
 	const userId = useUserId()
+	const requireAuth = useRequireAuth({ guestReason: 'learn' })
 	const { data: deck } = useDeck(phrase.lang)
 	const { data: card } = useMyCard(phrase.id)
 
@@ -223,13 +223,14 @@ export function CardStatusDropdown({
 		null
 	)
 
-	const pickStatus = (status: LearningStatus) => {
-		if (needsDeckSetup) {
-			setPendingStatus(status)
-		} else {
-			void setCardStatus(status)
-		}
-	}
+	const pickStatus = (status: LearningStatus) =>
+		requireAuth(() => {
+			if (needsDeckSetup) {
+				setPendingStatus(status)
+			} else {
+				void setCardStatus(status)
+			}
+		})
 
 	// Dropdown items still show the full action context (incl. nodeck copy);
 	// the trigger only narrates the card's actual state — flat and consistent,
@@ -322,7 +323,7 @@ export function CardStatusHeart({
 }: {
 	phrase: PhraseFullFilteredType | PhraseFullFullType
 }) {
-	const requireAuth = useRequireAuth()
+	const requireAuth = useRequireAuth({ guestReason: 'learn' })
 	const { data: card } = useMyCard(phrase.id)
 	const { data: deck } = useDeck(phrase.lang)
 	const setCardStatus = useCardStatusMutator(phrase, card)
@@ -411,12 +412,12 @@ function StartLearningDialog({
 				const tx = decksCollection.update(lang, (draft) => {
 					draft.archived = false
 				})
-				await tx.isPersisted.promise
+				await tx.when('settled')
 			} else {
 				// FK: user_card(uid, lang) → user_deck(uid, lang), so the deck must
 				// be persisted before onConfirmed() inserts the card.
 				const tx = decksCollection.insert(optimisticNewDeck(lang, userId!))
-				await tx.isPersisted.promise
+				await tx.when('settled')
 			}
 			deckReady = true
 			await onConfirmed()

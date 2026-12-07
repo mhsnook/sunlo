@@ -171,7 +171,7 @@ function BulkAddPhrasesPage() {
 					})
 				: decksCollection.insert(optimisticNewDeck(lang, userId))
 			try {
-				await deckTx.isPersisted.promise
+				await deckTx.when('settled')
 				didSetupDeck = true
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err)
@@ -233,7 +233,7 @@ function BulkAddPhrasesPage() {
 			phrases: actionPhrases,
 		})
 		try {
-			await tx.isPersisted.promise
+			await tx.when('settled')
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err)
 			toastError(`Error adding phrases: ${message}`)
@@ -270,7 +270,10 @@ function BulkAddPhrasesPage() {
 	}
 
 	return (
-		<RequireAuth message="You need to be logged in to bulk add phrases.">
+		<RequireAuth
+			message="You need to be logged in to bulk add phrases."
+			guestLead="Adding phrases to the public library needs an account."
+		>
 			<main
 				data-testid="bulk-add-page"
 				style={style}

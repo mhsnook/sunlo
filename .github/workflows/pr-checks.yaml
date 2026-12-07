@@ -7,8 +7,8 @@
 #
 # The scenetest job stays in test.yaml: it needs a Supabase stack and a dev
 # server, and it answers a question about the head tree only. These jobs run on
-# every PR, including one that touches only apps/admin/: the admin app imports
-# the main app's code, and its typecheck is part of the static checks.
+# every PR, prose-only ones included: oxfmt formats markdown, so a prose PR can
+# carry formatting debt like any other.
 
 name: PR checks
 
@@ -16,11 +16,11 @@ name: PR checks
 # to compare against.
 on:
   pull_request:
-    # Version-named release branches (next-0.28, next-0.28.1) plus bare `next`
+    # Collecting branches (develop/<topic>), older next-* branches, bare `next`
     # and `main`. Globs are required here — Actions matches branch filters
     # literally otherwise, so a plain `next` would silently skip CI on every
     # `next-*` branch.
-    branches: [next, 'next-*', main]
+    branches: [next, 'next-*', 'develop/**', main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref }}
@@ -64,8 +64,7 @@ jobs:
           mapfile -t paths < <(git ls-tree -r --name-only "$HEAD_SHA" -- \
             .github/ci scripts/eslint-unix.mjs \
             .oxlintrc.json eslint.config.js .oxfmtrc.json prettier.config.mjs .prettierignore \
-            tsconfig.json tsconfig.app.json tsconfig.node.json tsconfig.worker.json \
-            apps/admin/tsconfig.json apps/admin/tsconfig.worker.json)
+            tsconfig.json tsconfig.app.json tsconfig.node.json tsconfig.worker.json)
           git checkout "$HEAD_SHA" -- "${paths[@]}"
           printf '%s\n' "${paths[@]}"
 

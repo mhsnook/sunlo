@@ -48,24 +48,13 @@ export const FriendRequestActionSchema = z.object({
 
 export type FriendRequestActionType = z.infer<typeof FriendRequestActionSchema>
 
-/** The status each action type leaves the pair in. The whole fold, in one table. */
-export const STATUS_AFTER_ACTION: Record<
-	FriendRequestResponseType,
-	z.infer<typeof FriendStatusEnumSchema>
-> = {
-	accept: 'friends',
-	invite: 'pending',
-	decline: 'unconnected',
-	cancel: 'unconnected',
-	remove: 'unconnected',
-}
-
 /**
- * The pair's current relationship, folded from its newest action. Keyed by
- * `${uid_less}--${uid_more}`; `uid` is the other party, relative to the
- * signed-in user. Derived on the client, never fetched — though the
- * `friend_summary` view still exists, because `validate_friend_request_action`
- * reads it.
+ * The pair's current relationship, folded from both people's answers (see
+ * ./friend-summary-fold.ts). Keyed by `${uid_less}--${uid_more}`; `uid` is the
+ * other party, relative to the signed-in user. In a pending pair the newest
+ * action is the asker's, so `most_recent_uid_by` names who is asking. Derived
+ * on the client, never fetched; the `friend_summary` view computes the same
+ * rows for `are_friends()`.
  */
 export const FriendSummarySchema = z.object({
 	uid: z.string().uuid(),
@@ -92,6 +81,7 @@ export const ChatMessageSchema = z.object({
 	related_message_id: z.string().uuid().nullable(),
 	lang: LangSchema,
 	read_at: z.string().nullable().default(null),
+	updated_at: z.string().optional(),
 })
 
 export type ChatMessageType = z.infer<typeof ChatMessageSchema>

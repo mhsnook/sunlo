@@ -1,0 +1,85 @@
+{
+	"module": "Playlists",
+	"title": "Sunlo playlists: one playlist, one phrase link, its upvotes",
+	"source": "mhsnook/sunlo: RLS and triggers on phrase_playlist, playlist_phrase_link, phrase_playlist_upvote; create_playlist_with_links",
+	"init": {
+		"pl": "none",
+		"link": "none",
+		"upA": "none",
+		"upB": "none",
+		"count": "right",
+		"kindB": "guest"
+	},
+	"dims": [
+		{
+			"name": "pl",
+			"values": ["none", "live", "deleted"],
+			"about": "A's phrase_playlist row; removing it sets its deleted flag"
+		},
+		{
+			"name": "link",
+			"values": ["none", "liveA", "deletedA", "liveB", "deletedB"],
+			"about": "the playlist_phrase_link row on A's playlist, and who added it (its uid)"
+		},
+		{
+			"name": "upA",
+			"values": ["none", "on", "off"],
+			"about": "A's phrase_playlist_upvote row; un-upvoting sets its deleted flag"
+		},
+		{
+			"name": "upB",
+			"values": ["none", "on", "off"],
+			"about": "B's phrase_playlist_upvote row"
+		},
+		{
+			"name": "count",
+			"values": ["right", "wrong"],
+			"about": "does phrase_playlist.upvote_count equal the number of upvote rows that are on"
+		},
+		{
+			"name": "kindB",
+			"values": ["guest", "member"],
+			"about": "is B an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [
+		{
+			"name": "UpvoteNeedsPlaylist",
+			"sql": "phrase_playlist_upvote_playlist_id_fkey",
+			"says": "An upvote row needs its playlist row."
+		},
+		{
+			"name": "LinkNeedsPlaylist",
+			"sql": "playlist_phrase_link_playlist_id_fkey",
+			"says": "A phrase link needs its playlist row."
+		},
+		{
+			"name": "CountNeedsPlaylist",
+			"sql": "upvote_count is a column of phrase_playlist",
+			"says": "Without a playlist row there is no count to be wrong."
+		}
+	],
+	"invariants": [
+		{
+			"name": "CountIsRight",
+			"says": "The number shown on a playlist is the number of people upvoting it."
+		},
+		{
+			"name": "OwnerChoosesPhrases",
+			"says": "Only a playlist's owner chooses its phrases. Inferred from the app, which shows the phrase controls to the owner only; not yet confirmed by the owner of the codebase."
+		},
+		{
+			"name": "GuestsStaySilent",
+			"says": "A guest has never voted or added a phrase."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "link",
+		"y": "pl",
+		"z": "upB",
+		"w": "count"
+	},
+	"note": "The spec was written from Sunlo's row-level security policies and triggers, and from the statements its client sends. The one Untested guard, and the reading that the owner's page still offers Add phrase and the upvote button on a removed playlist, come from reading the screens and are not confirmed. OwnerChoosesPhrases is inferred intent. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
+	"label": "playlists"
+}

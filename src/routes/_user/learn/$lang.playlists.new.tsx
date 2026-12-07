@@ -62,7 +62,10 @@ function NewPlaylistPage() {
 
 	if (!isAuth) {
 		return (
-			<RequireAuth message="You need to be logged in to create playlists.">
+			<RequireAuth
+				message="You need to be logged in to create playlists."
+				guestLead="Making a playlist needs an account."
+			>
 				<div />
 			</RequireAuth>
 		)
@@ -107,15 +110,13 @@ function NewPlaylistPageContent() {
 				playlistPhraseLinksCollection.preload(),
 				phrasePlaylistUpvotesCollection.preload(),
 			])
-			phrasePlaylistsCollection.utils.writeInsert(
+			await phrasePlaylistsCollection.utils.writeInsert(
 				PhrasePlaylistSchema.parse(data.playlist)
 			)
-			data.links.forEach((link) =>
-				playlistPhraseLinksCollection.utils.writeInsert(
-					PlaylistPhraseLinkSchema.parse(link)
-				)
+			await playlistPhraseLinksCollection.utils.writeInsert(
+				data.links.map((link) => PlaylistPhraseLinkSchema.parse(link))
 			)
-			phrasePlaylistUpvotesCollection.utils.writeInsert({
+			await phrasePlaylistUpvotesCollection.utils.writeInsert({
 				playlist_id: data.playlist.id,
 				deleted: false,
 			})

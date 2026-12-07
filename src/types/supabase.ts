@@ -38,6 +38,7 @@ export type Database = {
 					related_message_id: string | null
 					request_id: string | null
 					sender_uid: string
+					updated_at: string
 				}
 				Insert: {
 					content?: Json | null
@@ -52,6 +53,7 @@ export type Database = {
 					related_message_id?: string | null
 					request_id?: string | null
 					sender_uid?: string
+					updated_at?: string
 				}
 				Update: {
 					content?: Json | null
@@ -66,6 +68,7 @@ export type Database = {
 					related_message_id?: string | null
 					request_id?: string | null
 					sender_uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -156,6 +159,7 @@ export type Database = {
 					phrase_id: string
 					request_id: string
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					comment_id: string
@@ -165,6 +169,7 @@ export type Database = {
 					phrase_id: string
 					request_id: string
 					uid?: string
+					updated_at?: string
 				}
 				Update: {
 					comment_id?: string
@@ -174,6 +179,7 @@ export type Database = {
 					phrase_id?: string
 					request_id?: string
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -212,18 +218,21 @@ export type Database = {
 					created_at: string
 					deleted: boolean
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					comment_id: string
 					created_at?: string
 					deleted?: boolean
 					uid?: string
+					updated_at?: string
 				}
 				Update: {
 					comment_id?: string
 					created_at?: string
 					deleted?: boolean
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -263,6 +272,57 @@ export type Database = {
 					value?: string
 				}
 				Relationships: []
+			}
+			feedback: {
+				Row: {
+					contact_email: string | null
+					created_at: string
+					id: string
+					kind: string
+					lang: string | null
+					message: string
+					page_url: string | null
+					source: string
+					uid: string | null
+				}
+				Insert: {
+					contact_email?: string | null
+					created_at?: string
+					id?: string
+					kind: string
+					lang?: string | null
+					message: string
+					page_url?: string | null
+					source?: string
+					uid?: string | null
+				}
+				Update: {
+					contact_email?: string | null
+					created_at?: string
+					id?: string
+					kind?: string
+					lang?: string | null
+					message?: string
+					page_url?: string | null
+					source?: string
+					uid?: string | null
+				}
+				Relationships: [
+					{
+						foreignKeyName: 'feedback_uid_fkey'
+						columns: ['uid']
+						isOneToOne: false
+						referencedRelation: 'public_profile'
+						referencedColumns: ['uid']
+					},
+					{
+						foreignKeyName: 'feedback_uid_fkey'
+						columns: ['uid']
+						isOneToOne: false
+						referencedRelation: 'user_profile'
+						referencedColumns: ['uid']
+					},
+				]
 			}
 			friend_request_action: {
 				Row: {
@@ -467,6 +527,7 @@ export type Database = {
 					request_id: string | null
 					type: Database['public']['Enums']['notification_type']
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					actor_uid: string
@@ -478,6 +539,7 @@ export type Database = {
 					request_id?: string | null
 					type: Database['public']['Enums']['notification_type']
 					uid: string
+					updated_at?: string
 				}
 				Update: {
 					actor_uid?: string
@@ -489,6 +551,7 @@ export type Database = {
 					request_id?: string | null
 					type?: Database['public']['Enums']['notification_type']
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -680,18 +743,21 @@ export type Database = {
 					deleted: boolean
 					playlist_id: string
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					created_at?: string
 					deleted?: boolean
 					playlist_id: string
 					uid?: string
+					updated_at?: string
 				}
 				Update: {
 					created_at?: string
 					deleted?: boolean
 					playlist_id?: string
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -859,18 +925,21 @@ export type Database = {
 					deleted: boolean
 					request_id: string
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					created_at?: string
 					deleted?: boolean
 					request_id: string
 					uid?: string
+					updated_at?: string
 				}
 				Update: {
 					created_at?: string
 					deleted?: boolean
 					request_id?: string
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -904,6 +973,7 @@ export type Database = {
 					id: string
 					phrase_id: string
 					tag_id: string
+					updated_at: string
 				}
 				Insert: {
 					added_by?: string
@@ -912,6 +982,7 @@ export type Database = {
 					id?: string
 					phrase_id: string
 					tag_id: string
+					updated_at?: string
 				}
 				Update: {
 					added_by?: string
@@ -920,6 +991,7 @@ export type Database = {
 					id?: string
 					phrase_id?: string
 					tag_id?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -1051,6 +1123,7 @@ export type Database = {
 					phrase_id: string
 					playlist_id: string
 					uid: string
+					updated_at: string
 				}
 				Insert: {
 					created_at?: string
@@ -1061,6 +1134,7 @@ export type Database = {
 					phrase_id: string
 					playlist_id: string
 					uid?: string
+					updated_at?: string
 				}
 				Update: {
 					created_at?: string
@@ -1071,6 +1145,7 @@ export type Database = {
 					phrase_id?: string
 					playlist_id?: string
 					uid?: string
+					updated_at?: string
 				}
 				Relationships: [
 					{
@@ -1485,6 +1560,7 @@ export type Database = {
 					created_at: string
 					daily_review_goal: number
 					id: string
+					intention: string | null
 					lang: string
 					learning_goal: Database['public']['Enums']['learning_goal']
 					preferred_translation_lang: string | null
@@ -1497,6 +1573,7 @@ export type Database = {
 					created_at?: string
 					daily_review_goal?: number
 					id?: string
+					intention?: string | null
 					lang: string
 					learning_goal?: Database['public']['Enums']['learning_goal']
 					preferred_translation_lang?: string | null
@@ -1509,6 +1586,7 @@ export type Database = {
 					created_at?: string
 					daily_review_goal?: number
 					id?: string
+					intention?: string | null
 					lang?: string
 					learning_goal?: Database['public']['Enums']['learning_goal']
 					preferred_translation_lang?: string | null
@@ -1897,6 +1975,7 @@ export type Database = {
 				Returns: Json
 			}
 			is_admin: { Args: never; Returns: boolean }
+			is_anonymous: { Args: never; Returns: boolean }
 			recount_all_upvotes: { Args: never; Returns: undefined }
 			refresh_meta_language: { Args: never; Returns: undefined }
 			search_by_anchors: {

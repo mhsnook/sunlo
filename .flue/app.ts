@@ -3,7 +3,7 @@ import { cloudflareBindingProvider } from '@flue/runtime/cloudflare/workers-ai'
 import { createAgentRouter } from '@flue/runtime/routing'
 import { env } from 'cloudflare:workers'
 import { Hono } from 'hono'
-import { requireUser, type AppEnv } from '../worker/auth'
+import { requireSession, type AppEnv } from '../worker/auth'
 import { COACH_MOUNT } from '../src/features/coach/protocol'
 import { requireOwnConversation } from '../worker/coach-access'
 import { nativeAppCors } from '../worker/cors'
@@ -23,10 +23,10 @@ if (env.COACH_MODEL.startsWith('mock/'))
 
 const app = new Hono<AppEnv>()
 
-// Ahead of every /api route, so a preflight is answered before requireUser
+// Ahead of every /api route, so a preflight is answered before requireSession
 // rejects it for having no token.
 app.use('/api/*', nativeAppCors)
-app.use(`${COACH_MOUNT}/*`, requireUser, requireOwnConversation)
+app.use(`${COACH_MOUNT}/*`, requireSession, requireOwnConversation)
 app.route(COACH_MOUNT, createAgentRouter(Coach))
 
 app.route('/', worker)

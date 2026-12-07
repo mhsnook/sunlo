@@ -97,18 +97,18 @@ const addTagsAction = createOptimisticAction<AddTagsAction>({
 		// Sync the confirmed rows so they survive the action's optimistic-state
 		// drop at the end of mutationFn.
 		const now = new Date().toISOString()
-		for (const t of tags) {
-			if (t.isNew) {
-				langTagsCollection.utils.writeInsert({
+		const newTags = tags.filter((t) => t.isNew)
+		if (newTags.length)
+			await langTagsCollection.utils.writeInsert(
+				newTags.map((t) => ({
 					id: t.tagId,
 					name: t.name,
 					lang,
 					added_by: uid,
 					created_at: now,
-				})
-			}
-		}
-		writeSyncedRows(phraseTagLinksCollection, confirmedLinks)
+				}))
+			)
+		await writeSyncedRows(phraseTagLinksCollection, confirmedLinks)
 	},
 })
 
@@ -142,7 +142,7 @@ export function AddTags({
 		})
 		setOpen(false)
 		form.reset()
-		tx.isPersisted.promise.then(
+		tx.when('settled').then(
 			() => toastSuccess('Tags added!'),
 			(err: Error) => {
 				toastError(`Failed to add tags: ${err.message}`)
@@ -181,6 +181,7 @@ export function AddTags({
 			<AuthenticatedDialogContent
 				authTitle="Login to Edit Tags"
 				authMessage="You need to be logged in to add tags to phrases."
+				guestLead="Adding tags to a phrase needs an account."
 				className="sm:max-w-106"
 				data-testid="add-tags-dialog"
 			>
@@ -271,7 +272,7 @@ function RemovableTagBadge({ tag }: { tag: PhraseTagType }) {
 		const tx = phraseTagLinksCollection.update(tag.linkId, (draft) => {
 			draft.deleted = true
 		})
-		tx.isPersisted.promise.then(
+		tx.when('settled').then(
 			() => toastSuccess(`Tag "${tag.name}" removed`),
 			(err: Error) => {
 				toastError('Failed to remove tag')

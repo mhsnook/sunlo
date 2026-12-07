@@ -23,24 +23,21 @@ import { useAuth } from '@/lib/use-auth'
 import { SuccessCheckmarkTrans } from '@/components/success-checkmark'
 import { UnderConstructionNotice } from '../-homepage/under-construction'
 import { useAppForm } from '@/components/form'
-import { UserRoleField } from './-user-role-field'
+import {
+	UserRoleField,
+	UserRoleSchema,
+} from '@/components/fields/user-role-field'
+import { GuestSignupForm } from '@/components/guest-signup/guest-signup-form'
+import { signupLeads } from '@/components/guest-signup/reasons'
+import { validateReferrerSearch } from '../-referrer-search'
 import { webOrigin } from '@/lib/platform'
 
-const SearchSchema = z.object({
-	referrer: z.string().uuid().optional(),
-})
-
-type SignUpProps = z.infer<typeof SearchSchema>
-
 export const Route = createFileRoute('/_auth/signup')({
-	validateSearch: (search: Record<string, unknown>): SignUpProps => {
-		const result = SearchSchema.safeParse(search)
-		return result.success ? result.data : {}
-	},
+	validateSearch: validateReferrerSearch,
 	beforeLoad: ({ context: { auth } }) => {
-		if (auth.isAuth) {
+		if (auth.hasAccount) {
 			console.log(
-				`Issuing redirect from /signup to /learn because auth.isAuth is true`
+				`Issuing redirect from /signup to /learn because auth.hasAccount is true`
 			)
 			throw redirect({ to: '/learn' })
 		}
@@ -55,17 +52,37 @@ const FormSchema = z.object({
 		.min(1, `Email is required`)
 		.email(`Email is required to be a real email`),
 	password: z.string().min(8, 'Password should be 8 characters at least'),
-	user_role: z.enum(['learner', 'helper', 'both'], {
-		message: `Let us know how you'll use the app`,
-	}),
+	user_role: UserRoleSchema,
 })
 
 type FormInputs = z.infer<typeof FormSchema>
 
 function SignUp() {
+	const { isAnonymous } = useAuth()
+	return isAnonymous ? <GuestSignUp /> : <AccountSignUp />
+}
+
+function GuestSignUp() {
 	const { referrer } = Route.useSearch()
-	const { isAuth } = useAuth()
+	return (
+		<Card className="mx-auto mt-[1cqh] w-full max-w-md p-[clamp(0.5rem,2cqw,2rem)]">
+			<CardHeader>
+				<CardTitle>Sign Up</CardTitle>
+			</CardHeader>
+			<CardContent>
+				<GuestSignupForm lead={signupLeads.coach} askRole referrer={referrer} />
+			</CardContent>
+		</Card>
+	)
+}
+
+function AccountSignUp() {
+	const { referrer } = Route.useSearch()
+	const { hasAccount } = useAuth()
 	const navigate = Route.useNavigate()
+
+	const redirect = new URL('/getting-started', webOrigin)
+	if (referrer) redirect.searchParams.set('referrer', referrer)
 
 	const signupMutation = useMutation({
 		mutationKey: ['signup'],
@@ -74,7 +91,7 @@ function SignUp() {
 				email,
 				password,
 				options: {
-					emailRedirectTo: `${webOrigin}/getting-started${referrer ? `?referrer=${referrer}` : ''}`,
+					emailRedirectTo: redirect.href,
 					data: { role: user_role || 'learner' },
 				},
 			})
@@ -114,9 +131,9 @@ function SignUp() {
 		},
 	})
 
-	if (isAuth) {
+	if (hasAccount) {
 		console.log(
-			`Issuing redirect from Signup component to /getting-started because auth.isAuth has become true`
+			`Issuing redirect from Signup component to /getting-started because auth.hasAccount has become true`
 		)
 		return <Navigate to="/getting-started" from={Route.fullPath} />
 	}

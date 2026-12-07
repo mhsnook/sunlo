@@ -160,6 +160,35 @@ $$;
 
 alter function "public"."cascade_soft_delete_comment" () owner to "postgres";
 
+create or replace function "public"."cap_friend_request_action_created_at" () returns "trigger" language "plpgsql" as $$
+begin
+	new.created_at := least(coalesce(new.created_at, clock_timestamp()), clock_timestamp());
+	return new;
+end;
+$$;
+
+alter function "public"."cap_friend_request_action_created_at" () owner to "postgres";
+
+create or replace function "public"."claim_guest_username" () returns "trigger" language "plpgsql" security definer as $$
+declare
+	pending text := nullif(btrim(new.raw_user_meta_data ->> 'username'), '');
+begin
+	if pending is not null then
+		update "public"."user_profile"
+		set "username" = pending
+		where "uid" = new.id and "username" is null;
+	end if;
+	return new;
+exception
+	-- An error here would also fail the email confirmation. If someone took the
+	-- name first, the profile keeps no name, and onboarding asks for one.
+	when unique_violation or check_violation then
+		return new;
+end;
+$$;
+
+alter function "public"."claim_guest_username" () owner to "postgres";
+
 create or replace function "public"."create_comment_with_phrases" (
 	"p_request_id" "uuid",
 	"p_content" "text",
@@ -289,9 +318,25 @@ $$;
 
 alter function "public"."create_playlist_with_links" ("lang" "text", "title" "text", "description" "text", "href" "text", "cover_image_path" "text", "phrases" "jsonb") owner to "postgres";
 
+create or replace function "public"."guard_anonymous_profile" () returns "trigger" language "plpgsql" as $$
+begin
+	if public.is_anonymous()
+		and (
+			new.username is distinct from old.username
+			or new.avatar_path is distinct from old.avatar_path
+		)
+	then
+		raise exception 'Sign up to choose a username or a photo' using errcode = '42501';
+	end if;
+	return new;
+end;
+$$;
+
+alter function "public"."guard_anonymous_profile" () owner to "postgres";
+
 create or replace function "public"."guard_soft_delete_only" () returns "trigger" language "plpgsql" as $$
 begin
-  if (to_jsonb(old) - 'deleted') is distinct from (to_jsonb(new) - 'deleted') then
+  if (to_jsonb(old) - 'deleted' - 'updated_at') is distinct from (to_jsonb(new) - 'deleted' - 'updated_at') then
     raise exception 'This row is immutable except for its deleted flag';
   end if;
   return new;
@@ -318,6 +363,12 @@ create or replace function "public"."is_admin" () returns boolean language "sql"
 $$;
 
 alter function "public"."is_admin" () owner to "postgres";
+
+create or replace function "public"."is_anonymous" () returns boolean language "sql" stable as $$
+	select coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false);
+$$;
+
+alter function "public"."is_anonymous" () owner to "postgres";
 
 create or replace function "public"."notify_on_comment" () returns "trigger" language "plpgsql" security definer as $$
 declare
@@ -674,6 +725,19 @@ alter function "public"."search_by_trigram" (
 	"cursor_id" "uuid"
 ) owner to "postgres";
 
+create or replace function "public"."set_updated_at" () returns "trigger" language "plpgsql" as $$
+begin
+	if tg_op = 'INSERT' then
+		new.updated_at := least(coalesce(new.updated_at, clock_timestamp()), clock_timestamp());
+	else
+		new.updated_at := clock_timestamp();
+	end if;
+	return new;
+end;
+$$;
+
+alter function "public"."set_updated_at" () owner to "postgres";
+
 create or replace function "public"."skip_stale_corpus_upsert" () returns "trigger" language "plpgsql" as $$
 begin
 	if tg_op = 'UPDATE' and new.vectorized_at < old.vectorized_at then
@@ -862,95 +926,6 @@ $$;
 
 alter function "public"."update_phrase_translation_updated_at" () owner to "postgres";
 
-create or replace function "public"."update_user_card_review_updated_at" () returns "trigger" language "plpgsql" as $$
-begin
-  new.updated_at = now();
-  return new;
-end;
-$$;
-
-alter function "public"."update_user_card_review_updated_at" () owner to "postgres";
-
-create or replace function "public"."update_user_deck_updated_at" () returns "trigger" language "plpgsql" as $$
-begin
-  NEW.updated_at = now();
-  return NEW;
-end;
-$$;
-
-alter function "public"."update_user_deck_updated_at" () owner to "postgres";
-
-create or replace function "public"."validate_friend_request_action" () returns "trigger" language "plpgsql" security definer
-set
-	"search_path" to 'public' as $$
-declare
-  v_current_status text;
-  v_pending_by_me boolean;
-begin
-  -- Get current relationship state
-  select
-    status,
-    (most_recent_uid_by = NEW.uid_by)
-  into v_current_status, v_pending_by_me
-  from friend_summary
-  where uid_less = NEW.uid_less and uid_more = NEW.uid_more;
-
-  -- Default if no relationship exists
-  v_current_status := coalesce(v_current_status, 'unconnected');
-  v_pending_by_me := coalesce(v_pending_by_me, false);
-
-  -- Validate and potentially transform action based on current state
-  case NEW.action_type
-    when 'invite' then
-      if v_current_status = 'friends' then
-        raise exception 'Already friends';
-      elsif v_current_status = 'pending' and v_pending_by_me then
-        raise exception 'Friend request already sent';
-      elsif v_current_status = 'pending' and not v_pending_by_me then
-        -- Mutual invite: they already invited me, so my invite = mutual consent → accept
-        NEW.action_type := 'accept';
-      end if;
-
-    when 'accept' then
-      if v_current_status != 'pending' then
-        raise exception 'Cannot accept: no pending friend request';
-      elsif v_pending_by_me then
-        raise exception 'Cannot accept your own friend request';
-      end if;
-
-    when 'decline' then
-      if v_current_status != 'pending' then
-        raise exception 'Cannot decline: no pending friend request';
-      elsif v_pending_by_me then
-        raise exception 'Cannot decline your own friend request (use cancel instead)';
-      end if;
-
-    when 'cancel' then
-      if v_current_status != 'pending' then
-        raise exception 'Cannot cancel: no pending friend request';
-      elsif not v_pending_by_me then
-        raise exception 'Cannot cancel a request you did not send (use decline instead)';
-      end if;
-
-    when 'remove' then
-      if v_current_status != 'friends' then
-        raise exception 'Cannot remove: not currently friends';
-      end if;
-
-    else
-      raise exception 'Invalid action type: %', NEW.action_type;
-  end case;
-
-  return NEW;
-end;
-$$;
-
-alter function "public"."validate_friend_request_action" () owner to "postgres";
-
-comment on function "public"."validate_friend_request_action" () is 'Validates friend request actions to ensure data integrity and consent.
-   Handles mutual invite scenario (both users invite = auto-accept).
-   Prevents invalid state transitions like accepting your own request.';
-
 set
 	default_tablespace = '';
 
@@ -985,6 +960,7 @@ create table if not exists "public"."chat_message" (
 	"request_id" "uuid",
 	"playlist_id" "uuid",
 	"read_at" timestamp with time zone,
+	"updated_at" timestamp with time zone default "now" () not null,
 	constraint "uids_are_different" check (("sender_uid" <> "recipient_uid"))
 );
 
@@ -1011,7 +987,8 @@ create table if not exists "public"."comment_phrase_link" (
 	"phrase_id" "uuid" not null,
 	"uid" "uuid" default "auth"."uid" () not null,
 	"created_at" timestamp with time zone default "now" () not null,
-	"deleted" boolean default false not null
+	"deleted" boolean default false not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."comment_phrase_link" owner to "postgres";
@@ -1020,7 +997,8 @@ create table if not exists "public"."comment_upvote" (
 	"comment_id" "uuid" not null,
 	"uid" "uuid" default "auth"."uid" () not null,
 	"created_at" timestamp with time zone default "now" () not null,
-	"deleted" boolean default false not null
+	"deleted" boolean default false not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."comment_upvote" owner to "postgres";
@@ -1028,6 +1006,31 @@ alter table "public"."comment_upvote" owner to "postgres";
 create table if not exists "public"."db_meta" ("key" "text" not null, "value" "text" not null);
 
 alter table "public"."db_meta" owner to "postgres";
+
+create table if not exists "public"."feedback" (
+	"id" "uuid" default "gen_random_uuid" () not null,
+	"created_at" timestamp with time zone default "now" () not null,
+	"uid" "uuid" default "auth"."uid" (),
+	"kind" "text" not null,
+	"message" "text" not null,
+	"lang" character varying,
+	"page_url" "text",
+	"contact_email" "text",
+	"source" "text" default 'person'::"text" not null,
+	constraint "feedback_contact_email_length" check (("char_length" ("contact_email") <= 320)),
+	constraint "feedback_kind_check" check (("kind" = any (array['bug'::"text", 'feature'::"text", 'library'::"text"]))),
+	constraint "feedback_lang_length" check (("char_length" (("lang")::"text") = 3)),
+	constraint "feedback_message_length" check (
+		(
+			("char_length" ("btrim" ("message")) >= 1)
+			and ("char_length" ("btrim" ("message")) <= 4000)
+		)
+	),
+	constraint "feedback_page_url_length" check (("char_length" ("page_url") <= 2000)),
+	constraint "feedback_source_check" check (("source" = any (array['person'::"text", 'agent'::"text"])))
+);
+
+alter table "public"."feedback" owner to "postgres";
 
 create table if not exists "public"."phrase" (
 	"text" "text" not null,
@@ -1058,6 +1061,10 @@ set
 declare
 	v_phrase public.phrase;
 begin
+	if public.is_anonymous() then
+		raise exception 'Sign up to confirm a draft phrase' using errcode = '42501';
+	end if;
+
 	select * into v_phrase from public.phrase where id = p_phrase_id and archived = false;
 	if not found then
 		raise exception 'Phrase % not found', p_phrase_id using errcode = 'P0002';
@@ -1217,7 +1224,8 @@ create table if not exists "public"."playlist_phrase_link" (
 	"order" double precision,
 	"href" "text",
 	"created_at" timestamp with time zone default "now" () not null,
-	"deleted" boolean default false not null
+	"deleted" boolean default false not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."playlist_phrase_link" owner to "postgres";
@@ -1332,7 +1340,7 @@ create table if not exists "public"."friend_request_action" (
 	"id" "uuid" default "gen_random_uuid" () not null,
 	"uid_by" "uuid" not null,
 	"uid_for" "uuid" not null,
-	"created_at" timestamp with time zone default "now" () not null,
+	"created_at" timestamp with time zone default "clock_timestamp" () not null,
 	"action_type" "public"."friend_request_response",
 	"uid_less" "uuid",
 	"uid_more" "uuid"
@@ -1351,18 +1359,30 @@ select distinct
 	on ("a"."uid_less", "a"."uid_more") "a"."uid_less",
 	"a"."uid_more",
 	case
-		when ("a"."action_type" = 'accept'::"public"."friend_request_response") then 'friends'::"text"
-		when ("a"."action_type" = 'invite'::"public"."friend_request_response") then 'pending'::"text"
-		when (
-			"a"."action_type" = any (
-				array[
-					'decline'::"public"."friend_request_response",
-					'cancel'::"public"."friend_request_response",
-					'remove'::"public"."friend_request_response"
-				]
-			)
-		) then 'unconnected'::"text"
-		else null::"text"
+		when "a"."action_type" in ('decline', 'cancel', 'remove') then 'unconnected'::"text"
+		when exists (
+			select
+				1
+			from
+				"public"."friend_request_action" "y"
+			where
+				"y"."uid_less" = "a"."uid_less"
+				and "y"."uid_more" = "a"."uid_more"
+				and "y"."uid_by" = "a"."uid_for"
+				and "y"."action_type" in ('invite', 'accept')
+				and not exists (
+					select
+						1
+					from
+						"public"."friend_request_action" "n"
+					where
+						"n"."uid_less" = "a"."uid_less"
+						and "n"."uid_more" = "a"."uid_more"
+						and "n"."action_type" in ('decline', 'cancel', 'remove')
+						and ("n"."created_at", "n"."id") > ("y"."created_at", "y"."id")
+				)
+		) then 'friends'::"text"
+		else 'pending'::"text"
 	end as "status",
 	"a"."created_at" as "most_recent_created_at",
 	"a"."uid_by" as "most_recent_uid_by",
@@ -1374,10 +1394,13 @@ select distinct
 	end as "uid"
 from
 	"public"."friend_request_action" "a"
+where
+	"a"."action_type" is not null
 order by
 	"a"."uid_less",
 	"a"."uid_more",
-	"a"."created_at" desc;
+	"a"."created_at" desc,
+	"a"."id" desc;
 
 alter table "public"."friend_summary" owner to "postgres";
 
@@ -1423,7 +1446,9 @@ create table if not exists "public"."user_deck" (
 	"preferred_translation_lang" character varying(3) default null::character varying,
 	"review_answer_mode" "text",
 	"updated_at" timestamp with time zone default "now" () not null,
+	"intention" "text",
 	constraint "daily_review_goal_valid_values" check (("daily_review_goal" = any (array[10, 15, 20]))),
+	constraint "user_deck_intention_length" check (("char_length" ("intention") <= 1000)),
 	constraint "user_deck_review_answer_mode_check" check (
 		(
 			("review_answer_mode" is null)
@@ -1445,6 +1470,8 @@ comment on column "public"."user_deck"."created_at" is 'the moment the deck was 
 comment on column "public"."user_deck"."learning_goal" is 'why are you learning this language?';
 
 comment on column "public"."user_deck"."archived" is 'is the deck archived or active';
+
+comment on column "public"."user_deck"."intention" is 'What the learner wants to learn and how much they already know, as the coach wrote it down';
 
 create materialized view "public"."meta_language" as
 with
@@ -1521,6 +1548,7 @@ create table if not exists "public"."notification" (
 	"phrase_id" "uuid",
 	"read_at" timestamp with time zone,
 	"created_at" timestamp with time zone default "now" () not null,
+	"updated_at" timestamp with time zone default "now" () not null,
 	constraint "notification_no_self_notify" check (("uid" <> "actor_uid"))
 );
 
@@ -1532,7 +1560,8 @@ create table if not exists "public"."phrase_tag" (
 	"created_at" timestamp with time zone default "now" () not null,
 	"added_by" "uuid" default "auth"."uid" () not null,
 	"deleted" boolean default false not null,
-	"id" "uuid" default "gen_random_uuid" () not null
+	"id" "uuid" default "gen_random_uuid" () not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."phrase_tag" owner to "postgres";
@@ -1599,7 +1628,8 @@ create table if not exists "public"."phrase_playlist_upvote" (
 	"playlist_id" "uuid" not null,
 	"uid" "uuid" default "auth"."uid" () not null,
 	"created_at" timestamp with time zone default "now" () not null,
-	"deleted" boolean default false not null
+	"deleted" boolean default false not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."phrase_playlist_upvote" owner to "postgres";
@@ -1619,7 +1649,8 @@ create table if not exists "public"."phrase_request_upvote" (
 	"request_id" "uuid" not null,
 	"uid" "uuid" default "auth"."uid" () not null,
 	"created_at" timestamp with time zone default "now" () not null,
-	"deleted" boolean default false not null
+	"deleted" boolean default false not null,
+	"updated_at" timestamp with time zone default "now" () not null
 );
 
 alter table "public"."phrase_request_upvote" owner to "postgres";
@@ -1881,8 +1912,37 @@ add constraint "comment_upvote_pkey" primary key ("comment_id", "uid");
 alter table only "public"."db_meta"
 add constraint "db_meta_pkey" primary key ("key");
 
+alter table only "public"."feedback"
+add constraint "feedback_pkey" primary key ("id");
+
 alter table only "public"."friend_request_action"
 add constraint "friend_request_action_pkey" primary key ("id");
+
+alter table "public"."friend_request_action"
+add constraint "friend_request_action_canonical_pair" check (
+	(
+		("uid_less" is not null)
+		and ("uid_more" is not null)
+		and ("uid_less" < "uid_more")
+	)
+) not valid;
+
+alter table "public"."friend_request_action"
+add constraint "friend_request_action_has_type" check (("action_type" is not null)) not valid;
+
+alter table "public"."friend_request_action"
+add constraint "friend_request_action_parties" check (
+	(
+		(
+			("uid_by" = "uid_less")
+			and ("uid_for" = "uid_more")
+		)
+		or (
+			("uid_by" = "uid_more")
+			and ("uid_for" = "uid_less")
+		)
+	)
+) not valid;
 
 alter table only "public"."language"
 add constraint "language_code2_key" unique ("lang");
@@ -1983,6 +2043,8 @@ create index "chat_message_sender_uid_recipient_uid_created_at_idx" on "public".
 create index "chat_message_unread_idx" on "public"."chat_message" using "btree" ("recipient_uid", "read_at")
 where
 	("read_at" is null);
+
+create index "feedback_created_at_idx" on "public"."feedback" using "btree" ("created_at" desc);
 
 create index "idx_comment_created_at" on "public"."request_comment" using "btree" ("parent_comment_id", "created_at");
 
@@ -2108,6 +2170,10 @@ after insert or delete or update of "text",
 "phrase_id" on "public"."phrase_translation" for each row
 execute function "public"."trigger_notify_corpus_embed_change" ('translation');
 
+create or replace trigger "guard_anonymous_profile"
+before update on "public"."user_profile" for each row
+execute function "public"."guard_anonymous_profile" ();
+
 create or replace trigger "guard_comment_phrase_link_update"
 before update on "public"."comment_phrase_link" for each row
 execute function "public"."guard_soft_delete_only" ();
@@ -2202,6 +2268,58 @@ after insert or delete or update of "text",
 "phrase_id" on "public"."phrase_translation" for each statement
 execute function "public"."trigger_refresh_search_text_index" ();
 
+create or replace trigger "set_updated_at"
+before insert or update on "public"."chat_message" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."comment_phrase_link" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."comment_upvote" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."notification" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."phrase_playlist_upvote" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."phrase_request_upvote" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."phrase_tag" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."playlist_phrase_link" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."request_comment" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."user_card" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."user_card_review" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."user_deck" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."user_profile" for each row
+execute function "public"."set_updated_at" ();
+
 create or replace trigger "skip_stale_corpus_upsert"
 before update on "public"."search_corpus" for each row
 execute function "public"."skip_stale_corpus_upsert" ();
@@ -2235,17 +2353,9 @@ create or replace trigger "trigger_update_phrase_translation_updated_at"
 before update on "public"."phrase_translation" for each row
 execute function "public"."update_phrase_translation_updated_at" ();
 
-create or replace trigger "trigger_validate_friend_request_action"
+create or replace trigger "trigger_cap_friend_request_action_created_at"
 before insert on "public"."friend_request_action" for each row
-execute function "public"."validate_friend_request_action" ();
-
-create or replace trigger "update_user_card_review_updated_at"
-before update on "public"."user_card_review" for each row
-execute function "public"."update_user_card_review_updated_at" ();
-
-create or replace trigger "update_user_deck_updated_at"
-before update on "public"."user_deck" for each row
-execute function "public"."update_user_deck_updated_at" ();
+execute function "public"."cap_friend_request_action_created_at" ();
 
 alter table only "public"."admin_user"
 add constraint "admin_user_uid_fkey" foreign key ("uid") references "auth"."users" ("id") on delete cascade;
@@ -2291,6 +2401,9 @@ add constraint "friend_request_action_uid_by_fkey" foreign key ("uid_by") refere
 
 alter table only "public"."friend_request_action"
 add constraint "friend_request_action_uid_for_fkey" foreign key ("uid_for") references "public"."user_profile" ("uid") on update cascade on delete cascade;
+
+alter table only "public"."feedback"
+add constraint "feedback_uid_fkey" foreign key ("uid") references "public"."user_profile" ("uid") on update cascade on delete set null;
 
 alter table only "public"."friend_request_action"
 add constraint "friend_request_action_uid_less_fkey" foreign key ("uid_less") references "public"."user_profile" ("uid") on update cascade on delete cascade;
@@ -2453,6 +2566,10 @@ create policy "Admins can insert message tags" on "public"."message_tag" for ins
 with
 	check ("public"."is_admin" ());
 
+create policy "Admins can read all feedback" on "public"."feedback" for
+select
+	to "authenticated" using ("public"."is_admin" ());
+
 create policy "Admins can update message tag links" on "public"."message_tag_link"
 for update
 	to "authenticated" using ("public"."is_admin" ())
@@ -2488,6 +2605,198 @@ for update
 	to "authenticated" using ("public"."is_admin" ())
 with
 	check ("public"."is_admin" ());
+
+create policy "Anonymous users cannot add public content" on "public"."chat_message" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."comment_phrase_link" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."comment_upvote" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."friend_request_action" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."message_tag" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."message_tag_link" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."phrase" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."phrase_playlist" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."phrase_playlist_upvote" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."phrase_relation" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."phrase_request" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."phrase_request_upvote" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."phrase_tag" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."phrase_translation" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."playlist_phrase_link" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."request_comment" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anonymous users cannot add public content" on "public"."tag" as restrictive for insert to "authenticated"
+with
+	check (
+		(
+			not (
+				select
+					"public"."is_anonymous" () as "is_anonymous"
+			)
+		)
+	);
+
+create policy "Anyone can send feedback as themselves" on "public"."feedback" for insert to "authenticated",
+"anon"
+with
+	check ((not ("uid" is distinct from "auth"."uid" ())));
 
 create policy "Authenticated users can add phrase relations" on "public"."phrase_relation" for insert to "authenticated"
 with
@@ -2955,6 +3264,10 @@ create policy "Users can read own notifications" on "public"."notification" for
 select
 	using (("uid" = "auth"."uid" ()));
 
+create policy "Users can read their own feedback" on "public"."feedback" for
+select
+	to "authenticated" using (("uid" = "auth"."uid" ()));
+
 create policy "Users can send messages to friends" on "public"."chat_message" for insert
 with
 	check (
@@ -3086,6 +3399,8 @@ alter table "public"."comment_phrase_link" enable row level security;
 
 alter table "public"."comment_upvote" enable row level security;
 
+alter table "public"."feedback" enable row level security;
+
 alter table "public"."friend_request_action" enable row level security;
 
 alter table "public"."language" enable row level security;
@@ -3119,6 +3434,10 @@ alter table "public"."playlist_phrase_link" enable row level security;
 alter table "public"."request_comment" enable row level security;
 
 alter table "public"."search_corpus" enable row level security;
+
+create policy "corpus_writer_all" on "public"."search_corpus" to "corpus_writer" using (true)
+with
+	check (true);
 
 create policy "search_corpus_public_read" on "public"."search_corpus" for
 select
@@ -3205,6 +3524,8 @@ grant usage on schema "public" to "service_role";
 
 grant usage on schema "public" to "admin_reader";
 
+grant usage on schema "public" to "corpus_writer";
+
 grant all on function "public"."gtrgm_in" ("cstring") to "postgres";
 
 grant all on function "public"."gtrgm_in" ("cstring") to "anon";
@@ -3260,6 +3581,12 @@ grant all on function "public"."halfvec_typmod_in" ("cstring" []) to "anon";
 grant all on function "public"."halfvec_typmod_in" ("cstring" []) to "authenticated";
 
 grant all on function "public"."halfvec_typmod_in" ("cstring" []) to "service_role";
+
+grant all on function "public"."set_updated_at" () to "anon";
+
+grant all on function "public"."set_updated_at" () to "authenticated";
+
+grant all on function "public"."set_updated_at" () to "service_role";
 
 grant all on function "public"."sparsevec_in" ("cstring", "oid", integer) to "postgres";
 
@@ -3565,11 +3892,23 @@ grant all on function "public"."bump_phrase_updated_at" () to "authenticated";
 
 grant all on function "public"."bump_phrase_updated_at" () to "service_role";
 
+grant all on function "public"."cap_friend_request_action_created_at" () to "anon";
+
+grant all on function "public"."cap_friend_request_action_created_at" () to "authenticated";
+
+grant all on function "public"."cap_friend_request_action_created_at" () to "service_role";
+
 grant all on function "public"."cascade_soft_delete_comment" () to "anon";
 
 grant all on function "public"."cascade_soft_delete_comment" () to "authenticated";
 
 grant all on function "public"."cascade_soft_delete_comment" () to "service_role";
+
+grant all on function "public"."claim_guest_username" () to "anon";
+
+grant all on function "public"."claim_guest_username" () to "authenticated";
+
+grant all on function "public"."claim_guest_username" () to "service_role";
 
 grant all on function "public"."cosine_distance" ("public"."halfvec", "public"."halfvec") to "postgres";
 
@@ -3720,6 +4059,12 @@ grant all on function "public"."gtrgm_union" ("internal", "internal") to "anon";
 grant all on function "public"."gtrgm_union" ("internal", "internal") to "authenticated";
 
 grant all on function "public"."gtrgm_union" ("internal", "internal") to "service_role";
+
+grant all on function "public"."guard_anonymous_profile" () to "anon";
+
+grant all on function "public"."guard_anonymous_profile" () to "authenticated";
+
+grant all on function "public"."guard_anonymous_profile" () to "service_role";
 
 grant all on function "public"."guard_soft_delete_only" () to "anon";
 
@@ -3938,6 +4283,12 @@ grant all on function "public"."is_admin" () to "anon";
 grant all on function "public"."is_admin" () to "authenticated";
 
 grant all on function "public"."is_admin" () to "service_role";
+
+grant all on function "public"."is_anonymous" () to "anon";
+
+grant all on function "public"."is_anonymous" () to "authenticated";
+
+grant all on function "public"."is_anonymous" () to "service_role";
 
 grant all on function "public"."ivfflat_bit_support" ("internal") to "postgres";
 
@@ -4376,24 +4727,6 @@ grant all on function "public"."update_phrase_translation_updated_at" () to "aut
 
 grant all on function "public"."update_phrase_translation_updated_at" () to "service_role";
 
-grant all on function "public"."update_user_card_review_updated_at" () to "anon";
-
-grant all on function "public"."update_user_card_review_updated_at" () to "authenticated";
-
-grant all on function "public"."update_user_card_review_updated_at" () to "service_role";
-
-grant all on function "public"."update_user_deck_updated_at" () to "anon";
-
-grant all on function "public"."update_user_deck_updated_at" () to "authenticated";
-
-grant all on function "public"."update_user_deck_updated_at" () to "service_role";
-
-grant all on function "public"."validate_friend_request_action" () to "anon";
-
-grant all on function "public"."validate_friend_request_action" () to "authenticated";
-
-grant all on function "public"."validate_friend_request_action" () to "service_role";
-
 grant all on function "public"."vector_accum" (double precision[], "public"."vector") to "postgres";
 
 grant all on function "public"."vector_accum" (double precision[], "public"."vector") to "anon";
@@ -4683,6 +5016,39 @@ grant all on table "public"."db_meta" to "anon";
 grant all on table "public"."db_meta" to "authenticated";
 
 grant all on table "public"."db_meta" to "service_role";
+
+grant insert on table "public"."feedback" to "anon";
+
+grant
+select
+,
+	insert on table "public"."feedback" to "authenticated";
+
+grant all on table "public"."feedback" to "service_role";
+
+grant
+select
+	("id") on table "public"."feedback" to "admin_reader";
+
+grant
+select
+	("created_at") on table "public"."feedback" to "admin_reader";
+
+grant
+select
+	("uid") on table "public"."feedback" to "admin_reader";
+
+grant
+select
+	("kind") on table "public"."feedback" to "admin_reader";
+
+grant
+select
+	("lang") on table "public"."feedback" to "admin_reader";
+
+grant
+select
+	("source") on table "public"."feedback" to "admin_reader";
 
 grant all on table "public"."phrase" to "anon";
 
@@ -4975,6 +5341,12 @@ grant all on table "public"."search_corpus" to "service_role";
 grant
 select
 	on table "public"."search_corpus" to "admin_reader";
+
+grant
+select
+,
+	insert,
+update on table "public"."search_corpus" to "corpus_writer";
 
 grant all on table "public"."search_text_index" to "anon";
 

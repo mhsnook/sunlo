@@ -1,6 +1,9 @@
-# Testing with Scenetest
+# Testing
 
-**Always write new tests as scenetest specs** unless a specific limitation prevents it. Scenetest specs are readable markdown files that describe user journeys at a high level — they're easier to write, easier to review, and keep browser orchestration separate from state assertions.
+Two kinds of test cover the app:
+
+- **Isolated logic is a vitest test.** A helper, a collection handler or a live-query fold gets a `*.test.ts` beside its code, run with `pnpm test:unit`. Vitest runs in milliseconds and needs no dev server or Supabase, so prefer it for anything that does not need a browser. `src/lib/collections/synced-row.test.ts` and `src/features/deck/collections.test.ts` are examples.
+- **A user flow in the browser is a scenetest spec.** Scenetest replaces raw Playwright for every browser test. Scenetest specs are readable markdown files that describe user journeys at a high level — they're easier to write, easier to review, and keep browser orchestration separate from state assertions.
 
 ```bash
 # Run all scenetest specs
@@ -77,7 +80,7 @@ learner:
 
 **Custom macros** are defined in `scenetest/config.ts` via `defineMacro('name', [...steps])`. Use them as bare step names in specs.
 
-**Adding test IDs to components**: Use `data-testid` for unique elements, `data-key` for list items (on the item element, with `data-testid` on the container), and `data-name`+`data-key` for items without a wrapper. Register new IDs in `scenetest/TEST_IDS.md`. The admin app keeps its own registry at `apps/admin/TEST_IDS.md`, so a pull request that only touches the admin app stays inside `apps/admin/` and CI skips the main app's tests.
+**Adding test IDs to components**: Use `data-testid` for unique elements, `data-key` for list items (on the item element, with `data-testid` on the container), and `data-name`+`data-key` for items without a wrapper. Register new IDs in `scenetest/TEST_IDS.md`.
 
 ## Scene Navigation
 

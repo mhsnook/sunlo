@@ -1,0 +1,65 @@
+{
+	"feature": "phrase-tags",
+	"title": "Sunlo phrase tags: one tag, one phrase, and the links between them",
+	"states": {
+		"total": 48,
+		"ok": 16,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 8,
+		"nopath": 0,
+		"db": 22,
+		"breach": 2
+	},
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		}
+	],
+	"database": {
+		"attempts": 130,
+		"matchSpec": 130,
+		"unnamedActions": 6,
+		"columnWrites": 13,
+		"probes": 1,
+		"races": 2
+	},
+	"findings": [
+		{
+			"kind": "unnamed action accepted",
+			"title": "RemoveOwnA: Open question: the update policy is named for taggers and lets the person who added a link remove it, but the app shows the remove button only on the admin phrase page."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RestoreOwnA: Open question: can a tagger undo an admin's removal? The update policy lets the person who added a link set deleted back to false, and nothing in the app does. Section 9 only requires that a restore not duplicate a live link."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseAdmin: Nothing is hard-deleted (section 9; docs/database.md). The admin delete policy on phrase_tag remains."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase_tag: created_at on insert, deleted on insert"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "tag: created_at on insert"
+		},
+		{
+			"kind": "probe",
+			"title": "Tag a phrase with a tag of another language"
+		}
+	],
+	"held": [
+		"Only the person who added a link, or an admin, removes it.",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"Nobody tags a phrase in another person's name.",
+		"10 undeclared column writes refused or overridden by the server",
+		"Race: A and B add the same existing tag to the phrase at once",
+		"Race: A and B create a tag with the same name at once"
+	]
+}

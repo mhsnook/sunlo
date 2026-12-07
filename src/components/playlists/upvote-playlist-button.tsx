@@ -1,9 +1,12 @@
-import type { MouseEvent } from 'react'
+import { useRef, type MouseEvent } from 'react'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 import { ThumbsUp } from 'lucide-react'
 
-import { phrasePlaylistUpvotesCollection } from '@/features/playlists/collections'
-import { useMyPlaylistUpvote } from '@/features/playlists/hooks'
+import {
+	phrasePlaylistUpvotesCollection,
+	togglePlaylistUpvote,
+	useMyPlaylistUpvote,
+} from '@/features/playlists'
 import { Button } from '@/components/ui/button'
 import { PhrasePlaylistType } from '@/features/playlists/schemas'
 import { useRequireAuth } from '@/hooks/use-require-auth'
@@ -13,21 +16,23 @@ export function UpvotePlaylist({ playlist }: { playlist: PhrasePlaylistType }) {
 	const upvote = useMyPlaylistUpvote(playlist.id)
 	const hasUpvoted = upvote?.deleted === false
 
+	const toastedTransaction = useRef<object>(null)
+
 	const handleClick = (e: MouseEvent) => {
 		e.stopPropagation()
 		requireAuth(() => {
-			// Un-upvoting flips `deleted` rather than removing the row, so the
-			// collection mirrors the table.
-			const tx = upvote
-				? phrasePlaylistUpvotesCollection.update(playlist.id, (draft) => {
-						draft.deleted = !draft.deleted
-					})
-				: phrasePlaylistUpvotesCollection.insert({
-						playlist_id: playlist.id,
-						deleted: false,
-					})
-			tx.isPersisted.promise.then(
-				() => toastSuccess(hasUpvoted ? 'Vote removed' : 'Vote added!'),
+			const tx = togglePlaylistUpvote(playlist.id)
+			// Quick clicks share one transaction, so only the first click of a
+			// transaction wires its toast.
+			if (toastedTransaction.current === tx) return
+			toastedTransaction.current = tx
+			tx.when('settled').then(
+				() => {
+					const upvotedNow =
+						phrasePlaylistUpvotesCollection.get(playlist.id)?.deleted === false
+					if (upvotedNow !== hasUpvoted)
+						toastSuccess(upvotedNow ? 'Vote added!' : 'Vote removed')
+				},
 				(err: unknown) => {
 					const message = err instanceof Error ? err.message : 'unknown error'
 					toastError(`Failed to update upvote: ${message}`)

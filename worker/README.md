@@ -18,11 +18,11 @@ The coach is a [Flue](https://flueframework.com) agent: one Durable Object per c
 
 ## Auth
 
-Every `/api` route except `/api/search` requires the `Authorization: Bearer <access token>` header from a signed-in Sunlo session (`requireUser` in `auth.ts`). The worker checks it with `supabase.auth.getClaims()`, which verifies the signature against the project's JWKS, and requires `role = 'authenticated'`, so the public anon key is rejected. The app calls `/api` on its own origin, so the API has no CORS.
+Every `/api` route except `/api/search` requires the `Authorization: Bearer <access token>` header from a signed-in Sunlo session (`requireUser` in `auth.ts`). The worker checks it with `supabase.auth.getClaims()`, which verifies the signature against the project's JWKS, and requires `role = 'authenticated'`, so the public anon key is rejected. `requireUser` also refuses a user who signed in anonymously (403); only the coach's routes take one, through `requireSession`. The app calls `/api` on its own origin, so the API has no CORS.
 
-`/api/search` is open to signed-out visitors, because the search page works without signing in. It reads the token with the same check (`signedInUid`) only to choose a rate-limit key: the user id when one is signed in, and the client IP (`cf-connecting-ip`) otherwise.
+`/api/search` is open to signed-out visitors, because the search page works without signing in. It reads the token with the same check (`signedInUser`) only to choose a rate-limit key: the user id when one is signed in, and the client IP (`cf-connecting-ip`) otherwise.
 
-Flue's agent router has no auth of its own. `requireOwnConversation` (`coach-access.ts`) runs after `requireUser` on the coach's routes and refuses a conversation id whose uid is not the caller's.
+Flue's agent router has no auth of its own. `requireOwnConversation` (`coach-access.ts`) runs after `requireSession` on the coach's routes and refuses a conversation id whose uid is not the caller's.
 
 ## Configuration
 
@@ -59,7 +59,26 @@ The `AI` binding always runs remotely, so `pnpm dev` needs `wrangler login`, or 
 
 ## Deploying
 
-Workers Builds deploys production on every push to `main`. `.github/workflows/cloudflare.yaml` uploads a preview version for each PR. A PR with a Supabase preview branch uses that branch; every other PR uses the production project. Setup and the move of `sunlo.app`: `docs/deployment.md`, "Cloudflare".
+Production and previews deploy through separate systems, so a broken preview setup cannot block a production deploy. `@cloudflare/vite-plugin` writes `.wrangler/deploy/config.json`, which points `wrangler deploy` and `wrangler preview` at the built Worker's config.
+
+| Event        | Deployed by                                                   | Supabase project                                                | Result                                                                                                                                                                                         |
+| ------------ | ------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Push to main | Workers Builds (Cloudflare's Git integration)                 | Production, from `wrangler.jsonc`                               | `wrangler deploy`: production serves the new version.                                                                                                                                          |
+| Pull request | `.github/workflows/cloudflare.yaml` → `scripts/cf-preview.sh` | That PR's Supabase preview branch, or production if it has none | `wrangler preview --name <branch>`: a [Worker Preview](https://developers.cloudflare.com/workers/previews/) at `<branch>.sunlo.app`, with its own Durable Objects. Production never serves it. |
+
+The production Supabase URL and publishable key are in `wrangler.jsonc` `vars` (for the Worker) and in the Workers Builds build variables (for Vite). Both are public. If one changes, change both.
+
+For a PR, the workflow waits for the `Supabase Preview` check, then picks the Supabase project from its conclusion:
+
+- **`success`:** the PR changed `supabase/`, so it has a preview branch. The workflow reads the branch's URL and publishable key with `supabase --experimental branches get <branch> -o env`.
+- **`skipped`:** the PR changed nothing under `supabase/`. The workflow reads the production URL and publishable key from `wrangler.jsonc` `vars`. The preview is a different app on production data, so anything a tester writes there is real.
+- **Anything else** (the branch failed, or the check did not finish in 15 minutes): no preview.
+
+`scripts/cf-preview.sh` passes the URL and key to the Vite build and to the Worker (`--var` replaces the production values in that version). It refuses a local Supabase URL, and checks that the bundle contains the Supabase SDK and the target URL before it uploads.
+
+Previews use `wrangler preview`, not `wrangler versions upload`, because Cloudflare makes no version URLs for a Worker with a Durable Object, and the coach is one. The `previews` block in `wrangler.jsonc` inherits nothing from the top level, so a new var or binding goes in both places; `vite.config.ts` copies Flue's agent bindings into it at build time.
+
+Do not deploy to production by hand. A local build reads the root `.env`, which points at local Supabase.
 
 To upload a preview by hand, set the Supabase values in the shell first: the branch's, or the production values from `wrangler.jsonc`.
 
@@ -67,4 +86,37 @@ To upload a preview by hand, set the Supabase values in the shell first: the bra
 VITE_SUPABASE_URL=https://<branch-ref>.supabase.co VITE_SUPABASE_ANON_KEY=... pnpm worker:preview <branch>
 ```
 
-The script refuses a local Supabase URL, and checks that the bundle contains the Supabase SDK and the target URL before it uploads.
+### Setup
+
+**Workers Builds (production).** In the Cloudflare dashboard, connect the repo to the `sunlo` Worker:
+
+| Setting                                                                  | Value                                                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| Production branch                                                        | `main`                                                                   |
+| Root directory                                                           | `/`                                                                      |
+| Build command                                                            | `pnpm build`                                                             |
+| Deploy command                                                           | `npx wrangler deploy` (the default)                                      |
+| Build variables                                                          | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, matching `wrangler.jsonc` |
+| Secrets (Settings › Variables and Secrets)                               | None                                                                     |
+| Settings › Build › Branch control › "Builds for non-production branches" | Off. The GitHub workflow makes previews.                                 |
+
+Workers Builds defaults to Node 24, which matches `engines`.
+
+**GitHub (previews).** The workflow is off until `CLOUDFLARE_ACCOUNT_ID` is set. In the GitHub repo settings:
+
+| Name                    | Kind     | Value                                                                |
+| ----------------------- | -------- | -------------------------------------------------------------------- |
+| `CLOUDFLARE_ACCOUNT_ID` | variable | The Cloudflare account that holds the `sunlo.app` zone.              |
+| `CLOUDFLARE_API_TOKEN`  | secret   | A token with the "Edit Cloudflare Workers" template on that account. |
+| `SUPABASE_PROJECT_ID`   | variable | Production project ref; the CLI looks up preview branches under it.  |
+| `SUPABASE_ACCESS_TOKEN` | secret   | A Supabase personal access token.                                    |
+
+**Supabase Auth redirects.** Add the preview hostnames to Supabase Auth's redirect allow-list (`additional_redirect_urls` in `supabase/config.toml`) as `https://*-sunlo.<account-subdomain>.workers.dev/**`. Use the account's own subdomain, not a wildcard: anyone can create a `*.workers.dev` host. `config.toml` reaches the preview branches only. Previews on production data need the same pattern in the production project's Auth settings (Dashboard › Authentication › URL Configuration), or sign-in links there redirect to the wrong host.
+
+### Moving sunlo.app from Vercel
+
+Until the move, Vercel still serves `sunlo.app`, and `middleware.ts` gives it the same Open Graph previews. To move:
+
+1. Check the Worker at `sunlo.<account-subdomain>.workers.dev`.
+2. Add `"routes": [{ "pattern": "sunlo.app", "custom_domain": true }]` to `wrangler.jsonc` and merge it to main.
+3. Disconnect the Vercel project, then delete `vercel.json` and `middleware.ts`.

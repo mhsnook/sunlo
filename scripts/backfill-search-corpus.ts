@@ -8,22 +8,22 @@
 // rows in place.
 //
 // Usage:
-//   pnpm tsx scripts/backfill-search-corpus.ts
+//   node scripts/backfill-search-corpus.ts
 //     Full backfill: text + text_normalized + embedding for every row.
 //     Hits Workers AI for every row regardless of whether it already
 //     existed. Use after seed changes or when normalization rules change.
 //
-//   pnpm tsx scripts/backfill-search-corpus.ts --skip-existing
+//   node scripts/backfill-search-corpus.ts --skip-existing
 //     Skip rows whose corpus.vectorized_at is already at or beyond the
 //     source row's updated_at — i.e. embed only rows that are new or
 //     stale. Cheapest run-mode that still calls Workers AI; recovers
 //     from missed embed dispatches (Studio admin edits, post-deploy
 //     drift) without re-burning credits on already-fresh rows.
 //
-//   pnpm tsx scripts/backfill-search-corpus.ts --normalize-only
+//   node scripts/backfill-search-corpus.ts --normalize-only
 //     Only updates text + text_normalized on existing rows. Skips
 //     Workers AI entirely. Use after tweaking
-//     src/features/chat/normalize.ts when you don't want to burn
+//     packages/shared/src/normalize.ts when you don't want to burn
 //     embedding credits re-vectorizing things that barely changed.
 //     Rows that don't yet exist are skipped (run a full or
 //     --skip-existing backfill first to seed them).
@@ -37,7 +37,7 @@
 
 import 'dotenv/config'
 import { createClient } from '@supabase/supabase-js'
-import { normalize } from '../src/features/chat/normalize'
+import { normalize } from '@sunlo/shared/normalize'
 
 const NORMALIZE_ONLY = process.argv.includes('--normalize-only')
 const SKIP_EXISTING = process.argv.includes('--skip-existing')

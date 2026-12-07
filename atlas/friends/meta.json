@@ -1,0 +1,49 @@
+{
+	"module": "Friends",
+	"title": "Sunlo friend requests, two people",
+	"source": "mhsnook/sunlo: friend_summary, the check constraints and RLS on friend_request_action",
+	"init": {
+		"yesA": "no",
+		"yesB": "no",
+		"kindA": "guest",
+		"kindB": "guest"
+	},
+	"dims": [
+		{
+			"name": "yesA",
+			"values": ["no", "yes"],
+			"about": "whether A has a yes that counts: newer than every no in the pair"
+		},
+		{
+			"name": "yesB",
+			"values": ["no", "yes"],
+			"about": "whether B has a yes that counts: newer than every no in the pair"
+		},
+		{
+			"name": "kindA",
+			"values": ["guest", "member"],
+			"about": "is A an anonymous visitor or a signed-up member"
+		},
+		{
+			"name": "kindB",
+			"values": ["guest", "member"],
+			"about": "is B an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [],
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"says": "A guest has never said yes to anyone."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "yesA",
+		"y": "yesB",
+		"z": "kindA",
+		"w": "kindB"
+	},
+	"note": "The spec was written from the friend_summary view, the check constraints and the row-level security policies on friend_request_action. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo schema and seeds, not against production or a real Supabase stack.",
+	"label": "friends"
+}

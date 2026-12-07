@@ -82,6 +82,7 @@ export function ReplyDialog({ requestId, lang, mode }: ReplyDialogProps) {
 			<AuthenticatedDialogContent
 				authTitle="Login to Comment"
 				authMessage="You need to be logged in to join the conversation."
+				guestLead="Posting a public comment needs an account."
 				className="@container max-h-[90dvh] overflow-y-auto p-4 sm:p-6"
 				data-testid="reply-dialog"
 			>
@@ -168,7 +169,7 @@ function NewReplyForm({
 					parentCommentId,
 					phraseLinks: [],
 				})
-				await tx.isPersisted.promise
+				await tx.when('settled')
 				void navigate({
 					to: '/learn/$lang/requests/$id',
 					params: { lang, id: requestId },
@@ -227,7 +228,7 @@ function EditReplyForm({
 					draft.content = value.content
 					draft.updated_at = new Date().toISOString()
 				})
-				await tx.isPersisted.promise
+				await tx.when('settled')
 				toastSuccess('Reply updated!')
 				onClose()
 			} catch (err) {

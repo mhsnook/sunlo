@@ -1,0 +1,65 @@
+{
+	"feature": "comment-upvotes",
+	"title": "Sunlo comment upvotes: one comment on a request, two people's upvotes, and its count",
+	"states": {
+		"total": 360,
+		"ok": 68,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 32,
+		"nopath": 128,
+		"db": 68,
+		"breach": 64
+	},
+	"invariants": [
+		{
+			"name": "CountIsRight",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 64
+		},
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		}
+	],
+	"database": {
+		"attempts": 2052,
+		"matchSpec": 2052,
+		"unnamedActions": 5,
+		"columnWrites": 7,
+		"probes": 1,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "UpvoteA, UnvoteB, RevoteB, UnvoteA, RevoteA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseVoteA: Nothing is hard-deleted (section 9; docs/database.md). The delete policy on comment_upvote remains (section 20 lists the three upvote tables)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "SetCountB: upvote_count stays in step (checked Ideal item, section 9). The owner update policy on request_comment pins no columns (sections 8 and 20)."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "comment_upvote: created_at on insert, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "Upvote a comment on a removed request"
+		}
+	],
+	"held": [
+		"Nobody upvotes in another person's name.",
+		"Nobody changes another person's upvote.",
+		"An upvote update changes only deleted (checked Ideal item, section 9: guard_soft_delete_only).",
+		"5 undeclared column writes refused or overridden by the server"
+	]
+}

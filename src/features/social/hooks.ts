@@ -8,19 +8,25 @@ import {
 	FriendRequestActionSchema,
 	type ChatMessageRelType,
 	type ChatMessageType,
-	type FriendRequestActionType,
 	type FriendRequestResponseType,
 } from './schemas'
-import { writeSyncedRow } from '@/lib/collections/synced-row'
+import { writeRealtimeRow } from '@/lib/collections/synced-row'
 import supabase from '@/lib/supabase-client'
 import { useUserId } from '@/lib/use-auth'
 import { and, eq, isNull, useLiveQuery } from '@tanstack/react-db'
 import {
 	chatMessagesCollection,
 	friendRequestActionsCollection,
+	sendFriendRequestAction,
 } from './collections'
 import { mapArrays } from '@/lib/utils'
-import { relationsFull, type RelationsFullType } from './live'
+import { friendSummaries, relationsFull, type RelationsFullType } from './live'
+import {
+	ANSWER_OF,
+	friendState,
+	offeredActions,
+	type FriendState,
+} from './friendship'
 
 export const useRelationFriends = (): UseLiveQueryResult<
 	RelationsFullType[]
@@ -50,14 +56,13 @@ export const useIncomingFriendRequests = (): UseLiveQueryResult<
 export const useOneRelation = (
 	uid: uuid
 ): UseLiveQueryResult<RelationsFullType> =>
-	useLiveQuery(
-		(q) =>
+	useLiveQuery({
+		query: (q) =>
 			q
 				.from({ relation: relationsFull })
 				.where(({ relation }) => eq(relation.uid, uid))
 				.findOne(),
-		[uid]
-	)
+	})
 
 /** What each action tells the person who took it, once the server stores it. */
 export const FRIEND_ACTION_TOAST: Record<
@@ -77,13 +82,18 @@ export const FRIEND_ACTION_TOAST: Record<
 /** What `useFriendRequestAction` hands back to a button. */
 export type FriendRequestAction = {
 	act: (action_type: FriendRequestResponseType) => void
+	/** The relationship as it stands, which decides the actions to offer. */
+	state: FriendState
+	/** An action this hook took is still on its way to the server. */
 	isPending: boolean
-	/** The last action the server stored, for a call site showing an outcome. */
+	/** The last action this hook took, for a call site showing an outcome. */
 	lastAction: FriendRequestResponseType | null
 	error: Error | null
 }
 
-type ActionState = Omit<FriendRequestAction, 'act'> & { uid_for: uuid }
+type ActionState = Omit<FriendRequestAction, 'act' | 'state'> & {
+	uid_for: uuid
+}
 
 /** Nothing has been tried yet for this person. */
 const NO_ACTION_YET = {
@@ -92,14 +102,13 @@ const NO_ACTION_YET = {
 	error: null,
 } satisfies Omit<ActionState, 'uid_for'>
 
+/** A millisecond after `iso`, or now if that is later. */
+const stampAfter = (iso: string | undefined): string =>
+	new Date(Math.max(Date.now(), iso ? Date.parse(iso) + 1 : 0)).toISOString()
+
 /**
- * Record one friend request action, and wait for the server to store it.
- *
- * The write is deliberately not optimistic. `validate_friend_request_action`
- * rejects several transitions, and a relationship that reads "friends" for a
- * moment and then reads "unconnected" again is a worse thing to show than a
- * button that waits and then reports the error. `onInsert` writes the stored
- * row into the synced layer, so the relationship changes once, when it is real.
+ * Record one friend request action. It shows at once: the server stores every
+ * action, so there is nothing to wait for (see `sendFriendRequestAction`).
  */
 export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 	const uid_by = useUserId()
@@ -111,40 +120,52 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 	})
 	const current: ActionState =
 		state.uid_for === uid_for ? state : { uid_for, ...NO_ACTION_YET }
+	const { data: summary, isReady } = useLiveQuery({
+		query: (q) =>
+			q
+				.from({ summary: friendSummaries })
+				.where(({ summary }) => eq(summary.uid, uid_for))
+				.findOne(),
+	})
+	const friendship = friendState({ isReady, summary }, uid_for)
 
 	const act = (action_type: FriendRequestResponseType) => {
-		if (!uid_by || current.isPending) return
+		if (!uid_by) return
+		if (!offeredActions(friendship).includes(action_type)) {
+			toastNeutral('This friendship just changed. Check it and try again.')
+			return
+		}
 		const [uid_less, uid_more] = [uid_by, uid_for].toSorted()
-		const id = crypto.randomUUID()
-		setState({ uid_for, isPending: true, lastAction: null, error: null })
-		// `collection.insert` validates against the collection's schema, so the
-		// object only needs to satisfy the type here. `created_at` is required by
-		// that schema and dropped by the handler — the server stamps it.
-		const tx = friendRequestActionsCollection.insert(
-			{
-				id,
-				created_at: new Date().toISOString(),
-				uid_less,
-				uid_more,
-				uid_by,
-				uid_for,
-				action_type,
-			} satisfies FriendRequestActionType,
-			{ optimistic: false }
-		)
-		tx.isPersisted.promise.then(
+		setState({ uid_for, isPending: true, lastAction: action_type, error: null })
+		const tx = sendFriendRequestAction({
+			id: crypto.randomUUID(),
+			// Must sort after every action this client holds for the pair, or
+			// the fold reads an older action as the newest until the server's
+			// row arrives. A clock that runs behind would do that.
+			created_at: stampAfter(summary?.most_recent_created_at),
+			uid_less,
+			uid_more,
+			uid_by,
+			uid_for,
+			action_type,
+		})
+		tx.when('settled').then(
 			() => {
-				// Report what the server settled on, not what we asked for: an
-				// invite to someone who already invited you is stored as an accept.
-				const settled =
-					friendRequestActionsCollection.get(id)?.action_type ?? action_type
-				setState({
-					uid_for,
-					isPending: false,
-					lastAction: settled,
-					error: null,
-				})
-				const toast = FRIEND_ACTION_TOAST[settled]
+				setState((prev) =>
+					prev.uid_for === uid_for && prev.lastAction === action_type
+						? { ...prev, isPending: false }
+						: prev
+				)
+				// A "yes" makes friends only if the other person's "yes" still
+				// counts; if they withdrew it meanwhile, this one asks them instead.
+				const status = friendSummaries.get(`${uid_less}--${uid_more}`)?.status
+				const outcome =
+					ANSWER_OF[action_type] === 'no'
+						? action_type
+						: status === 'friends'
+							? 'accept'
+							: 'invite'
+				const toast = FRIEND_ACTION_TOAST[outcome]
 				if (toast.tone === 'success') toastSuccess(toast.text)
 				else toastNeutral(toast.text)
 			},
@@ -169,6 +190,7 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 
 	return {
 		act,
+		state: friendship,
 		isPending: current.isPending,
 		lastAction: current.lastAction,
 		error: current.error,
@@ -181,8 +203,9 @@ type ChatsMap = {
 
 export const useAllChats = (): UseLiveQueryResult<ChatsMap> => {
 	const userId = useUserId()
-	const initialQuery = useLiveQuery(
-		(q) =>
+	const initialQuery = useLiveQuery({
+		queryKey: ['all-chats', userId],
+		query: (q) =>
 			q
 				.from({ message: chatMessagesCollection })
 				.orderBy(({ message }) => message.created_at, 'asc')
@@ -194,8 +217,7 @@ export const useAllChats = (): UseLiveQueryResult<ChatsMap> => {
 							: message.sender_uid,
 					isByMe: message.sender_uid === userId,
 				})),
-		[userId]
-	)
+	})
 
 	return {
 		...initialQuery,
@@ -213,8 +235,9 @@ export const useOneFriendChat = (
 ): UseLiveQueryResult<ChatMessageRelType[]> => {
 	const userId = useUserId()
 
-	const result = useLiveQuery(
-		(q) =>
+	const result = useLiveQuery({
+		queryKey: ['one-friend-chat', uid, userId],
+		query: (q) =>
 			q
 				.from({ message: chatMessagesCollection })
 				// Use .fn.where() for custom JS filter since or(eq(), eq()) wasn't matching correctly
@@ -230,23 +253,21 @@ export const useOneFriendChat = (
 							: message.sender_uid,
 					isByMe: message.sender_uid === userId,
 				})),
-		[uid, userId]
-	)
+	})
 	return result
 }
 
 // Hook to get unread messages (messages sent to the current user that haven't been read)
 export const useUnreadMessages = (): UseLiveQueryResult<ChatMessageType[]> => {
 	const userId = useUserId()
-	return useLiveQuery(
-		(q) =>
+	return useLiveQuery({
+		query: (q) =>
 			q
 				.from({ message: chatMessagesCollection })
 				.where(({ message }) =>
 					and(eq(message.recipient_uid, userId), isNull(message.read_at))
 				),
-		[userId]
-	)
+	})
 }
 
 /** One canonical list for the chats sidebar: unique by uid, sorted unread-first. */
@@ -457,7 +478,7 @@ export const useSendToFriends = () => {
 			lang,
 			content,
 		})
-		tx.isPersisted.promise.then(
+		tx.when('settled').then(
 			() => toastSuccess(SHARE_SUCCESS_TOAST[content.message_type]),
 			(error: unknown) => {
 				console.log(`Failed to send to friends:`, error, content)
@@ -491,7 +512,7 @@ export const useSocialRealtime = () => {
 					// `learner3 accepts a friend request` scene caught.
 					if (row.action_type === 'accept' && row.uid_for === userId)
 						toastSuccess('Friend request accepted')
-					writeSyncedRow(friendRequestActionsCollection, row)
+					writeRealtimeRow(friendRequestActionsCollection, row)
 				}
 			)
 			.subscribe()
@@ -512,7 +533,7 @@ export const useSocialRealtime = () => {
 					const row = ChatMessageSchema.parse(
 						payload.new as Tables<'chat_message'>
 					)
-					writeSyncedRow(chatMessagesCollection, row)
+					writeRealtimeRow(chatMessagesCollection, row)
 				}
 			)
 			.on(
@@ -526,7 +547,7 @@ export const useSocialRealtime = () => {
 					const row = ChatMessageSchema.parse(
 						payload.new as Tables<'chat_message'>
 					)
-					writeSyncedRow(chatMessagesCollection, row)
+					writeRealtimeRow(chatMessagesCollection, row)
 				}
 			)
 			.subscribe()
