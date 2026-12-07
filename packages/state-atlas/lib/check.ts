@@ -6,7 +6,6 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { APALACHE, apalacheJar } from './apalache.ts'
-import { specHash } from './hammer.ts'
 import { loadSpec } from './spec.ts'
 import type { Meta } from './types.ts'
 
@@ -34,8 +33,6 @@ type Graph = {
 	states: Set<number>
 	/** Distinct steps, sorted, so the order TLC happened to find them in does not leak out. */
 	edges: Array<[number, number, string]>
-	/** Every step in the order TLC dumped it, repeats included. Only for `legacySpec`. */
-	dumped: Array<[number, number, string]>
 }
 
 /** The major version of the `java` on the PATH, or null if there is none. */
@@ -242,7 +239,6 @@ export async function check(
 			edges: [...distinct.values()].toSorted(
 				(x, y) => x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2])
 			),
-			dumped,
 		}
 	}
 
@@ -265,10 +261,7 @@ export async function check(
 	const runs = await Promise.all([
 		tlc({
 			name: 'full',
-			invariants: [
-				...spec.typeInvariants,
-				...meta.invariants.map((i) => i.name),
-			],
+			invariants: meta.invariants.map((i) => i.name),
 		}),
 		tlc({ name: 'noUntested', off: ['untested'] }),
 		tlc({ name: 'noApp', off: ['tested', 'untested'] }),
@@ -520,12 +513,6 @@ export async function check(
 		deadActions,
 		universeEdges: flat(uni.edges),
 		universeDbEdges: flat(byName.universeDb.graph.edges),
-		// What specHash gave before edges were sorted and de-duplicated, so that
-		// fold can still match database results recorded then.
-		legacySpec: specHash({
-			dims: meta.dims,
-			universeDbEdges: flat(byName.universeDb.graph.dumped),
-		}),
 		graphs: {
 			full: flat(byName.full.graph.edges),
 			noUntested: flat(byName.noUntested.graph.edges),

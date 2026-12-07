@@ -9,9 +9,8 @@ description: >
   When the intended design is written down, write it as a second spec in
   atlas/<feature>-refactored and list the disagreements as the refactor.
   Covers Db, Tested and Untested guard wrappers, DBOk and commit, offSpec
-  statements, column probes, probes, races, the Adapter type, and porting a
-  TLA+ spec to Quint. Documents and proposes only; never changes app code,
-  schema or policies. Triggers:
+  statements, column probes, probes, races, and the Adapter type. Documents
+  and proposes only; never changes app code, schema or policies. Triggers:
   document a state machine, map the states of X, run the state atlas on X,
   what does the database allow for X, redesign X with a spec first.
 type: core
@@ -72,6 +71,7 @@ Create `atlas/<feature>/<Module>.qnt` and `meta.json`, copying the shape of a wo
 - Write each guard as a call to its wrapper: `Db(cond), // What the refusal means.` The comment after the call, on the line where it closes, is the guard's description. End it with a full stop. A guard may span lines, and a guard in a helper an action calls counts for that action.
 - `action Next = any { A, B, … }` names every action, without arguments. An action that always applies needs no condition: `action RefreshB = s' = { ...s, counted: "yes" }` or `action UpvoteA = commit({ ...s, upA: "on" })` is enough.
 - An `Init` action, and a `val` for each invariant.
+- A `pure def` cannot reuse the name of a Quint built-in, such as `append`: Quint reports `[QNT101] Built-in name 'append' is redefined`. Pick another name; the `val` in capitals keeps the name `meta.json` uses.
 
 ```quint
 pure def Db(p: bool): bool = Off.contains("db") or p
@@ -155,45 +155,6 @@ Do this only when the intended behaviour of every action in the machine is writt
 2. Change the spec to the design: move guards to `Db`, add or remove actions.
 3. Reuse the adapter: import `../<feature>/adapter.ts`, and move entries between `offSpec` and `actions`.
 4. Run it against the same database. Every disagreement is an item of the refactor.
-
-## Port a TLA+ spec to Quint
-
-Specs written in TLA+ are still read until they are ported. A port changes the language and nothing else, so it is finished when `atlas check` gives the same model as before. It needs no database.
-
-1. Run `atlas check <feature>` on the TLA+ spec with this version of the package. It must print `results.json unchanged`, or leave the file unchanged where the feature has no database findings, and `git diff --exit-code atlas/<feature>/results.json` must pass. If it says `results.json NOT updated`, the spec and the committed results already disagree: stop and say so.
-2. Keep a copy of `atlas/.out/<feature>.model.json` as the reference.
-3. Write `<Module>.qnt` beside the `.tla` file, then delete the `.tla` file. Keep the module, action, constraint and invariant names, the guards with their wrappers and comments, and the order of `Next`.
-
-| TLA+                                       | Quint                                                                                                  |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `VARIABLES x, y` and `TypeOK`              | `type State = { x: str, y: str }` and `var s: State`                                                   |
-| `x` in an expression                       | `s.x`                                                                                                  |
-| `=`, `#`, `/\`, `\/`, `~`, `=>`            | `==`, `!=`, `and`, `or`, `not(…)`, `implies`                                                           |
-| `x \in {"a", "b"}`                         | `Set("a", "b").contains(s.x)`                                                                          |
-| `IF c THEN a ELSE b`                       | `if (c) a else b`                                                                                      |
-| `CASE c1 -> a [] c2 -> b [] OTHER -> d`    | `if (c1) a else if (c2) b else d`                                                                      |
-| `EXTENDS Naturals` and numbers in a helper | `int`                                                                                                  |
-| `/\ x' = "v"` and `UNCHANGED <<y, z>>`     | `s' = { ...s, x: "v" }`                                                                                |
-| `/\ … /\ Commit`                           | `commit({ ...s, x: "v" })`                                                                             |
-| a helper that sets primed variables        | `pure def f(t: State, …): State = { ...t, x: … }`, stored with one `commit(f(s, …))` or `s' = f(s, …)` |
-| `C == x = "none" => y = "none"`            | `pure def c(t: State): bool = …` and `val C = c(s)`                                                    |
-| `DBOk == TRUE`, no `Commit`                | `val DBOk = true`, and actions assign `s'` directly                                                    |
-| `\* comment` after a guard                 | `// comment` after the guard                                                                           |
-| `Next == \/ A \/ B`                        | `action Next = any { A, B }`                                                                           |
-
-A lowercased name can clash with a Quint built-in, such as `append`: Quint reports `[QNT101] Built-in name 'append' is redefined`. Pick another name for the `pure def`; the `val` in capitals keeps the name `meta.json` uses.
-
-4. Run `atlas check <feature>`. The port is finished when it prints `results.json unchanged` (or, with no database findings, the file is unchanged), `git diff --exit-code atlas/<feature>/results.json` passes, and the model matches the reference in every field that describes states and steps:
-
-```bash
-node -e '
-const [a, b] = process.argv.slice(1).map((f) => JSON.parse(require("fs").readFileSync(f, "utf8")))
-for (const k of ["cls", "counts", "dbViol", "invViol", "universeEdges", "universeDbEdges", "graphs"])
-	console.log(k, JSON.stringify(a[k]) === JSON.stringify(b[k]) ? "same" : "DIFFERS")
-' reference.model.json atlas/.out/<feature>.model.json
-```
-
-`results.json` records a hash of everything it was folded from in the model, so `results.json unchanged` means the port would give the same findings from the same observations. If it prints `results.json NOT updated`, or the comparison differs, the port says something the TLA+ spec did not; find it before committing. Commit the `.qnt` file, the deleted `.tla` file and the unchanged `results.json` together.
 
 ## Hand back
 
