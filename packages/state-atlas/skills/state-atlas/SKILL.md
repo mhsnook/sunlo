@@ -3,7 +3,7 @@ name: state-atlas
 description: >
   Document one state machine of an app as a checked Quint spec in
   atlas/<feature> (spec, meta.json, adapter.ts, results.json), classify every
-  state with TLC (atlas check), fire every action from every state at a
+  state (atlas check), fire every action from every state at a
   throwaway Postgres under row-level security (atlas hammer), read the report
   (atlas report, atlas run, atlas view), and reproduce each finding by hand.
   When the intended design is written down, write it as a second spec in
@@ -34,7 +34,7 @@ Intent belongs to the owner. The spec of the current machine records what the co
 
 ## Set-up
 
-- Node 22.18 or later, and Java 17 or later on the PATH. `atlas check` downloads Apalache, which compiles Quint and carries TLC, on first use. While it compiles a changed spec it runs an Apalache server on a free port, listening on every network interface, and stops it when the command ends.
+- Node 22.18 or later. `atlas check` runs each spec on Quint's own evaluator, in Node. `atlas check --cross-check` also runs the TLC model checker, which needs Java 17 or later; you need it only to confirm the evaluator on a new kind of spec.
 - A throwaway Postgres with the app's schema, seed data and row-level security. The project's notes say how to start and reset it. `ATLAS_DB` points the adapters at another database.
 - Run `atlas run` on an existing feature first, as a baseline. The project's notes give the expected counts.
 
@@ -70,7 +70,8 @@ Create `atlas/<feature>/<Module>.qnt` and `meta.json`, copying the shape of a wo
 - `action commit(t: State): bool = all { Off.contains("db") or dbOk(t), s' = t }`. Every action that could produce rows breaking a constraint stores its next state through `commit`; the others assign `s'` directly.
 - Write each guard as a call to its wrapper: `Db(cond), // What the refusal means.` The comment after the call, on the line where it closes, is the guard's description. End it with a full stop. A guard may span lines, and a guard in a helper an action calls counts for that action.
 - `action Next = any { A, B, … }` names every action, without arguments. An action that always applies needs no condition: `action RefreshB = s' = { ...s, counted: "yes" }` or `action UpvoteA = commit({ ...s, upA: "on" })` is enough.
-- An `Init` action, and a `val` for each invariant.
+- An `Init` action that gives the state `meta.json`'s `init` names, and a `val` for each invariant.
+- At most one next state per action: no `nondet`, no `oneOf`, and no `any { … }` inside an action. Write each choice as an action of its own, listed in `Next`. `check` refuses the spec otherwise.
 - A `pure def` cannot reuse the name of a Quint built-in, such as `append`: Quint reports `[QNT101] Built-in name 'append' is redefined`. Pick another name; the `val` in capitals keeps the name `meta.json` uses.
 
 ```quint

@@ -207,6 +207,7 @@ export default defineConfig(({ command, mode }) => {
 			include: [
 				'src/**/*.test.ts',
 				'worker/**/*.test.ts',
+				'packages/**/*.test.ts',
 				'.github/ci/**/*.test.mjs',
 			],
 		},

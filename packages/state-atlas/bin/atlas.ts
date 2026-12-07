@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// atlas check [feature]    model-check each feature's spec and classify every state
+// atlas check [feature]    explore each feature's spec and classify every state;
+//                           --cross-check also runs TLC and compares (needs Java)
 // atlas hammer [feature]   fire every action at the real database and compare
 // atlas report [feature]   print what was found
 // atlas view               open the explorer on the results
@@ -48,7 +49,9 @@ const hasAdapter = (name: string) => existsSync(join(dir, name, 'adapter.ts'))
 
 const steps: Record<string, (name: string) => Promise<void>> = {
 	check: async (name) => {
-		await check(name, join(dir, name), out)
+		await check(name, join(dir, name), out, console.log, {
+			crossCheck: flags.has('cross-check'),
+		})
 		await fold(name, join(dir, name), out)
 	},
 	hammer: async (name) => {
@@ -86,5 +89,5 @@ else if (command === 'run' || command in steps)
 	}
 else
 	console.log(
-		'usage: atlas <check|hammer|report|run|view> [feature] [--dir=atlas] [--port=4173]'
+		'usage: atlas <check|hammer|report|run|view> [feature] [--dir=atlas] [--port=4173] [--cross-check]'
 	)

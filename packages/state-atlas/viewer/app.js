@@ -812,8 +812,10 @@ function renderControls() {
 			<span class="about">${esc(d.about)}</span>
 		</div>`
 	}).join('')
+	// A model written before the evaluator replaced TLC keeps its runs under `tlc`.
+	const checker = data.checker ?? data.tlc
 	$('#colophon').innerHTML =
-		`${esc(data.note ?? '')} ${esc(data.tlc.checker ?? `TLC build ${data.tlc.version}`)}, ${data.tlc.runs.length} runs.`
+		`${esc(data.note ?? '')} ${esc(checker.name ?? checker.checker ?? `TLC build ${checker.version}`)}, ${checker.runs.length} runs.`
 }
 
 $('#legend').addEventListener('click', (ev) => {

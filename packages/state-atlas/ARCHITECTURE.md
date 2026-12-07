@@ -7,10 +7,10 @@ This file describes how the package turns a spec into results: the stages, the f
 ```
  written by hand                generated, in atlas/.out/ (not committed)                committed
  ───────────────                ─────────────────────────────────────────                ─────────
- <Module>.qnt ──1. compile───► quint/<Module>.qnt.json   TLA+ text and Quint's IR
+ <Module>.qnt ──1. read──────► the state variable, actions and guards (in memory)
  meta.json ──────────┐                    │
                      ▼                    ▼
-                  2. model check ──► tlc/<feature>/<run>/   one folder per TLC run
+                  2. explore ────► quint/<feature>/off-*.qnt   one wrapper per set of layers off
                                           │
                                           ▼
                                    <feature>.model.json ─────────────┐
@@ -25,28 +25,29 @@ This file describes how the package turns a spec into results: the stages, the f
 
 | Command  | Stages it runs                               |
 | -------- | -------------------------------------------- |
-| `check`  | compile, model check, fold                   |
+| `check`  | read, explore, fold                          |
 | `hammer` | hammer, fold                                 |
 | `report` | report                                       |
 | `run`    | check, hammer, report, one feature at a time |
 | `view`   | serves the viewer; runs no stage             |
 
-`bin/atlas.ts` treats every folder in `atlas/` that has a `meta.json` as a feature. It stops the Apalache server when the command ends, and on SIGINT or SIGTERM.
+`bin/atlas.ts` treats every folder in `atlas/` that has a `meta.json` as a feature. With `--cross-check`, `check` also runs TLC after stage 2; see [The TLC cross-check](#the-tlc-cross-check). `bin/atlas.ts` stops the Apalache server that the cross-check starts when the command ends, and on SIGINT or SIGTERM.
 
 ## Files
 
-| Path, under `atlas/`           | Written by  | Read by                                  |
-| ------------------------------ | ----------- | ---------------------------------------- |
-| `<feature>/<Module>.qnt`       | you         | compile                                  |
-| `<feature>/meta.json`          | you         | compile, model check                     |
-| `<feature>/adapter.ts`         | you         | hammer                                   |
-| `.out/quint/<Module>.qnt.json` | compile     | compile, as its cache                    |
-| `.out/tlc/<feature>/<run>/`    | model check | TLC; kept afterwards for debugging       |
-| `.out/<feature>.model.json`    | model check | hammer, fold, and the fold of a redesign |
-| `.out/<feature>.observed.json` | hammer      | fold                                     |
-| `.out/<feature>.json`          | fold        | report, viewer                           |
-| `.out/index.json`              | fold        | viewer, serve                            |
-| `<feature>/results.json`       | fold        | report, fold                             |
+| Path, under `atlas/`               | Written by  | Read by                                  |
+| ---------------------------------- | ----------- | ---------------------------------------- |
+| `<feature>/<Module>.qnt`           | you         | read, explore                            |
+| `<feature>/meta.json`              | you         | read, explore                            |
+| `<feature>/adapter.ts`             | you         | hammer                                   |
+| `.out/quint/<feature>/off-*.qnt`   | explore     | explore                                  |
+| `.out/<feature>.model.json`        | explore     | hammer, fold, and the fold of a redesign |
+| `.out/<feature>.observed.json`     | hammer      | fold                                     |
+| `.out/<feature>.json`              | fold        | report, viewer                           |
+| `.out/index.json`                  | fold        | viewer, serve                            |
+| `<feature>/results.json`           | fold        | report, fold                             |
+| `.out/quint/<Module>.qnt.tla.json` | cross-check | cross-check, as its cache                |
+| `.out/tlc/<feature>/<run>/`        | cross-check | TLC; kept afterwards for debugging       |
 
 Only the hand-written files and `results.json` are committed.
 
@@ -54,53 +55,57 @@ Only the hand-written files and `results.json` are committed.
 
 A state is a number. `meta.json`'s `dims` are the digits of a mixed-radix number, with the first dim as the most significant digit, and each value's position in its list is the digit. Changing the order of `dims` or of a dim's values renumbers every state, which invalidates every hash below.
 
-Three places implement this encoding: `lib/lattice.ts`, the inline `indexOf` and `coord` in `lib/check.ts`, and the top of `viewer/app.js`. Change all three together.
+Four places implement this encoding: `lib/lattice.ts`, which `explore.ts` and `hammer.ts` use; the inline `indexOf` and `coord` in `lib/check.ts`; `indexOf` in `lib/tlc.ts`; and the top of `viewer/app.js`. Change them together.
 
 ### Edges
 
-The model stores a graph as a flat array of triples, `[from, to, actionIndex, …]`, where `actionIndex` indexes `model.actions`. `check.ts` drops self-loops, removes duplicates and sorts the edges before it writes them, so a step that changes nothing is not an edge, and the order TLC found the edges in does not reach any hash.
+The model stores a graph as a flat array of triples, `[from, to, actionIndex, …]`, where `actionIndex` indexes `model.actions`. A graph drops self-loops and holds each step once, sorted by source, target, then action name. So a step that changes nothing is not an edge, and the order a search found the edges in does not reach any hash.
 
-## 1. Compile
+## 1. Read
 
-`lib/quint.ts`, `lib/apalache.ts`, `lib/spec.ts`.
+`lib/quint.ts`, `lib/spec.ts`.
 
-- `apalache.ts` downloads Apalache once into the package's `node_modules/.cache/apalache/<version>/` with `curl`, and checks the archive against a pinned SHA-256.
-- If the cache entry for the spec is stale, `apalache.ts` starts `apalache-mc server` on a free port, and `quint.ts` runs `quint compile --target tlaplus` against it. `QUINT_HOME` points at an empty file, so Quint cannot download or start an Apalache of its own.
-- Quint writes two things. Its stdout is the TLA+ module TLC runs. Its `--out` JSON is the IR.
-- `quint.ts` reads three things from the IR:
-  - The state: the one `var`, which must be a record of `str` and `int` fields.
-  - The actions: the names `Next`'s `any { … }` lists, without arguments.
-  - The guards of each action: every `Db`, `Tested` and `Untested` call the action reaches, following calls into the definitions it uses.
-- The IR has no source text, so `guardTexts` reads each guard's expression and its trailing `//` comment from the `.qnt` file. It pairs the two lists by order: the compiler numbers an expression after its arguments, so sorting the IR calls by id matches sorting the source calls by closing parenthesis. If the two lists differ in length, or a pair's names do not match, the compile fails.
-- `spec.ts` checks that the record's fields equal `meta.json`'s dims. Then it adds two TLA+ definitions for the model check: `Universe`, every state of the lattice, and `Frozen`, a step that changes nothing.
+`quint.ts` parses and typechecks the spec in the atlas's own process, with the `load`, `parse` and `typecheck` steps of Quint's CLI. Quint's public API includes neither these steps nor the evaluator that stage 2 uses, so `quint.ts` loads them from the package's `dist/src/`, and pins Quint to one exact release (`QUINT_VERSION`). A Quint upgrade has to pass the cross-check on every feature.
 
-Quint and Apalache are pinned together, in `QUINT_VERSION` (`lib/quint.ts`) and `APALACHE` (`lib/apalache.ts`). Each Quint release expects one Apalache version.
+`quint.ts` reads three things from the IR:
 
-## 2. Model check
+- The state: the one `var`, which must be a record of `str` and `int` fields. A type alias such as `var s: State` resolves through the module's `typedef`.
+- The actions: the names `Next`'s `any { … }` lists, without arguments.
+- The guards of each action: every `Db`, `Tested` and `Untested` call the action reaches, following calls into the definitions it uses.
 
-`lib/check.ts`.
+While it walks `Init` and each action, `quint.ts` refuses a `nondet`, a `oneOf` or an `any { … }`. Each of these lets an action give more than one next state. Quint's evaluator follows one of them, chosen at random, where a model checker follows each, so without the refusal the graphs would be wrong with no error.
 
-For each run, `check` writes three files into `.out/tlc/<feature>/<run>/`:
+The IR has no source text, so `guardTexts` reads each guard's expression and its trailing `//` comment from the `.qnt` file. It pairs the two lists by order: the parser numbers an expression after its arguments, so sorting the IR calls by id matches sorting the source calls by closing parenthesis. If the two lists differ in length, or a pair's names do not match, the read fails.
 
-- `<Module>.tla`: the compiled spec.
-- `Probe.tla`: it extends the spec and wraps each action as `AtlasStep_X == TRUE /\ X`. TLC labels a step with the innermost definition it expands, so the wrapper makes every edge carry its action's name.
-- `Probe.cfg`: it sets `Off`, the initial predicate, the next-state relation and the invariants to check.
+`spec.ts` checks that the record's fields equal `meta.json`'s dims, and that every value listed for an `int` field is an integer.
 
-TLC runs from Apalache's jar with `-dump dot,actionlabels`, and `check` parses the resulting `graph.dot`. A run counts only if TLC exits 0, or 12 for a broken invariant, and leaves no states on its queue.
+## 2. Explore
 
-All runs start at once:
+`lib/explore.ts`, `lib/quint.ts` (`stepper`), `lib/check.ts`.
 
-| Run          | `Off`                | Starts from        | Next     | Gives                                       |
-| ------------ | -------------------- | ------------------ | -------- | ------------------------------------------- |
-| `full`       | none                 | `Init`             | the spec | the reachable states; checks the invariants |
-| `noUntested` | untested             | `Init`             | the spec | adds what untested guards keep out          |
-| `noApp`      | tested, untested     | `Init`             | the spec | adds what tested guards keep out            |
-| `noDb`       | db                   | `Init`             | the spec | shows which constraints carry load          |
-| `nothing`    | db, tested, untested | `Init`             | the spec | everything any action reaches               |
-| `universe`   | none                 | `Universe /\ DBOk` | the spec | every step from every legal state           |
-| `universeDb` | tested, untested     | `Universe /\ DBOk` | the spec | every step the database alone allows        |
-| `viol-<C>`   | none                 | `Universe /\ ~C`   | `Frozen` | the states that break constraint C          |
-| `bad-<I>`    | none                 | `Universe /\ ~I`   | `Frozen` | the states that break invariant I           |
+`Off` is a constant, and Quint sets a constant only where one module imports another. So for each set of layers switched off, `stepper` writes a wrapper module, `.out/quint/<feature>/off-<layers>.qnt`, which imports the spec with `Off` set. Then it builds a Quint evaluator on the wrapper.
+
+The evaluator takes one action from one state. `stepper` writes the state into the evaluator's variable register, evaluates the action, and reads the next state from the next-state register. Three details of Quint's evaluator matter here:
+
+- Building an expression creates the variable registers it reads. `stepper` builds every expression once before it sets the first state, so that every register exists when the state is written.
+- The evaluator caches the value of each nullary definition, such as an invariant, until the state changes through its own `shift`. `stepper` writes the state directly, so it clears those caches each time.
+- Resetting the variables also clears the next state, so a disabled action leaves nothing behind for the next evaluation.
+
+`explore.ts` evaluates every action from every state of the lattice, once for each of five sets of layers, and records each next state in a table, with -1 where the action is not enabled. It also evaluates every constraint, every invariant and `DBOk` once per state, and checks that `Init` gives `meta.json`'s `init`. A breadth-first search over one table gives the same states and steps that TLC finds for the same `INIT` and `NEXT`:
+
+| Run          | Layers off           | Starts from                    | Gives                                       |
+| ------------ | -------------------- | ------------------------------ | ------------------------------------------- |
+| `full`       | none                 | `init`                         | the reachable states; checks the invariants |
+| `noUntested` | untested             | `init`                         | adds what untested guards keep out          |
+| `noApp`      | tested, untested     | `init`                         | adds what tested guards keep out            |
+| `noDb`       | db                   | `init`                         | shows which constraints carry load          |
+| `nothing`    | db, tested, untested | `init`                         | everything any action reaches               |
+| `universe`   | none                 | every state where `DBOk` holds | every step from every legal state           |
+| `universeDb` | tested, untested     | every state where `DBOk` holds | every step the database alone allows        |
+| `viol-<C>`   | none                 | no search                      | the states that break constraint C          |
+| `bad-<I>`    | none                 | no search                      | the states that break invariant I           |
+
+The largest lattice today has 972 states and 13 actions: about 63,000 evaluations, in about 2 seconds.
 
 From these, `check` computes:
 
@@ -115,6 +120,20 @@ From these, `check` computes:
 `check` deletes `<feature>.model.json` before it starts, so a failed check leaves no model behind for `hammer` or `fold` to read.
 
 `cls` and `loadBearing` are strings with one digit per state. A class is a single digit, so the classes, including the `breach` class that fold adds, can number at most ten.
+
+### The TLC cross-check
+
+`lib/tlc.ts`, `lib/apalache.ts`.
+
+`atlas check --cross-check` makes the same runs a second way, with the TLC model checker. It stops if any run differs from the evaluator's run in its states, its steps or its broken invariants. Use it after a Quint upgrade, or to confirm a spec of a new shape.
+
+- `apalache.ts` downloads Apalache once into the package's `node_modules/.cache/apalache/<version>/` with `curl`, and checks the archive against a pinned SHA-256.
+- If the cached TLA+ for the spec is stale, `apalache.ts` starts `apalache-mc server` on a free port, and `tlc.ts` runs `quint compile --target tlaplus` against it. `QUINT_HOME` points at an empty file, so Quint cannot download or start an Apalache of its own. `QUINT_VERSION` and `APALACHE` move together, because each Quint release expects one Apalache version.
+- For each run, `tlc.ts` writes three files into `.out/tlc/<feature>/<run>/`:
+  - `<Module>.tla`: the compiled spec.
+  - `Probe.tla`: it extends the spec, defines `Universe` (every state of the lattice) and `Frozen` (a step that changes nothing), and wraps each action as `AtlasStep_X == TRUE /\ X`. TLC labels a step with the innermost definition it expands, so the wrapper makes every edge carry its action's name.
+  - `Probe.cfg`: it sets `Off`, the initial predicate, the next-state relation and the invariants to check. The `viol-<C>` and `bad-<I>` runs start from `Universe /\ ~C` or `Universe /\ ~I`, and take only `Frozen` steps.
+- TLC runs from Apalache's jar with `-dump dot,actionlabels`, and `tlc.ts` parses the resulting `graph.dot`. A run counts only if TLC exits 0, or 12 for a broken invariant, and leaves no states on its queue.
 
 ## 3. Hammer
 
@@ -167,18 +186,19 @@ When there are no observations for the spec, as on a fresh checkout, and the com
 
 | Hash                         | Made from                                                | Stops                                                                        |
 | ---------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| compile cache `key`          | the `.qnt` text, the Quint version, the Apalache version | a recompile when nothing changed                                             |
+| cross-check cache `key`      | the `.qnt` text, the Quint version, the Apalache version | a recompile to TLA+ when nothing changed                                     |
 | `specHash` (`lib/hammer.ts`) | `dims`, `universeDbEdges`                                | old observations being folded into a spec whose database-level steps changed |
 | `modelHash` (`lib/fold.ts`)  | everything `fold` reads from the model                   | a checkout with no observations overwriting committed database findings      |
 
-The compile cache key covers only the spec's own file. A spec that imports another `.qnt` file would need that file's text in the key too.
+The cross-check's cache key covers only the spec's own file. A spec that imports another `.qnt` file would need that file's text in the key too.
 
 ## What each stage needs
 
 | Stage       | Needs                                                                                                                                                                          |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| compile     | Node, Java 17+, `curl` and `tar` and network access to github.com on first use, a local TCP port, a writable disk                                                              |
-| model check | Node, Java 17+, child processes, a writable disk; memory for several JVMs at once                                                                                              |
+| read        | Node and the Quint package                                                                                                                                                     |
+| explore     | Node, the Quint package, and a writable disk for the wrapper modules                                                                                                           |
+| cross-check | Java 17+, child processes, a local TCP port, a writable disk, and memory for several JVMs at once; `curl`, `tar` and network access to github.com on first use                 |
 | hammer      | Node, a TCP connection to a throwaway Postgres as a role that may set `session_replication_role`, with an `authenticated` role and an `auth.uid()` that reads the JWT settings |
 | fold        | Node and the files above                                                                                                                                                       |
 | report      | Node and the files above                                                                                                                                                       |
