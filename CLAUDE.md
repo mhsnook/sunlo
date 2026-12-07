@@ -95,6 +95,8 @@ pnpm scene [file]       # run scenetest specs (needs dev server + supabase runni
 pnpm run migrate        # create migration from local changes
 pnpm run types          # regenerate supabase TS types
 pnpm run schema         # regenerate base.sql — review the diff carefully
+# No Docker? Copy changed objects from `scripts/db-native.sh dump` into base.sql;
+# never hand-write them — see docs/database.md, "Updating base.sql without Docker".
 ```
 
 ## Hard rules

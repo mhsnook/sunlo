@@ -59,18 +59,42 @@ scripts/db-native.sh apply supabase/migrations/<new>.sql  # does the new migrati
 scripts/db-native.sh psql -c '\d some_table'            # poke around
 ```
 
-**Use it to validate, not to author the committed artifacts.** It confirms
-migrations apply and seeds load (that's the reliable win). It can also
-`dump` (`base.sql`) and `types` (`supabase.ts`), but those go through
-`pg_dump` / a standalone `postgres-meta` rather than the Docker-only
-`supabase db dump` / `supabase gen types`, so the output is **not**
-byte-identical — keep regenerating the committed `base.sql` and
-`src/types/supabase.ts` locally or in CI with the real Supabase CLI. Known
-limits: `auth.uid()` returns NULL (RLS is effectively off — don't test RLS
-here), and `reset` builds from `base.sql` + applies new migrations on top
-rather than replaying the full history (the plv8 migrations can't run
-natively; CI still replays everything via Docker). Full detail lives in the
-header of `scripts/db-native.sh`.
+It confirms that migrations apply and seeds load. Known limits: `auth.uid()`
+returns NULL (RLS is effectively off, so don't test RLS here), and `reset`
+builds from `base.sql` and applies new migrations on top rather than replaying
+the full history (the plv8 migrations can't run natively; CI still replays
+everything via Docker). Full detail lives in the header of
+`scripts/db-native.sh`.
+
+### Updating `base.sql` without Docker
+
+`pnpm run schema` needs Docker, so a session without it must still update
+`base.sql` for every object a migration changes. Never write that SQL by hand:
+a hand-written object reads differently from a dump, and the next
+`pnpm run schema` rewrites it, which leaves a confusing diff for whoever runs
+it. Copy each changed object from a native dump instead:
+
+1. `scripts/db-native.sh reset`, then `scripts/db-native.sh apply` your
+   migration.
+2. `scripts/db-native.sh dump /path/to/scratch.sql` (not the default path: the
+   whole dump does not replace `base.sql`).
+3. Delete the `\restrict` and `\unrestrict` lines, which prettier cannot
+   parse. Then format a copy placed under `supabase/` with
+   `npx prettier --write`, so it picks up the repo's SQL settings, and delete
+   the copy afterwards.
+4. Copy only the objects your migration changes into `base.sql`, in place of
+   their old text. Where pg_dump writes `create`, `base.sql` writes
+   `create or replace` or `create table if not exists`.
+5. Keep the table-qualified column names. The Supabase CLI's Postgres writes
+   `"a"."uid"` where the native Postgres 16 writes `"uid"`; compare a view
+   such as `public_profile` in `base.sql` with the dump to see it.
+6. Check that Postgres reads the result the same way: compare
+   `pg_get_viewdef` (or `\d`) for each object after step 1 with the same
+   output after a `reset` from the new `base.sql`.
+
+`scripts/db-native.sh types` has the same limit for `src/types/supabase.ts`:
+its output is not byte-identical to `supabase gen types`, so edit the types by
+hand only for the columns that changed, and say so in the pull request.
 
 ## Schema Patterns
 
