@@ -34,6 +34,11 @@ export const LAYERS = {
 } as const satisfies Record<string, ReadonlyArray<string>>
 type Layer = keyof typeof LAYERS
 
+/** A table entry for an action whose evaluation failed from that state. */
+const FAILED = -2
+const failureKey = (layer: Layer, action: number, from: number) =>
+	`${layer}/${action}/${from}`
+
 const runOf = (
 	name: string,
 	graph: Graph,
@@ -66,8 +71,11 @@ export async function explore(
 		}
 	}
 
-	// tables[layer][action][state] is the next state, or -1 where the action is not enabled
+	// tables[layer][action][state] is the next state, -1 where the action is not
+	// enabled, or FAILED where evaluating it failed. A failure counts only if a
+	// search reaches that state, as TLC never evaluates a state it does not reach.
 	const tables = {} as Record<Layer, Array<Int32Array>>
+	const failures = new Map<string, Error>()
 	const ms = {} as Record<Layer, number>
 	let full: Stepper | null = null
 	for (const [layer, off] of Object.entries(LAYERS) as Array<
@@ -83,15 +91,20 @@ export async function explore(
 			workDir
 		)
 		full ??= s
-		tables[layer] = names.map((action) => {
+		tables[layer] = names.map((action, i) => {
 			const to = new Int32Array(total).fill(-1)
 			for (let from = 0; from < total; from++) {
-				const next = s.step(action, decode(from))
-				if (next)
-					to[from] = at(
-						next,
-						() => `${action} from ${JSON.stringify(decode(from))}`
-					)
+				try {
+					const next = s.step(action, decode(from))
+					if (next)
+						to[from] = at(
+							next,
+							() => `${action} from ${JSON.stringify(decode(from))}`
+						)
+				} catch (e) {
+					to[from] = FAILED
+					failures.set(failureKey(layer, i, from), e as Error)
+				}
 			}
 			return to
 		})
@@ -130,6 +143,7 @@ export async function explore(
 			const from = queue[h]
 			names.forEach((action, i) => {
 				const to = tables[layer][i][from]
+				if (to === FAILED) throw failures.get(failureKey(layer, i, from))!
 				if (to < 0) return
 				if (to !== from) edges.push([from, to, action])
 				if (!states.has(to)) {

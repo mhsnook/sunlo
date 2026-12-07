@@ -45,9 +45,9 @@ export async function loadSpec(featureDir: string, meta: Meta): Promise<Spec> {
 	for (const f of q.state.fields)
 		if (f.type === 'int')
 			for (const v of meta.dims.find((d) => d.name === f.name)!.values)
-				if (!/^-?\d+$/.test(v))
+				if (!/^(0|-?[1-9]\d*)$/.test(v))
 					throw new Error(
-						`${path}: ${f.name} is an int, but meta.json lists the value "${v}" for it`
+						`${path}: ${f.name} is an int, but meta.json lists the value "${v}" for it, which is not an integer written the way the evaluator writes one`
 					)
 	return {
 		file: `${module}.qnt`,

@@ -171,10 +171,10 @@ export async function tlcRuns(
 
 	type RunSpec = {
 		name: string
-		off?: string[]
+		off?: Array<string>
 		init?: string
 		next?: string
-		invariants?: string[]
+		invariants?: Array<string>
 	}
 
 	async function tlc(probe: RunSpec): Promise<Run> {
@@ -267,7 +267,7 @@ export async function tlcRuns(
 
 	function parseDot(run: string, dot: string): Graph {
 		const byId = new Map<string, number>()
-		const edges: [string, string, string][] = []
+		const edges: Array<[string, string, string]> = []
 		for (const line of dot.split('\n')) {
 			if (/^-?\d+ -> /.test(line)) {
 				const edge = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/.exec(
@@ -377,5 +377,9 @@ export function compareRuns(
 		].filter(Boolean)
 		if (what.length) differences.push(`${r.name}: ${what.join(', ')}`)
 	}
+	const ourNames = new Set(ours.map((r) => r.name))
+	for (const t of theirs)
+		if (!ourNames.has(t.name))
+			differences.push(`${t.name}: only TLC made this run`)
 	return differences
 }

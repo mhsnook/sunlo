@@ -91,7 +91,7 @@ The evaluator takes one action from one state. `stepper` writes the state into t
 - The evaluator caches the value of each nullary definition, such as an invariant, until the state changes through its own `shift`. `stepper` writes the state directly, so it clears those caches each time.
 - Resetting the variables also clears the next state, so a disabled action leaves nothing behind for the next evaluation.
 
-`explore.ts` evaluates every action from every state of the lattice, once for each of five sets of layers, and records each next state in a table, with -1 where the action is not enabled. It also evaluates every constraint, every invariant and `DBOk` once per state, and checks that `Init` gives `meta.json`'s `init`. A breadth-first search over one table gives the same states and steps that TLC finds for the same `INIT` and `NEXT`:
+`explore.ts` evaluates every action from every state of the lattice, once for each of five sets of layers, and records each next state in a table, with -1 where the action is not enabled. An evaluation that fails, or gives a state outside the lattice, is an error only if a search below reaches its state, since TLC never evaluates an action from a state it does not reach. It also evaluates every constraint, every invariant and `DBOk` once per state, and checks that `Init` gives `meta.json`'s `init`. A breadth-first search over one table gives the same states and steps that TLC finds for the same `INIT` and `NEXT`:
 
 | Run          | Layers off           | Starts from                    | Gives                                       |
 | ------------ | -------------------- | ------------------------------ | ------------------------------------------- |

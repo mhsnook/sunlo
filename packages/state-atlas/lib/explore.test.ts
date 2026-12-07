@@ -116,6 +116,32 @@ describe('explore', () => {
 		await expect(load()).rejects.toThrow(/TurnOn uses any \{ … \}/)
 	})
 
+	it('evaluates no action from a state that no run reaches', async () => {
+		// "on guest" breaks DBOk and no action leads to it, so TLC never steps
+		// from it, and Strange's next state there is outside the lattice.
+		const spec = LAMP.replace(
+			'val DBOk = true',
+			'val DBOk = not(s.on == "yes" and s.kind == "guest")'
+		)
+			.replace(
+				`Db(s.kind == "member"), // Guests cannot turn it on.`,
+				`s.kind == "member",`
+			)
+			.replace(
+				'action Next = any { SignUp, TurnOn }',
+				`action Strange = all {
+		s.on == "yes" and s.kind == "guest",
+		s' = { ...s, kind: "alien" },
+	}
+	action Next = any { SignUp, TurnOn, Strange }`
+			)
+		const { dir, load } = await feature(spec)
+		const runs = await explore(await load(), META, join(dir, 'work'))
+		expect(runs.find((r) => r.name === 'nothing')!.graph.states).toEqual(
+			new Set([0, 1, 3])
+		)
+	})
+
 	it('refuses an Init that is not meta.json’s init', async () => {
 		const meta = { ...META, init: { on: 'no', kind: 'member' } }
 		const { dir, load } = await feature(LAMP, meta)
