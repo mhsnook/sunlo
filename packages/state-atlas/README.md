@@ -107,7 +107,7 @@ A spec has:
 
 - the constant `Off` and the three wrappers `Db`, `Tested` and `Untested`, as above;
 - one record variable with a field for each entry of `dims` in `meta.json`, holding the values listed there, as `str` or `int`;
-- `Init`, and `Next`, which names the actions. Each action is one kind of step. TLC labels a step with the innermost action it runs, so `check` stops on an action whose whole body only calls other actions: give it conditions of its own or inline the call;
+- `Init`, and `Next` as `any { A, B, … }`, naming each action without arguments. Each action is one kind of step. An action needs no condition of its own: its whole body can be one assignment, one `commit`, or a call to another action;
 - every guard as a direct call to its wrapper, `Db(…)`, `Tested(…)` or `Untested(…)`. A guard may span lines. The `//` comment after it, on the line where it closes, is its description in the explorer. A guard inside a definition that an action calls counts as a guard of that action;
 - `DBOk`, the conjunction of the constraints the tables enforce on their own, and a `val` for each constraint and invariant named in `meta.json`.
 

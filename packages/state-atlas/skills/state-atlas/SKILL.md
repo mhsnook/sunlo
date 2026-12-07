@@ -70,7 +70,7 @@ Create `atlas/<feature>/<Module>.qnt` and `meta.json`, copying the shape of a wo
 - Each constraint is a pure function of a record, with a `val` of the same name in capitals for the current state: `pure def noGaps(t: State): bool` and `val NoGaps = noGaps(s)`. `dbOk(t)` is their conjunction and `val DBOk = dbOk(s)`. With no constraints, write `val DBOk = true` and no `commit`.
 - `action commit(t: State): bool = all { Off.contains("db") or dbOk(t), s' = t }`. Every action that could produce rows breaking a constraint stores its next state through `commit`; the others assign `s'` directly.
 - Write each guard as a call to its wrapper: `Db(cond), // What the refusal means.` The comment after the call, on the line where it closes, is the guard's description. End it with a full stop. A guard may span lines, and a guard in a helper an action calls counts for that action.
-- `action Next = any { … }` names every action. An action must have conditions of its own: `atlas check` stops on one whose whole body only calls other actions.
+- `action Next = any { A, B, … }` names every action, without arguments. An action that always applies needs no condition: `action RefreshB = s' = { ...s, counted: "yes" }` or `action UpvoteA = commit({ ...s, upA: "on" })` is enough.
 - An `Init` action, and a `val` for each invariant.
 
 ```quint
@@ -130,10 +130,6 @@ A full match on a first run proves only that the spec describes the database, be
 A disagreement is a spec mistake, an adapter mistake or a real finding. Before you report one, reproduce it by hand as the acting user: in a transaction, set the same claims `hammer` sets, switch to the `authenticated` role, run the statement, switch back and select what it did, then roll back. The project's notes give the recipe for its database.
 
 ## Common mistakes
-
-### An action that only calls another action
-
-TLC names each step after the innermost action it runs. `action NoA = sayNo("A")` would make every step of `NoA` a step of `sayNo`, and `action NoBoth = NoA` would report `NoBoth`'s steps as `NoA`'s, so `atlas check` stops on an action whose whole body only calls other actions. Give the action a condition of its own, or write the helper's body into it. To share the work of building the next state, use a `pure def` that returns a record (see the port table below).
 
 ### Counting a select policy as a write guard
 
