@@ -760,7 +760,7 @@ const list = (xs) =>
 function renderControls() {
 	const reach = data.counts.ok + data.counts.bad
 	$('#sub').innerHTML =
-		`<b>${esc(data.module)}.tla</b> · ${D.length} variables · ${data.total} states · checked by TLC`
+		`<b>${esc(data.spec ?? `${data.module}.tla`)}</b> · ${D.length} variables · ${data.total} states · checked by TLC`
 	$('#models').innerHTML = FEATURES.map(
 		(f) =>
 			`<a href="#${f.key}" data-feature="${f.key}" title="${esc(f.title)}" aria-current="${f.key === modelName}">${esc(f.label ?? f.key)}</a>`
@@ -813,7 +813,7 @@ function renderControls() {
 		</div>`
 	}).join('')
 	$('#colophon').innerHTML =
-		`${esc(data.note ?? '')} TLC build ${esc(data.tlc.version)}, ${data.tlc.runs.length} runs.`
+		`${esc(data.note ?? '')} ${esc(data.tlc.checker ?? `TLC build ${data.tlc.version}`)}, ${data.tlc.runs.length} runs.`
 }
 
 $('#legend').addEventListener('click', (ev) => {
@@ -1055,7 +1055,7 @@ function renderWhy(s) {
 					extra = guards
 						.map(
 							(g) =>
-								`<span class="guard">${esc(g.says)}<small><code>${esc(g.tla)}</code>${g.evidence ? ` · ${esc(g.evidence)}` : ''}</small></span>`
+								`<span class="guard">${esc(g.says)}<small><code>${esc(g.expr)}</code>${g.evidence ? ` · ${esc(g.evidence)}` : ''}</small></span>`
 						)
 						.join('')
 			}

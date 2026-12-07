@@ -6,7 +6,7 @@ It is for working out what a feature does today, deciding what it should do, and
 
 ## The loop
 
-1. Write the feature's state machine as a small TLA+ spec, in `atlas/<feature>/`.
+1. Write the feature's state machine as a small [Quint](https://quint-lang.org) spec, in `atlas/<feature>/`.
 2. `atlas check` runs the TLC model checker and classifies every state.
 3. Write an adapter that can put the database into a state and perform each action as the person it belongs to.
 4. `atlas hammer` runs every state and action against Postgres under row-level security.
@@ -16,7 +16,10 @@ It is for working out what a feature does today, deciding what it should do, and
 ## Requirements
 
 - Node 22.18 or later. The package runs its TypeScript directly.
-- Java, for TLC. The TLC jar is downloaded once into `node_modules/.cache/tla2tools/` and checked against a pinned hash. Set `ATLAS_TLC_JAR` to use your own.
+- Java 17 or later, for Apalache and TLC.
+- On first use `atlas check` downloads [Apalache](https://apalache-mc.org) 0.62.4 (about 190 MB) from its GitHub release into `node_modules/.cache/apalache/` and checks it against a pinned hash. Quint compiles specs through Apalache, and TLC runs from Apalache's jar, which also holds the modules a compiled spec extends.
+- When a spec has changed since it was last compiled, `atlas check` starts an Apalache server (`apalache-mc server`) on a free port and stops it when the command ends. Apalache has no option to listen on one address, so for that time the server listens on every network interface of the machine. Compiled specs are kept in `atlas/.out/quint/`, so a run where no spec changed starts no server.
+- The package depends on an exact Quint release, and each Quint release expects one Apalache version. If the installed Quint is not the one this package pairs with its Apalache pin, `atlas check` stops and names both versions.
 - A Postgres you can reset, for `hammer`. Every attempt runs inside a transaction that is rolled back. The races commit, so do not point it at a database you care about.
 
 ## Commands
@@ -38,7 +41,7 @@ Generated files go to `atlas/.out/`. Each feature also gets a `results.json` bes
 ```
 atlas/
   friends/
-    Friends.tla     the state machine
+    Friends.qnt     the state machine
     meta.json       what the variables mean, the starting state, the invariants
     adapter.ts      how to stage a state and perform each action on the database
     results.json    written by the tool
@@ -46,33 +49,85 @@ atlas/
 
 ### The spec
 
-A spec declares `CONSTANT Off` and wraps each guard in the layer that enforces it:
+```quint
+// Phrase requests: one request by A, the two people's upvotes on it, one
+// comment on it by B, and one phrase link on that comment.
+module Requests {
+	// The defenses switched off for a run: a subset of "db", "tested", "untested".
+	const Off: Set[str]
 
-```tla
-Db(p)       == "db" \in Off \/ p        \* row-level security, triggers, constraints
-Tested(p)   == "tested" \in Off \/ p    \* an app guard that a test covers
-Untested(p) == "untested" \in Off \/ p  \* an app guard with no test
+	type State = {
+		req: str,
+		upA: str,
+		upB: str,
+		count: str,
+		com: str,
+		link: str,
+		kindB: str,
+	}
+	var s: State
 
-Commit == "db" \in Off \/ DBOk'
+	pure def Db(p: bool): bool = Off.contains("db") or p // row-level security, triggers, constraints
+	pure def Tested(p: bool): bool = Off.contains("tested") or p // an app guard that a test covers
+	pure def Untested(p: bool): bool = Off.contains("untested") or p // an app guard with no test
 
-UpvoteB ==
-    /\ Db(kindB = "member")     \* Guests cannot vote.
-    /\ Untested(req # "deleted") \* The upvote button is hidden on a removed request.
-    /\ upB' = "on"
-    /\ Commit
+	// A phrase link needs its comment row.
+	pure def linkNeedsComment(t: State): bool = t.com == "none" implies t.link == "none"
+	val LinkNeedsComment = linkNeedsComment(s)
+
+	pure def dbOk(t: State): bool = and { linkNeedsComment(t), ... }
+	val DBOk = dbOk(s)
+
+	// Store the next state, unless it breaks a constraint the tables enforce.
+	action commit(t: State): bool = all {
+		Off.contains("db") or dbOk(t),
+		s' = t,
+	}
+
+	action UpvoteB = all {
+		Db(s.kindB == "member"), // Guests cannot vote.
+		Untested(s.req != "deleted"), // The upvote button is hidden on a removed request.
+		commit({ ...s, upB: "on" }),
+	}
+
+	action DetachB = all {
+		s.link == "live",
+		s' = { ...s, link: "deleted" },
+	}
+
+	action Init = s' = { req: "none", upA: "none", upB: "none", count: "right", com: "none", link: "none", kindB: "guest" }
+	action Next = any { UpvoteB, DetachB, ... }
+
+	// A removed comment shows no phrases.
+	val LinksDieWithComment = s.com == "deleted" implies s.link != "live"
+}
 ```
 
-`DBOk` is the conjunction of the constraints the tables enforce on their own. A trailing `\*` comment on a guard is shown as its description.
+A spec has:
 
-`check` runs the spec several times with different layers switched off. A state that appears only when the untested guards are off is kept out by an untested guard, and so on down to the states no action reaches even with everything off.
+- the constant `Off` and the three wrappers `Db`, `Tested` and `Untested`, as above;
+- one record variable with a field for each entry of `dims` in `meta.json`, holding the values listed there, as `str` or `int`;
+- `Init`, and `Next`, which names the actions. Each action is one kind of step. TLC labels a step with the innermost action it runs, so an action whose whole body is a call to another action is reported under that action's name: give it conditions of its own or inline the call;
+- every guard as a direct call to its wrapper, `Db(…)`, `Tested(…)` or `Untested(…)`. A guard may span lines. The `//` comment after it, on the line where it closes, is its description in the explorer. A guard inside a definition that an action calls counts as a guard of that action;
+- `DBOk`, the conjunction of the constraints the tables enforce on their own, and a `val` for each constraint and invariant named in `meta.json`.
+
+A condition without a wrapper is part of what the action means, such as "only a live link can be detached": it holds however the request is made.
+
+Quint has no primed expressions, so an action cannot ask whether the state it produces satisfies the constraints. Instead each constraint is a function of a record, and an action that could break one builds the next state as a value and stores it through `commit`. The record also spares each action a line per unchanged variable: `{ ...s, upB: "on" }` keeps every other field. Actions that cannot break a constraint assign `s'` directly.
+
+Values are strings or integers, not sum types, because `check` reads states out of TLC's output and matches them against `meta.json`.
+
+`check` compiles the spec with `quint compile --target tlaplus`, runs TLC on the result several times with different layers switched off, and classifies every state of the lattice. A state that appears only when the untested guards are off is kept out by an untested guard, and so on down to the states no action reaches even with everything off.
+
+Specs written in TLA+ (`<Module>.tla`) are still read, until each is ported to Quint; the agent skill describes a port and how to tell it is finished. A folder holds one spec, not both.
 
 ### meta.json
 
 | Field            | Meaning                                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------- |
-| `module`         | The TLA+ module name.                                                                             |
+| `module`         | The spec's module name. The spec is `<module>.qnt`.                                               |
 | `title`, `label` | The full title, and a short name for the explorer's navigation.                                   |
-| `dims`           | Each variable, its values in order, and what it stands for.                                       |
+| `dims`           | Each field of the state, its values in order, and what it stands for.                             |
 | `init`           | The starting state.                                                                               |
 | `constraints`    | Each conjunct of `DBOk`, with the SQL constraint it stands for.                                   |
 | `invariants`     | Properties that should hold in every reachable state, each with a sentence in plain words.        |
@@ -129,4 +184,3 @@ The package ships an [Agent Skill](https://agentskills.io) at `skills/state-atla
 
 - The spec is a small model: two people, one row of each kind. It finds problems with the rules, not with volume.
 - `hammer` talks to Postgres directly. It does not go through PostgREST, Realtime or the app's client code, so guards that live there count as app guards.
-- Specs are TLA+ only for now.

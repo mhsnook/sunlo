@@ -52,7 +52,13 @@ export async function fold(name: string, featureDir: string, outDir: string) {
 	const stored: Observed | null = existsSync(observedPath)
 		? JSON.parse(await readFile(observedPath, 'utf8'))
 		: null
-	const observed = stored?.spec === specHash(model) ? stored : null
+	const spec = specHash(model)
+	const observed =
+		stored?.spec === spec || stored?.spec === model.legacySpec ? stored : null
+	if (observed && observed.spec !== spec) {
+		observed.spec = spec
+		await writeFile(observedPath, JSON.stringify(observed))
+	}
 	if (stored && !observed)
 		console.log(
 			`  ${name}: the spec changed since the database was last hammered, so those results are left out; run "atlas hammer ${name}"`

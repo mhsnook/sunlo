@@ -8,6 +8,7 @@
 import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { stopApalache } from '../lib/apalache.ts'
 import { check } from '../lib/check.ts'
 import { fold } from '../lib/fold.ts'
 import { hammer } from '../lib/hammer.ts'
@@ -62,14 +63,17 @@ const steps: Record<string, (name: string) => Promise<void>> = {
 }
 
 if (command === 'view') await serve(dir, out, Number(flags.get('port') ?? 4173))
-else if (command === 'run')
-	for (const name of await features()) {
-		await steps.check(name)
-		await steps.hammer(name)
-		await steps.report(name)
+else if (command === 'run' || command in steps)
+	try {
+		for (const name of await features())
+			if (command === 'run') {
+				await steps.check(name)
+				await steps.hammer(name)
+				await steps.report(name)
+			} else await steps[command](name)
+	} finally {
+		await stopApalache()
 	}
-else if (command in steps)
-	for (const name of await features()) await steps[command](name)
 else
 	console.log(
 		'usage: atlas <check|hammer|report|run|view> [feature] [--dir=atlas] [--port=4173]'

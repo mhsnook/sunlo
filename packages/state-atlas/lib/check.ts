@@ -2,50 +2,34 @@
 // attributes every state in the full lattice to whatever keeps it out.
 
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { APALACHE, apalacheJar } from './apalache.ts'
+import { specHash } from './hammer.ts'
+import { loadSpec } from './spec.ts'
 import type { Meta } from './types.ts'
 
 const run = promisify(execFile)
 
-const TLC = {
-	version: '1.8.0',
-	sha256: '05d7411488abe0abaa2a9f6c8cbb2a1cfa5003e25775b3b8e4c80999bb32f63e',
+type Graph = {
+	states: Set<number>
+	/** Distinct steps, sorted, so the order TLC happened to find them in does not leak out. */
+	edges: Array<[number, number, string]>
+	/** Every step in the order TLC dumped it, repeats included. Only for `legacySpec`. */
+	dumped: Array<[number, number, string]>
 }
 
-/** The TLC jar: ATLAS_TLC_JAR if set, else a copy downloaded once into node_modules/.cache and checked against a pinned hash. */
-async function tlcJar() {
-	if (process.env.ATLAS_TLC_JAR) return process.env.ATLAS_TLC_JAR
-	const jar = join(
-		process.cwd(),
-		'node_modules',
-		'.cache',
-		'tla2tools',
-		`tla2tools-${TLC.version}.jar`
+/** The major version of the `java` on the PATH, or null if there is none. */
+async function javaMajor() {
+	const out = await run('java', ['-version']).then(
+		(r) => r.stderr + r.stdout,
+		() => null
 	)
-	if (!existsSync(jar)) {
-		await mkdir(join(jar, '..'), { recursive: true })
-		// curl, not fetch: it follows the proxy settings a CI box or sandbox already has
-		await run('curl', [
-			'-fsSL',
-			'-o',
-			`${jar}.part`,
-			`https://github.com/tlaplus/tlaplus/releases/download/v${TLC.version}/tla2tools.jar`,
-		])
-		await rename(`${jar}.part`, jar)
-	}
-	const hash = createHash('sha256')
-		.update(await readFile(jar))
-		.digest('hex')
-	if (hash !== TLC.sha256)
-		throw new Error(`${jar} is not TLC ${TLC.version}: delete it and run again`)
-	return jar
+	const m = out && /version "(\d+)(?:\.(\d+))?/.exec(out)
+	if (!m) return null
+	return m[1] === '1' ? Number(m[2]) : Number(m[1])
 }
-
-type Graph = { states: Set<number>; edges: [number, number, string][] }
 
 export async function check(
 	name: string,
@@ -54,19 +38,16 @@ export async function check(
 	log = console.log
 ) {
 	const work = join(outDir, 'tlc', name)
-	const jar = await tlcJar()
-	await run('java', ['-version']).catch(() => {
+	const java = await javaMajor()
+	if (java === null || java < 17)
 		throw new Error(
-			'atlas check runs the TLC model checker, which needs Java 11 or newer on the PATH'
+			`atlas check runs Apalache and the TLC model checker, which need Java 17 or newer on the PATH${java === null ? '' : `; this one is Java ${java}`}`
 		)
-	})
 	const meta: Meta = JSON.parse(
 		await readFile(join(featureDir, 'meta.json'), 'utf8')
 	)
-	const specText = await readFile(
-		join(featureDir, `${meta.module}.tla`),
-		'utf8'
-	)
+	const spec = await loadSpec(featureDir, meta, join(outDir, 'quint'))
+	const jar = await apalacheJar()
 
 	// ---- the lattice --------------------------------------------------------
 
@@ -99,29 +80,30 @@ export async function check(
 		invariants?: string[]
 	}
 
-	async function tlc(spec: RunSpec) {
-		const dir = join(work, spec.name)
+	async function tlc(probe: RunSpec) {
+		const dir = join(work, probe.name)
 		await rm(dir, { recursive: true, force: true })
 		await mkdir(dir, { recursive: true })
-		await writeFile(join(dir, `${meta.module}.tla`), specText)
+		await writeFile(join(dir, `${meta.module}.tla`), spec.tla)
 		await writeFile(
 			join(dir, 'Probe.tla'),
 			[
 				'---- MODULE Probe ----',
 				`EXTENDS ${meta.module}`,
-				`ProbeInit == ${spec.init ?? 'Init'}`,
-				`ProbeNext == ${spec.next ?? 'Next'}`,
+				...spec.probeDefs,
+				`ProbeInit == ${probe.init ?? 'Init'}`,
+				`ProbeNext == ${probe.next ?? 'Next'}`,
 				'====',
 			].join('\n')
 		)
-		const off = (spec.off ?? []).map((s) => `"${s}"`).join(', ')
+		const off = (probe.off ?? []).map((s) => `"${s}"`).join(', ')
 		await writeFile(
 			join(dir, 'Probe.cfg'),
 			[
 				`CONSTANT Off = {${off}}`,
 				'INIT ProbeInit',
 				'NEXT ProbeNext',
-				...(spec.invariants ?? []).map((i) => `INVARIANT ${i}`),
+				...(probe.invariants ?? []).map((i) => `INVARIANT ${i}`),
 			].join('\n')
 		)
 		const started = Date.now()
@@ -155,20 +137,18 @@ export async function check(
 			}
 		)
 		const distinct = Number(/(\d+) distinct states found/.exec(out)?.[1])
-		const version = /TLC2 Version (\S+)/.exec(out)?.[1] ?? 'unknown'
 		const violated = [...out.matchAll(/Invariant (\w+) is violated/g)].map(
 			(m) => m[1]
 		)
 		const graph = parseDot(await readFile(join(dir, 'graph.dot'), 'utf8'))
 		if (graph.states.size !== distinct)
 			throw new Error(
-				`${spec.name}: parsed ${graph.states.size} states, TLC reports ${distinct}`
+				`${probe.name}: parsed ${graph.states.size} states, TLC reports ${distinct}`
 			)
 		return {
-			name: spec.name,
+			name: probe.name,
 			graph,
 			distinct,
-			version,
 			violated: [...new Set(violated)],
 			ms: Date.now() - started,
 		}
@@ -185,8 +165,11 @@ export async function check(
 			}
 			const node = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"/.exec(line)
 			if (node) {
+				// A record variable prints its fields as `x |-> "v"`.
 				const assign: Record<string, string> = {}
-				for (const m of node[2].matchAll(/(\w+) = (?:\\"(\w+)\\"|(-?\d+))/g))
+				for (const m of node[2].matchAll(
+					/(\w+) (?:=|\|->) (?:\\"(\w+)\\"|(-?\d+))/g
+				))
 					assign[m[1]] = m[2] ?? m[3]
 				byId.set(node[1], indexOf(assign))
 			}
@@ -197,83 +180,71 @@ export async function check(
 				throw new Error(`edge references unknown node ${id}`)
 			return idx
 		}
+		// TLC dumps a step once for each way it finds it, such as each true
+		// disjunct of a guard, so the same step can appear several times.
+		const dumped = edges
+			.map(
+				([a, b, act]) =>
+					[resolve(a), resolve(b), act] as [number, number, string]
+			)
+			.filter(([a, b]) => a !== b)
+		const distinct = new Map(dumped.map((e) => [e.join(), e]))
 		return {
 			states: new Set(byId.values()),
-			edges: edges
-				.map(
-					([a, b, act]) =>
-						[resolve(a), resolve(b), act] as [number, number, string]
-				)
-				.filter(([a, b]) => a !== b),
+			edges: [...distinct.values()].toSorted(
+				(x, y) => x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2])
+			),
+			dumped,
 		}
 	}
 
 	// ---- guards, read out of the spec --------------------------------------
 
-	const actionNames = /^Next ==([\s\S]*?)^-{4,}/m
-		.exec(specText)![1]
-		.match(/\w+/g)!
-
-	const kindOf: Record<string, string> = {
-		Db: 'db',
-		Tested: 'tested',
-		Untested: 'untested',
-	}
-	const actions = actionNames.map((name) => {
-		const body =
-			new RegExp(`^${name} ==\\n([\\s\\S]*?)\\n\\n`, 'm').exec(specText)?.[1] ??
-			''
+	const actions = spec.actions.map(({ name, guards }) => ({
+		name,
 		// A guard's description is its trailing spec comment, or failing that its meta entry.
-		const guards = [
-			...body.matchAll(/\/\\ (Db|Tested|Untested)\((.*)\)(?:\s*\\\* (.*))?$/gm),
-		].map((m) => {
-			const kind = kindOf[m[1]]
+		guards: guards.map(({ kind, expr, comment }) => {
 			const extra =
 				meta.guards[`${name}/${kind}`] ??
-				(m[3] ? { says: m[3], evidence: '' } : null)
+				(comment ? { says: comment, evidence: '' } : null)
 			if (!extra) throw new Error(`no description for guard ${name}/${kind}`)
-			return Object.assign(
-				{
-					kind,
-					tla: m[2],
-				},
-				extra
-			)
-		})
-		return { name, guards }
-	})
+			return Object.assign({ kind, expr }, extra)
+		}),
+	}))
 
 	// ---- the runs -----------------------------------------------------------
 
-	const frozen = 'UNCHANGED vars'
 	const runs = await Promise.all([
 		tlc({
 			name: 'full',
-			invariants: ['TypeOK', ...meta.invariants.map((i) => i.name)],
+			invariants: [
+				...spec.typeInvariants,
+				...meta.invariants.map((i) => i.name),
+			],
 		}),
 		tlc({ name: 'noUntested', off: ['untested'] }),
 		tlc({ name: 'noApp', off: ['tested', 'untested'] }),
 		tlc({ name: 'noDb', off: ['db'] }),
 		tlc({ name: 'nothing', off: ['db', 'tested', 'untested'] }),
-		tlc({ name: 'universe', init: 'TypeOK /\\ DBOk' }),
+		tlc({ name: 'universe', init: 'Universe /\\ DBOk' }),
 		// What the database alone allows: the app's own guards do not apply to a direct request.
 		tlc({
 			name: 'universeDb',
 			off: ['tested', 'untested'],
-			init: 'TypeOK /\\ DBOk',
+			init: 'Universe /\\ DBOk',
 		}),
 		...meta.constraints.map((c) =>
 			tlc({
 				name: `viol-${c.name}`,
-				init: `TypeOK /\\ ~${c.name}`,
-				next: frozen,
+				init: `Universe /\\ ~${c.name}`,
+				next: 'Frozen',
 			})
 		),
 		...meta.invariants.map((i) =>
 			tlc({
 				name: `bad-${i.name}`,
-				init: `TypeOK /\\ ~${i.name}`,
-				next: frozen,
+				init: `Universe /\\ ~${i.name}`,
+				next: 'Frozen',
 			})
 		),
 	])
@@ -445,8 +416,15 @@ export async function check(
 	// ---- write --------------------------------------------------------------
 
 	const actionIndex = new Map(actions.map((a, i) => [a.name, i]))
-	const flat = (g: Graph) =>
-		g.edges.flatMap(([a, b, act]) => [a, b, actionIndex.get(act)!])
+	const flat = (edges: Graph['edges']) =>
+		edges.flatMap(([a, b, act]) => {
+			const i = actionIndex.get(act)
+			if (i === undefined)
+				throw new Error(
+					`TLC labelled a step ${act}, which is not one of the actions Next names. TLC names a step after the innermost action it runs, so an action whose whole body is a call to another action takes that action's name: give it conditions of its own, or inline the call.`
+				)
+			return [a, b, i]
+		})
 
 	const data = {
 		title: meta.title,
@@ -456,8 +434,9 @@ export async function check(
 		replaces: meta.replaces ?? null,
 		label: meta.label ?? null,
 		module: meta.module,
+		spec: spec.file,
 		tlc: {
-			version: byName.full.version,
+			checker: `TLC from Apalache ${APALACHE.version}`,
 			runs: runs.map((r) => ({
 				name: r.name,
 				distinct: r.distinct,
@@ -481,19 +460,30 @@ export async function check(
 				.length,
 		})),
 		invariants,
-		actions: actions.map((a, i) => ({ ...a, ...touches[i] })),
+		actions: actions.map(({ name, guards }, i) => ({
+			name,
+			guards,
+			writes: touches[i].writes,
+			reads: touches[i].reads,
+		})),
 		factors,
 		factorisationHolds,
 		universe: uni.states.size,
 		deadActions,
-		universeEdges: flat(uni),
-		universeDbEdges: flat(byName.universeDb.graph),
+		universeEdges: flat(uni.edges),
+		universeDbEdges: flat(byName.universeDb.graph.edges),
+		// What specHash gave before edges were sorted and de-duplicated, so that
+		// fold can still match database results recorded then.
+		legacySpec: specHash({
+			dims: meta.dims,
+			universeDbEdges: flat(byName.universeDb.graph.dumped),
+		}),
 		graphs: {
-			full: flat(byName.full.graph),
-			noUntested: flat(byName.noUntested.graph),
-			noApp: flat(byName.noApp.graph),
-			noDb: flat(byName.noDb.graph),
-			nothing: flat(byName.nothing.graph),
+			full: flat(byName.full.graph.edges),
+			noUntested: flat(byName.noUntested.graph.edges),
+			noApp: flat(byName.noApp.graph.edges),
+			noDb: flat(byName.noDb.graph.edges),
+			nothing: flat(byName.nothing.graph.edges),
 		},
 	}
 
@@ -501,7 +491,7 @@ export async function check(
 	await writeFile(join(outDir, `${name}.model.json`), JSON.stringify(data))
 
 	log(
-		`${meta.title}: ${total} states, ${reach('full').size} reachable (TLC ${data.tlc.version}, ${runs.length} runs)`
+		`${meta.title}: ${total} states, ${reach('full').size} reachable (${data.tlc.checker}, ${runs.length} runs)`
 	)
 	log(
 		'  ' +

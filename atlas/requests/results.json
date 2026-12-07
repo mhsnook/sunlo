@@ -43,7 +43,7 @@
 	"findings": [
 		{
 			"kind": "app-only wall",
-			"title": "AttachB, UpvoteB, CommentB, CommentPhraseB, UpvoteA: stopped only by the app"
+			"title": "AttachB, CommentB, CommentPhraseB, UpvoteB, UpvoteA: stopped only by the app"
 		},
 		{
 			"kind": "unnamed action accepted",

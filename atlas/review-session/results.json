@@ -55,7 +55,7 @@
 	"findings": [
 		{
 			"kind": "app-only wall",
-			"title": "ReReviewGoodA, ReReviewAgainA, AgainRoundA, SkipAgainRoundA, FinishA, LogStartA, ScoreAgainA, CorrectToAgainA, GoBackA, SkipGoBackA, ScoreGoodA, CorrectToGoodA: stopped only by the app"
+			"title": "ReReviewGoodA, ReReviewAgainA, AgainRoundA, FinishA, SkipAgainRoundA, CorrectToAgainA, ScoreAgainA, LogStartA, GoBackA, SkipGoBackA, CorrectToGoodA, ScoreGoodA: stopped only by the app"
 		},
 		{
 			"kind": "unnamed action accepted",
