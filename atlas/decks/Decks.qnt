@@ -16,10 +16,6 @@ module Decks {
 	}
 	var s: State
 
-	// Every value deck can take. The actions that fire from any state name it
-	// as their condition, because atlas check needs each action to have one.
-	pure val Decks = Set("none", "active", "archived")
-
 	// user_card_lang_uid_fkey: a card needs the deck of its language.
 	pure def cardNeedsDeck(t: State): bool = t.deck == "none" implies t.card == "none"
 	val CardNeedsDeck = cardNeedsDeck(s)
@@ -62,23 +58,17 @@ module Decks {
 	// ensureDeck and its callers that add an existing phrase (StartLearningDialog
 	// from the card dropdown or heart, addPhrasesToDeck, the coach): create or
 	// unarchive the deck, then insert the cards. The deck write commits before
-	// the card insert is sent.
-	action AddCardA = all {
-		Decks.contains(s.deck), // Any deck, or none: ensureDeck makes it active.
-		s' = {
-			deck: "active",
-			card: "some",
-			counted: if (s.deck == "none") "yes" else s.counted,
-		},
+	// the card insert is sent. Any deck, or none: ensureDeck makes it active.
+	action AddCardA = s' = {
+		deck: "active",
+		card: "some",
+		counted: if (s.deck == "none") "yes" else s.counted,
 	}
 
 	// The new-phrase page and bulk add: create or unarchive the deck, insert the
 	// phrase, then the cards. The phrase insert refreshes meta_language while
-	// A's deck exists.
-	action AddPhraseWithCardA = all {
-		Decks.contains(s.deck), // Any deck, or none: ensureDeck makes it active.
-		s' = { deck: "active", card: "some", counted: "yes" },
-	}
+	// A's deck exists. Any deck, or none: ensureDeck makes it active.
+	action AddPhraseWithCardA = s' = { deck: "active", card: "some", counted: "yes" }
 
 	// The inline phrase creator inserts the phrase, and its cards only when the
 	// learner has a deck, archived or not; it leaves the deck as it is. The
@@ -94,11 +84,8 @@ module Decks {
 	}
 
 	// Anyone inserting or deleting a phrase or a deck refreshes the view: B adding
-	// a phrase in any language, or A adding one with no deck.
-	action OtherRefreshB = all {
-		Decks.contains(s.deck), // Whatever A's deck is.
-		s' = { ...s, counted: if (s.deck == "none") "no" else "yes" },
-	}
+	// a phrase in any language, or A adding one with no deck, whatever A's deck is.
+	action OtherRefreshB = s' = { ...s, counted: if (s.deck == "none") "no" else "yes" }
 
 	action Next = any {
 		CreateA,

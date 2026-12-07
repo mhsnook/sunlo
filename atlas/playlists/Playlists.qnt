@@ -86,11 +86,7 @@ module Playlists {
 		s' = { ...s, link: if (s.link == "liveA") "deletedA" else "deletedB" },
 	}
 
-	// commit written out: atlas check needs an action to have a condition of its own.
-	action UpvoteA = all {
-		Off.contains("db") or dbOk({ ...s, upA: "on" }),
-		s' = { ...s, upA: "on" },
-	}
+	action UpvoteA = commit({ ...s, upA: "on" })
 
 	action UpvoteB = all {
 		Db(s.kindB == "member"), // Guests cannot add public content.
