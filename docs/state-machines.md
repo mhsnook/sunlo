@@ -68,7 +68,7 @@ stateDiagram-v2
 - Three `NOT VALID` check constraints: `friend_request_action_canonical_pair` (`uid_less < uid_more`), `friend_request_action_parties` (the two uids are the pair's two members, so not the same person) and `friend_request_action_has_type`.
 - The trigger `cap_friend_request_action_created_at` caps `created_at` at the server's clock. A stamp from the past stands, but it only weakens its writer's own answer: a "yes" from the past counts less, and a "no" from the past cancels less.
 
-**Client.** `useFriendRequestAction` (`src/features/social/hooks.ts`) offers the buttons in `FRIENDSHIP_OFFERS` (`src/features/social/friendship.ts`) and writes through `sendFriendRequestAction` (`src/features/social/collections.ts`). The write is optimistic, and a `queueStrategy` sends one action at a time in click order. The state is `unknown` until the action log loads, and `unknown` offers no buttons.
+**Client.** `useFriendRequestAction` (`src/features/social/hooks.ts`) offers the buttons in `FRIENDSHIP_OFFERS` (`src/features/social/friendship.ts`) and writes through `sendFriendRequestAction` (`src/features/social/collections.ts`). The write is optimistic, and a `queueStrategy` sends one action at a time in click order. A pair takes no new action while one is on its way to the server, and the buttons are disabled for that round trip. The state is `unknown` until the action log loads, and `unknown` offers no buttons.
 
 **Terminal states.** None. A pair that is `unconnected` can always invite again.
 
@@ -81,8 +81,10 @@ stateDiagram-v2
 - [x] The server sets the order of actions. `cap_friend_request_action_created_at`, and a `created_at` default of `clock_timestamp()`, so a later action in the same transaction never gets an earlier stamp.
 - [x] The view and the client fold break ties the same way: by `created_at`, then `id`.
 - [x] Concurrent actions need no lock. The status depends only on the stamps, so a cancel that races an accept leaves the accepter asking, never friends.
-- [ ] The components choose their buttons from `offeredActions(state)`. Today the three components choose them by hand, and `FRIENDSHIP_OFFERS` only gates `act()`.
+- [x] A component offers only actions that `FRIENDSHIP_OFFERS` allows for the state. `act()` refuses any other. Each component shows its own subset by hand: the compact row in `profile-with-relationship.tsx` offers no remove, and `accept-invite.tsx` shows a form.
 - [x] A client's own actions reach the server in the order the person took them. `queueStrategy` in `sendFriendRequestAction`.
+- [x] A quick second click cannot act on a state the server has not stored. `pairsInFlight` in `useFriendRequestAction`, and the buttons read `isPending`.
+- [x] The other person's "yes" toasts only when it makes you friends. `useSocialRealtime` reads the resulting status.
 - [x] Both people converge on the status the log holds, whatever order realtime delivers rows in. The status depends only on the set of rows, not their arrival order.
 - [ ] Existing rows satisfy the check constraints. They are `NOT VALID`, so rows from before the migration are not checked. Run `alter table friend_request_action validate constraint ...` once a query finds no bad rows.
 - [ ] A client shows only a status the log has. Today a client shows its own action before the server stores it, and the other person's rows arrive late, so it can briefly show a status the log never had. This is accepted: the client renders incomplete data, and it catches up.
