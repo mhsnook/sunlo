@@ -5,7 +5,7 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -93,15 +93,19 @@ export async function loadQuint(
 ): Promise<QuintSpec> {
 	const cli = quintCli()
 	const source = await readFile(file, 'utf8')
+	// Only the spec's own file is in the key. A spec that imports another .qnt
+	// would also need that file's text here; none does yet.
 	const key = createHash('sha256')
 		.update(JSON.stringify([source, QUINT_VERSION, APALACHE.version]))
 		.digest('hex')
 	const cached = join(cacheDir, `${basename(file)}.json`)
-	let entry: { key: string; tla: string; compiled: Compiled } | null =
-		existsSync(cached) ? JSON.parse(await readFile(cached, 'utf8')) : null
+	let entry = await readCache(cached)
 	if (entry?.key !== key) {
 		entry = { key, ...(await compile(cli, file, cacheDir)) }
-		await writeFile(cached, JSON.stringify(entry))
+		// Written whole and then renamed, so a run cut short leaves no half a file.
+		const part = `${cached}.${process.pid}.part`
+		await writeFile(part, JSON.stringify(entry))
+		await rename(part, cached)
 	}
 	const { tla, compiled } = entry
 	const mod = compiled.modules.find((m) => m.name === compiled.main)
@@ -113,6 +117,18 @@ export async function loadQuint(
 		tla,
 		state: stateVariable(file, mod, compiled.types),
 		actions: actionsAndGuards(file, source, mod),
+	}
+}
+
+type CacheEntry = { key: string; tla: string; compiled: Compiled }
+
+/** A cached compile, or null if there is none or it cannot be read: then the spec is compiled again. */
+async function readCache(file: string): Promise<CacheEntry | null> {
+	if (!existsSync(file)) return null
+	try {
+		return JSON.parse(await readFile(file, 'utf8'))
+	} catch {
+		return null
 	}
 }
 
@@ -273,6 +289,19 @@ function actionsAndGuards(
 		children(e).forEach(findActions)
 	}
 	findActions(next.expr)
+
+	// TLC labels a step with the innermost action it runs. An action that is
+	// nothing but calls to other actions never gets a step of its own.
+	const onlyCalls = (e: Expr): boolean =>
+		isAction(calls(e)) ||
+		(e.kind === 'app' &&
+			(e.opcode === 'actionAll' || e.opcode === 'actionAny') &&
+			e.args.every(onlyCalls))
+	for (const name of names)
+		if (onlyCalls(defs.get(name)!.expr!))
+			throw new Error(
+				`${file}: ${name} only calls other actions. TLC names a step after the innermost action it runs, so ${name}'s steps would be reported under the actions it calls. Give ${name} a condition of its own, or inline the call.`
+			)
 
 	const text = guardTexts(file, source, mod)
 	return names.map((name) => {

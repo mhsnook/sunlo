@@ -1,6 +1,7 @@
 {
 	"feature": "read-receipts",
 	"title": "Sunlo read receipts: one chat message, one notification, and the friendship",
+	"model": "389778fd9098d2cf7cdc0f2d3f78e3e3d58c06a4",
 	"states": {
 		"total": 18,
 		"ok": 18,

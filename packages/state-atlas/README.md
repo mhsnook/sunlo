@@ -17,8 +17,8 @@ It is for working out what a feature does today, deciding what it should do, and
 
 - Node 22.18 or later. The package runs its TypeScript directly.
 - Java 17 or later, for Apalache and TLC.
-- On first use `atlas check` downloads [Apalache](https://apalache-mc.org) 0.62.4 (about 190 MB) from its GitHub release into `node_modules/.cache/apalache/` and checks it against a pinned hash. Quint compiles specs through Apalache, and TLC runs from Apalache's jar, which also holds the modules a compiled spec extends.
-- When a spec has changed since it was last compiled, `atlas check` starts an Apalache server (`apalache-mc server`) on a free port and stops it when the command ends. Apalache has no option to listen on one address, so for that time the server listens on every network interface of the machine. Compiled specs are kept in `atlas/.out/quint/`, so a run where no spec changed starts no server.
+- On first use `atlas check` downloads [Apalache](https://apalache-mc.org) 0.62.4 (about 190 MB) from its GitHub release into the package's own `node_modules/.cache/apalache/` and checks it against a pinned hash. Runs from any folder share that copy, and two first runs at once do not trip over each other. Quint compiles specs through Apalache, and TLC runs from Apalache's jar, which also holds the modules a compiled spec extends.
+- When a spec has changed since it was last compiled, `atlas check` starts an Apalache server (`apalache-mc server`) on a free port and stops it when the command ends, including on SIGINT or SIGTERM. Apalache has no option to listen on one address, so for that time the server listens on every network interface of the machine. Compiled specs are kept in `atlas/.out/quint/`, so a run where no spec changed starts no server.
 - The package depends on an exact Quint release, and each Quint release expects one Apalache version. If the installed Quint is not the one this package pairs with its Apalache pin, `atlas check` stops and names both versions.
 - A Postgres you can reset, for `hammer`. Every attempt runs inside a transaction that is rolled back. The races commit, so do not point it at a database you care about.
 
@@ -34,7 +34,7 @@ atlas view               # serve the explorer at http://localhost:4173
 
 Without a feature name a command covers every folder in `atlas/` that has a `meta.json`. `--dir=` points at a different folder and `--port=` moves the explorer.
 
-Generated files go to `atlas/.out/`. Each feature also gets a `results.json` beside its spec, which is small enough to commit and read in a diff.
+Generated files go to `atlas/.out/`. Each feature also gets a `results.json` beside its spec, which is small enough to commit and read in a diff. It folds in the observations of the last `hammer`, which stay in `atlas/.out/`, and a hash of the model it was folded with. When `check` runs without observations for the spec, as on a fresh checkout, it leaves a `results.json` that holds database findings as it is and says whether the model still matches; `hammer` brings it up to date.
 
 ## A feature folder
 
@@ -107,7 +107,7 @@ A spec has:
 
 - the constant `Off` and the three wrappers `Db`, `Tested` and `Untested`, as above;
 - one record variable with a field for each entry of `dims` in `meta.json`, holding the values listed there, as `str` or `int`;
-- `Init`, and `Next`, which names the actions. Each action is one kind of step. TLC labels a step with the innermost action it runs, so an action whose whole body is a call to another action is reported under that action's name: give it conditions of its own or inline the call;
+- `Init`, and `Next`, which names the actions. Each action is one kind of step. TLC labels a step with the innermost action it runs, so `check` stops on an action whose whole body only calls other actions: give it conditions of its own or inline the call;
 - every guard as a direct call to its wrapper, `Db(…)`, `Tested(…)` or `Untested(…)`. A guard may span lines. The `//` comment after it, on the line where it closes, is its description in the explorer. A guard inside a definition that an action calls counts as a guard of that action;
 - `DBOk`, the conjunction of the constraints the tables enforce on their own, and a `val` for each constraint and invariant named in `meta.json`.
 

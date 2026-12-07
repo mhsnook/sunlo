@@ -1,6 +1,7 @@
 {
 	"feature": "requests",
 	"title": "Sunlo phrase requests: one request, its upvotes, one comment",
+	"model": "07082ed20c2445f6c0d02a125a34b3507fd0ca39",
 	"states": {
 		"total": 972,
 		"ok": 78,

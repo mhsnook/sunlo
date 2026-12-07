@@ -1,6 +1,7 @@
 {
 	"feature": "cards",
 	"title": "Sunlo card status: one phrase and A's two cards of it",
+	"model": "5074703b4508c8d29ab96f4209a6e90c3d5cf8d0",
 	"states": {
 		"total": 75,
 		"ok": 9,

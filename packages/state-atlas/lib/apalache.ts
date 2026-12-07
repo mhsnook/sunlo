@@ -8,6 +8,7 @@ import { mkdir, rename, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { packageRoot } from './root.ts'
 
 const run = promisify(execFile)
 
@@ -16,8 +17,10 @@ export const APALACHE = {
 	sha256: '8ac8488422c30d552735bae11b92a2d014d8e02e8608702acc08f9a2d8a9abb2',
 }
 
+// Beside the package rather than under the working directory, so a run from
+// any folder finds the one copy.
 const home = () =>
-	join(process.cwd(), 'node_modules', '.cache', 'apalache', APALACHE.version)
+	join(packageRoot, 'node_modules', '.cache', 'apalache', APALACHE.version)
 
 async function sha256(file: string) {
 	const hash = createHash('sha256')
@@ -32,26 +35,33 @@ export function apalacheHome() {
 	fetching ??= (async () => {
 		const dir = home()
 		if (existsSync(join(dir, 'apalache', 'lib', 'apalache.jar'))) return dir
-		const tgz = `${dir}.tgz`
+		// Names of its own for each process, so two first runs at once do not
+		// write over each other; whichever finishes second keeps the first's copy.
+		const tgz = `${dir}.${process.pid}.tgz.part`
+		const unpack = `${dir}.${process.pid}.unpack`
 		await mkdir(join(dir, '..'), { recursive: true })
-		// curl, not fetch: it follows the proxy settings a CI box or sandbox already has
-		await run('curl', [
-			'-fsSL',
-			'-o',
-			`${tgz}.part`,
-			`https://github.com/apalache-mc/apalache/releases/download/v${APALACHE.version}/apalache.tgz`,
-		])
-		if ((await sha256(`${tgz}.part`)) !== APALACHE.sha256) {
-			await rm(`${tgz}.part`, { force: true })
-			throw new Error(
-				`the Apalache ${APALACHE.version} download does not match its pinned hash`
-			)
+		try {
+			// curl, not fetch: it follows the proxy settings a CI box or sandbox already has
+			await run('curl', [
+				'-fsSL',
+				'-o',
+				tgz,
+				`https://github.com/apalache-mc/apalache/releases/download/v${APALACHE.version}/apalache.tgz`,
+			])
+			if ((await sha256(tgz)) !== APALACHE.sha256)
+				throw new Error(
+					`the Apalache ${APALACHE.version} download does not match its pinned hash`
+				)
+			await mkdir(unpack, { recursive: true })
+			await run('tar', ['-xzf', tgz, '-C', unpack])
+			await rename(unpack, dir).catch((error: unknown) => {
+				if (!existsSync(join(dir, 'apalache', 'lib', 'apalache.jar')))
+					throw error
+			})
+		} finally {
+			await rm(tgz, { force: true })
+			await rm(unpack, { recursive: true, force: true })
 		}
-		await rm(`${dir}.unpack`, { recursive: true, force: true })
-		await mkdir(`${dir}.unpack`, { recursive: true })
-		await run('tar', ['-xzf', `${tgz}.part`, '-C', `${dir}.unpack`])
-		await rename(`${dir}.unpack`, dir)
-		await rm(`${tgz}.part`, { force: true })
 		return dir
 	})()
 	return fetching
@@ -90,9 +100,11 @@ export function apalacheServer(workDir: string) {
 			const dir = join(workDir, `apalache-server-${process.pid}`)
 			await rm(dir, { recursive: true, force: true })
 			await mkdir(dir, { recursive: true })
-			// It writes _apalache-out/ and tmp/ into its working directory.
+			// It writes _apalache-out/ and tmp/ into its working directory, and the
+			// parser's scratch folders into TMPDIR: all go when the server stops.
 			const child = spawn(bin, ['server', `--port=${port}`], {
 				cwd: dir,
+				env: { ...process.env, TMPDIR: dir },
 				stdio: ['ignore', 'pipe', 'pipe'],
 			})
 			const ready = await new Promise<boolean>((resolve) => {

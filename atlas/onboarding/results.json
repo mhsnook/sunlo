@@ -1,6 +1,7 @@
 {
 	"feature": "onboarding",
 	"title": "Sunlo profile onboarding: A's profile row and its needs-onboarding flag",
+	"model": "75d4d5f9a48d84ee7b4fd69b5c46054cdf22ff11",
 	"states": {
 		"total": 6,
 		"ok": 3,

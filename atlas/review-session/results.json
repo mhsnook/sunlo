@@ -1,6 +1,7 @@
 {
 	"feature": "review-session",
 	"title": "Sunlo review session: one day's session, its milestone log, and the reviews of one card",
+	"model": "2b8b6db4541c12622fa3248f078f1dd1af600f44",
 	"states": {
 		"total": 864,
 		"ok": 18,

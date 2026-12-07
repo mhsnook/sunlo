@@ -62,6 +62,16 @@ const steps: Record<string, (name: string) => Promise<void>> = {
 	report: async (name) => console.log(await report(name, join(dir, name), out)),
 }
 
+// A signal sent to this process alone, not its group, would leave the Apalache
+// server running: stop it first, then exit as the signal would have.
+for (const [signal, code] of [
+	['SIGINT', 130],
+	['SIGTERM', 143],
+] as const)
+	process.once(signal, () => {
+		void stopApalache().finally(() => process.exit(code))
+	})
+
 if (command === 'view') await serve(dir, out, Number(flags.get('port') ?? 4173))
 else if (command === 'run' || command in steps)
 	try {

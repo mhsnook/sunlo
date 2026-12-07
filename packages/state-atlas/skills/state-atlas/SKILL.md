@@ -63,14 +63,14 @@ Decide for each statement whether it is a spec action or an `offSpec` one. If th
 
 ## 3. Write the spec
 
-Create `atlas/<feature>/<Module>.qnt` and `meta.json`, copying the shape of a worked example if the project has one, or of the README's example. Keep to these:
+Create `atlas/<feature>/<Module>.qnt` and `meta.json`, copying the shape of a worked example if the project has one. A machine whose tables enforce constraints needs the `commit` shape below, which the README's example also shows; a worked example without constraints will not have it. Keep to these:
 
 - `const Off: Set[str]`, and the wrappers as pure definitions: `pure def Db(p: bool): bool = Off.contains("db") or p`, and the same for `Tested` and `Untested`.
-- The state is one record variable, `var s: State`, with a field per entry of `dims` in `meta.json`. Every value is a short identifier, held as a string.
-- Each constraint is a pure function of a record, with a `val` of the same name in capitals for the current state: `pure def noGaps(t: State): bool` and `val NoGaps = noGaps(s)`. `dbOk(t)` is their conjunction and `val DBOk = dbOk(s)`.
+- The state is one record variable, `var s: State`, with a field per entry of `dims` in `meta.json`. Each field is a `str` holding a short identifier, or an `int` for a small number.
+- Each constraint is a pure function of a record, with a `val` of the same name in capitals for the current state: `pure def noGaps(t: State): bool` and `val NoGaps = noGaps(s)`. `dbOk(t)` is their conjunction and `val DBOk = dbOk(s)`. With no constraints, write `val DBOk = true` and no `commit`.
 - `action commit(t: State): bool = all { Off.contains("db") or dbOk(t), s' = t }`. Every action that could produce rows breaking a constraint stores its next state through `commit`; the others assign `s'` directly.
 - Write each guard as a call to its wrapper: `Db(cond), // What the refusal means.` The comment after the call, on the line where it closes, is the guard's description. End it with a full stop. A guard may span lines, and a guard in a helper an action calls counts for that action.
-- `action Next = any { … }` names every action. An action must have conditions of its own: one whose whole body is a call to another action is reported under the other action's name.
+- `action Next = any { … }` names every action. An action must have conditions of its own: `atlas check` stops on one whose whole body only calls other actions.
 - An `Init` action, and a `val` for each invariant.
 
 ```quint
@@ -133,7 +133,7 @@ A disagreement is a spec mistake, an adapter mistake or a real finding. Before y
 
 ### An action that only calls another action
 
-TLC names each step after the innermost action it runs. `action NoA = sayNo("A")` makes every step of `NoA` a step of `sayNo`, and `atlas check` stops because `Next` names no `sayNo`. Give the action a condition of its own, or write the helper's body into it.
+TLC names each step after the innermost action it runs. `action NoA = sayNo("A")` would make every step of `NoA` a step of `sayNo`, and `action NoBoth = NoA` would report `NoBoth`'s steps as `NoA`'s, so `atlas check` stops on an action whose whole body only calls other actions. Give the action a condition of its own, or write the helper's body into it. To share the work of building the next state, use a `pure def` that returns a record (see the port table below).
 
 ### Counting a select policy as a write guard
 
@@ -149,7 +149,7 @@ A state counts as reached on the database only through a path of accepted steps 
 
 ### Committing stale results
 
-Results from an older spec are dropped. Run `atlas run` again after any change to the spec, and commit the `results.json` it writes.
+`results.json` folds in the observations of the last `hammer` in `atlas/.out/`, which is not committed. Observations from an older spec are dropped. Without observations, `atlas check` leaves a `results.json` that holds database findings as it is, and says whether the model still matches the one those findings were folded with. When it says the file was not updated, run `atlas hammer <feature>`, and commit the `results.json` it writes.
 
 ## 6. Redesign
 
@@ -162,26 +162,32 @@ Do this only when the intended behaviour of every action in the machine is writt
 
 ## Port a TLA+ spec to Quint
 
-Specs written in TLA+ are still read until they are ported. A port changes the language and nothing else, so it is finished when `atlas check` gives the same results as before.
+Specs written in TLA+ are still read until they are ported. A port changes the language and nothing else, so it is finished when `atlas check` gives the same model as before. It needs no database.
 
-1. Start from the observations of the feature's last `hammer` in `atlas/.out/`. Run `atlas check <feature>` on the TLA+ spec with this version of the package. `git diff --exit-code atlas/<feature>/results.json` must pass; if the database section has gone, the observations are missing or stale, so run `atlas hammer <feature>` against a throwaway database first. This run also re-files the observations under the new way of fingerprinting a spec, which a port does not change.
+1. Run `atlas check <feature>` on the TLA+ spec with this version of the package. It must print `results.json unchanged`, or leave the file unchanged where the feature has no database findings, and `git diff --exit-code atlas/<feature>/results.json` must pass. If it says `results.json NOT updated`, the spec and the committed results already disagree: stop and say so.
 2. Keep a copy of `atlas/.out/<feature>.model.json` as the reference.
 3. Write `<Module>.qnt` beside the `.tla` file, then delete the `.tla` file. Keep the module, action, constraint and invariant names, the guards with their wrappers and comments, and the order of `Next`.
 
-| TLA+                                   | Quint                                                |
-| -------------------------------------- | ---------------------------------------------------- |
-| `VARIABLES x, y` and `TypeOK`          | `type State = { x: str, y: str }` and `var s: State` |
-| `x` in an expression                   | `s.x`                                                |
-| `=`, `#`, `/\`, `\/`, `~`, `=>`        | `==`, `!=`, `and`, `or`, `not(…)`, `implies`         |
-| `x \in {"a", "b"}`                     | `Set("a", "b").contains(s.x)`                        |
-| `IF c THEN a ELSE b`                   | `if (c) a else b`                                    |
-| `/\ x' = "v"` and `UNCHANGED <<y, z>>` | `s' = { ...s, x: "v" }`                              |
-| `/\ … /\ Commit`                       | `commit({ ...s, x: "v" })`                           |
-| `C == x = "none" => y = "none"`        | `pure def c(t: State): bool = …` and `val C = c(s)`  |
-| `\* comment` after a guard             | `// comment` after the guard                         |
-| `Next == \/ A \/ B`                    | `action Next = any { A, B }`                         |
+| TLA+                                       | Quint                                                                                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `VARIABLES x, y` and `TypeOK`              | `type State = { x: str, y: str }` and `var s: State`                                                   |
+| `x` in an expression                       | `s.x`                                                                                                  |
+| `=`, `#`, `/\`, `\/`, `~`, `=>`            | `==`, `!=`, `and`, `or`, `not(…)`, `implies`                                                           |
+| `x \in {"a", "b"}`                         | `Set("a", "b").contains(s.x)`                                                                          |
+| `IF c THEN a ELSE b`                       | `if (c) a else b`                                                                                      |
+| `CASE c1 -> a [] c2 -> b [] OTHER -> d`    | `if (c1) a else if (c2) b else d`                                                                      |
+| `EXTENDS Naturals` and numbers in a helper | `int`                                                                                                  |
+| `/\ x' = "v"` and `UNCHANGED <<y, z>>`     | `s' = { ...s, x: "v" }`                                                                                |
+| `/\ … /\ Commit`                           | `commit({ ...s, x: "v" })`                                                                             |
+| a helper that sets primed variables        | `pure def f(t: State, …): State = { ...t, x: … }`, stored with one `commit(f(s, …))` or `s' = f(s, …)` |
+| `C == x = "none" => y = "none"`            | `pure def c(t: State): bool = …` and `val C = c(s)`                                                    |
+| `DBOk == TRUE`, no `Commit`                | `val DBOk = true`, and actions assign `s'` directly                                                    |
+| `\* comment` after a guard                 | `// comment` after the guard                                                                           |
+| `Next == \/ A \/ B`                        | `action Next = any { A, B }`                                                                           |
 
-4. Run `atlas check <feature>`. The port is finished when `git diff --exit-code atlas/<feature>/results.json` passes, database section included, and the model matches the reference in every field that describes states and steps:
+A lowercased name can clash with a Quint built-in, such as `append`: Quint reports `[QNT101] Built-in name 'append' is redefined`. Pick another name for the `pure def`; the `val` in capitals keeps the name `meta.json` uses.
+
+4. Run `atlas check <feature>`. The port is finished when it prints `results.json unchanged` (or, with no database findings, the file is unchanged), `git diff --exit-code atlas/<feature>/results.json` passes, and the model matches the reference in every field that describes states and steps:
 
 ```bash
 node -e '
@@ -191,7 +197,7 @@ for (const k of ["cls", "counts", "dbViol", "invViol", "universeEdges", "univers
 ' reference.model.json atlas/.out/<feature>.model.json
 ```
 
-No database run is needed: the stored observations carry over because the steps are the same. If anything differs, the port says something the TLA+ spec did not; find it before committing. Commit the `.qnt` file, the deleted `.tla` file and the unchanged `results.json` together.
+`results.json` records a hash of everything it was folded from in the model, so `results.json unchanged` means the port would give the same findings from the same observations. If it prints `results.json NOT updated`, or the comparison differs, the port says something the TLA+ spec did not; find it before committing. Commit the `.qnt` file, the deleted `.tla` file and the unchanged `results.json` together.
 
 ## Hand back
 
