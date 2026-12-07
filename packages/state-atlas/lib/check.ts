@@ -12,6 +12,24 @@ import type { Meta } from './types.ts'
 
 const run = promisify(execFile)
 
+/**
+ * The prefix of the step definitions Probe.tla wraps around each action.
+ * TLC names a step after the innermost definition it expands before it meets
+ * anything else, and it stops at a conjunction, so `Step_X == TRUE /\ X`
+ * names every step of X after X, whatever X's body is. Without it, an action
+ * that is a bare assignment is named after Apalache's `:=`, and one that only
+ * calls another action after the action it calls.
+ */
+const STEP = 'AtlasStep_'
+
+/**
+ * TLC's closing count. Its progress reports, printed once a minute on a slow
+ * run, say "distinct states found" too, but start with "Progress(" and print
+ * numbers with thousands separators.
+ */
+const FINAL_COUNT =
+	/^(\d+) states generated, (\d+) distinct states found, (\d+) states left on queue/m
+
 type Graph = {
 	states: Set<number>
 	/** Distinct steps, sorted, so the order TLC happened to find them in does not leak out. */
@@ -38,6 +56,9 @@ export async function check(
 	log = console.log
 ) {
 	const work = join(outDir, 'tlc', name)
+	// A check that fails must not leave the last good model behind, where a
+	// comparison or `fold` would read it as this spec's.
+	await rm(join(outDir, `${name}.model.json`), { force: true })
 	const java = await javaMajor()
 	if (java === null || java < 17)
 		throw new Error(
@@ -91,8 +112,9 @@ export async function check(
 				'---- MODULE Probe ----',
 				`EXTENDS ${meta.module}`,
 				...spec.probeDefs,
+				...spec.actions.map((a) => `${STEP}${a.name} == TRUE /\\ ${a.name}`),
 				`ProbeInit == ${probe.init ?? 'Init'}`,
-				`ProbeNext == ${probe.next ?? 'Next'}`,
+				`ProbeNext == ${probe.next ?? spec.actions.map((a) => `${STEP}${a.name}`).join(' \\/ ')}`,
 				'====',
 			].join('\n')
 		)
@@ -124,23 +146,36 @@ export async function check(
 			'graph.dot',
 			'Probe',
 		]
-		// TLC exits non-zero when an invariant fails; that is a result, not an error.
-		const out = await run('java', args, { cwd: dir, maxBuffer: 1 << 28 }).then(
-			(r) => r.stdout,
-			(e) => {
-				if (
-					typeof e.stdout !== 'string' ||
-					!e.stdout.includes('distinct states found')
-				)
-					throw e
-				return e.stdout as string
-			}
+		// A run is a result only when TLC explored every state: it exited 0, or
+		// 12 for a broken invariant, and left nothing on its queue. TLC prints
+		// its closing count after an evaluation error too, with states unexplored.
+		const { out, code } = await run('java', args, {
+			cwd: dir,
+			maxBuffer: 1 << 28,
+		}).then(
+			(r) => ({ out: r.stdout, code: 0 }),
+			(e: { stdout?: string; code?: number; message: string }) => ({
+				out: e.stdout ?? e.message,
+				code: e.code ?? -1,
+			})
 		)
-		const distinct = Number(/(\d+) distinct states found/.exec(out)?.[1])
+		const final = FINAL_COUNT.exec(out)
+		if (!final || final[3] !== '0' || (code !== 0 && code !== 12)) {
+			const lines = out.split('\n')
+			const first = lines.findIndex((l) => l.startsWith('Error:'))
+			const errors = first < 0 ? '' : lines.slice(first, first + 25).join('\n')
+			throw new Error(
+				`${probe.name}: TLC stopped before it explored every state (exit ${code}${final ? `, ${final[3]} states left on queue` : ', no final count'}):\n${errors || out.slice(-2000)}`
+			)
+		}
+		const distinct = Number(final[2])
 		const violated = [...out.matchAll(/Invariant (\w+) is violated/g)].map(
 			(m) => m[1]
 		)
-		const graph = parseDot(await readFile(join(dir, 'graph.dot'), 'utf8'))
+		const graph = parseDot(
+			probe.name,
+			await readFile(join(dir, 'graph.dot'), 'utf8')
+		)
 		if (graph.states.size !== distinct)
 			throw new Error(
 				`${probe.name}: parsed ${graph.states.size} states, TLC reports ${distinct}`
@@ -154,12 +189,16 @@ export async function check(
 		}
 	}
 
-	function parseDot(dot: string): Graph {
+	function parseDot(run: string, dot: string): Graph {
 		const byId = new Map<string, number>()
 		const edges: [string, string, string][] = []
 		for (const line of dot.split('\n')) {
-			const edge = /^(-?\d+) -> (-?\d+) \[label="(\w+)"/.exec(line)
-			if (edge) {
+			if (/^-?\d+ -> /.test(line)) {
+				const edge = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/.exec(
+					line
+				)
+				if (!edge)
+					throw new Error(`${run}: cannot read the step ${line} in TLC's graph`)
 				edges.push([edge[1], edge[2], edge[3]])
 				continue
 			}
@@ -188,6 +227,15 @@ export async function check(
 					[resolve(a), resolve(b), act] as [number, number, string]
 			)
 			.filter(([a, b]) => a !== b)
+		for (const [, , label] of dumped)
+			if (
+				!label.startsWith(STEP) ||
+				!spec.actions.some((a) => a.name === label.slice(STEP.length))
+			)
+				throw new Error(
+					`${run}: TLC labelled a step ${label}, which is not one of the actions Next names`
+				)
+		for (const e of dumped) e[2] = e[2].slice(STEP.length)
 		const distinct = new Map(dumped.map((e) => [e.join(), e]))
 		return {
 			states: new Set(byId.values()),
@@ -421,7 +469,7 @@ export async function check(
 			const i = actionIndex.get(act)
 			if (i === undefined)
 				throw new Error(
-					`TLC labelled a step ${act}, which is not one of the actions Next names. TLC names a step after the innermost action it runs, so an action whose whole body is a call to another action takes that action's name: give it conditions of its own, or inline the call.`
+					`TLC labelled a step ${act}, which is not one of the actions Next names`
 				)
 			return [a, b, i]
 		})

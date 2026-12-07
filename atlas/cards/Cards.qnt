@@ -64,14 +64,12 @@ module Cards {
 
 	// addPhrasesToDeck (playlists, the coach): inserts the missing directions of
 	// directionsForPhrase as active, sets skipped ones active, leaves the rest.
-	action AddMissingA = all {
-		Status.contains(s.rev), // From any cards of the phrase, or none.
-		commit({
-			...s,
-			fwd: if (s.ph == "both" and Set("none", "skipped").contains(s.fwd)) "active" else s.fwd,
-			rev: if (Set("none", "skipped").contains(s.rev)) "active" else s.rev,
-		}),
-	}
+	// From any cards of the phrase, or none.
+	action AddMissingA = commit({
+		...s,
+		fwd: if (s.ph == "both" and Set("none", "skipped").contains(s.fwd)) "active" else s.fwd,
+		rev: if (Set("none", "skipped").contains(s.rev)) "active" else s.rev,
+	})
 
 	// The status one write gives a card: a card that does not exist stays so.
 	pure def setTo(card: str, status: str): str = if (card == "none") "none" else status

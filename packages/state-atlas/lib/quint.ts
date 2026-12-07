@@ -279,29 +279,22 @@ function actionsAndGuards(
 	const next = defs.get('Next')
 	if (!next?.expr || next.qualifier !== 'action')
 		throw new Error(`${file} has no \`action Next\``)
-	const names: Array<string> = []
-	const findActions = (e: Expr) => {
+	// The atlas checks Next as the disjunction of the actions it names, each
+	// wrapped so that TLC names its steps after it, so Next must be just that.
+	const listed =
+		next.expr.kind === 'app' && next.expr.opcode === 'actionAny'
+			? next.expr.args
+			: [next.expr]
+	const names = listed.map((e) => {
 		const name = calls(e)
-		if (isAction(name)) {
-			if (!names.includes(name!)) names.push(name!)
-			return
-		}
-		children(e).forEach(findActions)
-	}
-	findActions(next.expr)
-
-	// TLC labels a step with the innermost action it runs. An action that is
-	// nothing but calls to other actions never gets a step of its own.
-	const onlyCalls = (e: Expr): boolean =>
-		isAction(calls(e)) ||
-		(e.kind === 'app' &&
-			(e.opcode === 'actionAll' || e.opcode === 'actionAny') &&
-			e.args.every(onlyCalls))
-	for (const name of names)
-		if (onlyCalls(defs.get(name)!.expr!))
+		if (!isAction(name) || (e.kind === 'app' && e.args.length > 0))
 			throw new Error(
-				`${file}: ${name} only calls other actions. TLC names a step after the innermost action it runs, so ${name}'s steps would be reported under the actions it calls. Give ${name} a condition of its own, or inline the call.`
+				`${file}: Next must be \`any { A, B, … }\`, naming each action without arguments`
 			)
+		return name!
+	})
+	const twice = names.find((n, i) => names.indexOf(n) !== i)
+	if (twice) throw new Error(`${file}: Next names ${twice} twice`)
 
 	const text = guardTexts(file, source, mod)
 	return names.map((name) => {
