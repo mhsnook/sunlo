@@ -30,6 +30,7 @@ import {
 import { GuestSignupForm } from '@/components/guest-signup/guest-signup-form'
 import { signupLeads } from '@/components/guest-signup/reasons'
 import { validateReferrerSearch } from '../-referrer-search'
+import { webOrigin } from '@/lib/platform'
 
 export const Route = createFileRoute('/_auth/signup')({
 	validateSearch: validateReferrerSearch,
@@ -80,7 +81,7 @@ function AccountSignUp() {
 	const { hasAccount } = useAuth()
 	const navigate = Route.useNavigate()
 
-	const redirect = new URL('/getting-started', window.location.origin)
+	const redirect = new URL('/getting-started', webOrigin)
 	if (referrer) redirect.searchParams.set('referrer', referrer)
 
 	const signupMutation = useMutation({
