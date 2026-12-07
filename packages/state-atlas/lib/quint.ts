@@ -293,6 +293,8 @@ function actionsAndGuards(
 			)
 		return name!
 	})
+	const twice = names.find((n, i) => names.indexOf(n) !== i)
+	if (twice) throw new Error(`${file}: Next names ${twice} twice`)
 
 	const text = guardTexts(file, source, mod)
 	return names.map((name) => {

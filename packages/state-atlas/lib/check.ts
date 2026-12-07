@@ -27,7 +27,8 @@ const STEP = 'AtlasStep_'
  * run, say "distinct states found" too, but start with "Progress(" and print
  * numbers with thousands separators.
  */
-const FINAL_COUNT = /^(\d+) states generated, (\d+) distinct states found/m
+const FINAL_COUNT =
+	/^(\d+) states generated, (\d+) distinct states found, (\d+) states left on queue/m
 
 type Graph = {
 	states: Set<number>
@@ -145,17 +146,28 @@ export async function check(
 			'graph.dot',
 			'Probe',
 		]
-		// TLC exits non-zero when an invariant fails; that is a result, not an error.
-		const out = await run('java', args, { cwd: dir, maxBuffer: 1 << 28 }).then(
-			(r) => r.stdout,
-			(e) => {
-				if (typeof e.stdout !== 'string' || !FINAL_COUNT.test(e.stdout)) throw e
-				return e.stdout as string
-			}
+		// A run is a result only when TLC explored every state: it exited 0, or
+		// 12 for a broken invariant, and left nothing on its queue. TLC prints
+		// its closing count after an evaluation error too, with states unexplored.
+		const { out, code } = await run('java', args, {
+			cwd: dir,
+			maxBuffer: 1 << 28,
+		}).then(
+			(r) => ({ out: r.stdout, code: 0 }),
+			(e: { stdout?: string; code?: number; message: string }) => ({
+				out: e.stdout ?? e.message,
+				code: e.code ?? -1,
+			})
 		)
 		const final = FINAL_COUNT.exec(out)
-		if (!final)
-			throw new Error(`${probe.name}: TLC printed no final state count`)
+		if (!final || final[3] !== '0' || (code !== 0 && code !== 12)) {
+			const lines = out.split('\n')
+			const first = lines.findIndex((l) => l.startsWith('Error:'))
+			const errors = first < 0 ? '' : lines.slice(first, first + 25).join('\n')
+			throw new Error(
+				`${probe.name}: TLC stopped before it explored every state (exit ${code}${final ? `, ${final[3]} states left on queue` : ', no final count'}):\n${errors || out.slice(-2000)}`
+			)
+		}
 		const distinct = Number(final[2])
 		const violated = [...out.matchAll(/Invariant (\w+) is violated/g)].map(
 			(m) => m[1]

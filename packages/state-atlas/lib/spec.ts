@@ -87,9 +87,12 @@ function tlaActions(text: string): Array<SpecAction> {
 	const next = /^Next ==([\s\S]*?)^-{4,}/m.exec(text)
 	if (!next)
 		throw new Error('the spec needs a Next definition, closed by a ---- line')
-	if (!/^(?:\s*(?:\\\/)?\s*\w+)+\s*$/.test(next[1]))
+	if (!/^\s*(?:\\\/\s*)?\w+(?:\s*\\\/\s*\w+)*\s*$/.test(next[1]))
 		throw new Error('Next must be a disjunction of action names: \\/ A \\/ B')
-	return (next[1].match(/\w+/g) ?? []).map((name) => {
+	const names: Array<string> = next[1].match(/\w+/g) ?? []
+	const twice = names.find((n, i) => names.indexOf(n) !== i)
+	if (twice) throw new Error(`Next names ${twice} twice`)
+	return names.map((name) => {
 		const body =
 			new RegExp(`^${name} ==\\n([\\s\\S]*?)\\n\\n`, 'm').exec(text)?.[1] ?? ''
 		return {
