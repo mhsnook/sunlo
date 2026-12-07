@@ -760,7 +760,7 @@ const list = (xs) =>
 function renderControls() {
 	const reach = data.counts.ok + data.counts.bad
 	$('#sub').innerHTML =
-		`<b>${esc(data.spec ?? `${data.module}.tla`)}</b> · ${D.length} variables · ${data.total} states · checked by TLC`
+		`<b>${esc(data.spec)}</b> · ${D.length} variables · ${data.total} states · checked by TLC`
 	$('#models').innerHTML = FEATURES.map(
 		(f) =>
 			`<a href="#${f.key}" data-feature="${f.key}" title="${esc(f.title)}" aria-current="${f.key === modelName}">${esc(f.label ?? f.key)}</a>`

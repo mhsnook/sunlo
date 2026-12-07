@@ -119,8 +119,6 @@ Values are strings or integers, not sum types, because `check` reads states out 
 
 `check` compiles the spec with `quint compile --target tlaplus`, runs TLC on the result several times with different layers switched off, and classifies every state of the lattice. A state that appears only when the untested guards are off is kept out by an untested guard, and so on down to the states no action reaches even with everything off.
 
-Specs written in TLA+ (`<Module>.tla`) are still read, until each is ported to Quint; the agent skill describes a port and how to tell it is finished. A folder holds one spec, not both.
-
 ### meta.json
 
 | Field            | Meaning                                                                                           |

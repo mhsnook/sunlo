@@ -48,7 +48,7 @@ function edgeKeys(flat: number[]) {
 /**
  * A hash of everything `fold` reads from the model to write results.json. Two
  * models with the same hash give the same results.json from the same
- * observations, whatever language the spec is written in.
+ * observations.
  */
 function modelHash(model: {
 	title: string
@@ -108,13 +108,7 @@ export async function fold(name: string, featureDir: string, outDir: string) {
 	const stored: Observed | null = existsSync(observedPath)
 		? JSON.parse(await readFile(observedPath, 'utf8'))
 		: null
-	const spec = specHash(model)
-	const observed =
-		stored?.spec === spec || stored?.spec === model.legacySpec ? stored : null
-	if (observed && observed.spec !== spec) {
-		observed.spec = spec
-		await writeFile(observedPath, JSON.stringify(observed))
-	}
+	const observed = stored?.spec === specHash(model) ? stored : null
 	const { decode } = lattice(model.dims)
 	const init = decode(model.init)
 	const show = (s: number) => {

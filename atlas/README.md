@@ -67,7 +67,7 @@ Commit the feature folder with the `results.json` from a real `atlas run`. `atla
 
 ## The worked examples
 
-- `friends`: a log the database validates, written in Quint. The other specs are still in TLA+ until they are ported; the package's skill describes a port.
+- `friends`: a log the database validates.
 - `requests` and `playlists`: soft-deleted rows, app-only guards and a counter. `playlists` was documented by following the skill.
 - `phrases`, `translations` and `read-receipts`: flags that an RPC or an update policy guards, with a third person (an admin) who has no variable. `read-receipts` has no invariants, because the rules its section states are about which columns an update may change, so its findings come from the off-spec actions, the column probes and the probes.
 - `decks`, `cards` and `phrase-tags`: a materialized view read back as a variable (`decks`), invariants taken from unchecked Ideal items (`cards`), and a partial unique index built into the variables (`phrase-tags`).
