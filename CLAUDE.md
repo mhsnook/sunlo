@@ -60,9 +60,6 @@ docs:
 - task: "Changing a status, phase, stage or lifecycle flag (friendship, review stage, card status, soft delete, auth phases) or the guards on its transitions"
   load: "docs/state-machines.md"
 
-- task: "Answering or redesigning from the open questions the state atlas raised, or checking what a spec found and whether it was reproduced by hand"
-  load: "docs/state-machine-questions.md"
-
 - task: "Documenting or redesigning a state machine as a checked spec — atlas/<feature>, the atlas commands, the explorer"
   load: "packages/state-atlas/README.md"
 
