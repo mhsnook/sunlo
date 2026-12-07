@@ -121,17 +121,19 @@ Values are strings or integers, not sum types, because `check` reads states out 
 
 ### meta.json
 
-| Field            | Meaning                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------- |
-| `module`         | The spec's module name. The spec is `<module>.qnt`.                                               |
-| `title`, `label` | The full title, and a short name for the explorer's navigation.                                   |
-| `dims`           | Each field of the state, its values in order, and what it stands for.                             |
-| `init`           | The starting state.                                                                               |
-| `constraints`    | Each conjunct of `DBOk`, with the SQL constraint it stands for.                                   |
-| `invariants`     | Properties that should hold in every reachable state, each with a sentence in plain words.        |
-| `view`           | Which variables start on the explorer's four axes.                                                |
-| `replaces`       | For a redesign: the feature it would replace. The explorer shows the two side by side in numbers. |
-| `note`           | Shown under the explorer's controls. Say what was and was not observed.                           |
+| Field            | Meaning                                                                                                                                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `module`         | The spec's module name. The spec is `<module>.qnt`.                                                                                                                                                                                              |
+| `title`, `label` | The full title, and a short name for the explorer's navigation.                                                                                                                                                                                  |
+| `source`         | Where the rules were read from: the tables, views and policies. Stored in the model for reference.                                                                                                                                               |
+| `dims`           | Each field of the state, its values in order, and what it stands for.                                                                                                                                                                            |
+| `init`           | The starting state.                                                                                                                                                                                                                              |
+| `constraints`    | Each conjunct of `DBOk`, with the SQL constraint it stands for.                                                                                                                                                                                  |
+| `invariants`     | Properties that should hold in every reachable state, each with a sentence in plain words.                                                                                                                                                       |
+| `guards`         | Required, and usually `{}`. A description of a guard, keyed `<Action>/<kind>` such as `UpvoteB/untested`, as `{ "says": …, "evidence": … }`. An entry replaces the guard's trailing comment, and the explorer shows `evidence` beside the guard. |
+| `view`           | Which variables start on the explorer's four axes.                                                                                                                                                                                               |
+| `replaces`       | For a redesign: the feature it would replace. The explorer shows the two side by side in numbers.                                                                                                                                                |
+| `note`           | Shown under the explorer's controls. Say what was and was not observed.                                                                                                                                                                          |
 
 ### The adapter
 
@@ -177,6 +179,10 @@ A state the spec calls unreachable is marked as reached on the database only whe
 ## Agent skill
 
 The package ships an [Agent Skill](https://agentskills.io) at `skills/state-atlas/SKILL.md`: the procedure for documenting one machine with this tool, reading the results, and writing a redesign as a second spec. It follows the TanStack Intent layout, so `npx @tanstack/intent@latest list` finds it in a project that depends on this package, and `npx @tanstack/intent@latest install` maps it to a task in the project's agent config. The skill expects the project to keep its own notes in `atlas/README.md`: where its machines are listed, which users and row ids to use, and how to start its throwaway database.
+
+## How it works
+
+[ARCHITECTURE.md](./ARCHITECTURE.md) describes the stages, the files each one reads and writes, and the hashes that keep them in step.
 
 ## Limits
 
