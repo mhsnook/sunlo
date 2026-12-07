@@ -10,6 +10,8 @@ Each section ends with **Ideal**, a checklist of how the machine should behave, 
 
 The gaps were found by reading the code on 2026-11-29, not by running it, so check one before you fix it. When a change closes a gap, tick its box in the same PR.
 
+The state atlas (`atlas/`, `packages/state-atlas/`) checks some machines against a plain Postgres with Sunlo's schema, acting as a signed-in user or a guest through the `authenticated` role. That database has no GoTrue, PostgREST or Realtime. A section whose state the atlas cannot reach has a **Not modelled** paragraph before its Ideal list: where the state lives, why the atlas cannot act on it, and what was tried.
+
 References name a file and a symbol rather than a line, because lines move. `base.sql` means `supabase/schemas/base.sql`.
 
 ## Summary
@@ -166,6 +168,8 @@ stateDiagram-v2
 - The review index route: complete → the complete screen; index ≠ -1 → `/go`; otherwise → `ContinueReview`.
 - `/preview` with no manifest → the review index route.
 
+**Not modelled.** The cursor lives in localStorage, in the browser. The atlas acts only on database rows, so it has nothing to act on. Not tried. The cursor is a state domain outside the database, so it is a candidate for a redesign that handles it once, not reactively.
+
 **Ideal.**
 
 - [ ] Each user has their own cursor. Today the keys are not scoped to a user, and nothing removes them: neither `clearPersistedUserData` nor `resetUiPrefs`. A second user on the same device, day and language inherits the first user's cursor.
@@ -315,6 +319,8 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 - `RequireAuth` (`src/components/require-auth.tsx`) with `allowAnonymous`.
 - `getting-started` `beforeLoad`: guest → `/signup`, visitor → `/login`.
 
+**Not modelled.** The four states and the phases live in the browser. The database side is in triggers on `auth.users`: `on_auth_user_created`, `on_auth_user_confirmed` and `on_anonymous_user_created` call `handle_new_user`, and `on_auth_user_confirmed_claim_username` calls `claim_guest_username`. These fire inside the auth service (GoTrue), which the atlas's database does not run, and the atlas acts only as `authenticated`, so it cannot sign anyone up or confirm an email. Not tried. `atlas/onboarding` starts from the row `handle_new_user` writes, and its sign-up step only switches the actor's `is_anonymous` claim.
+
 **Ideal.**
 
 - [ ] "Loaded" means the first auth event has arrived. Today, if `pingSupabase` fails, it sets `isLoaded` to true, possibly before the first auth event. For a moment the app reads "loaded, not logged in" with a stored session, and a guard can redirect.
@@ -330,6 +336,8 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 
 **Account signup** (`src/routes/_auth/signup.tsx`): form → sent, or "already registered" → sign in → `/learn`.
 
+**Not modelled.** The dialog and the form live in the browser: the dialog in the URL's search params, the form's state in mutation memory. Turning a guest into an account is a GoTrue call (`supabase.auth.updateUser`), and the email confirmation is an update to `auth.users` that fires `claim_guest_username` (§11). The atlas cannot act on either. Not tried.
+
 **Ideal.**
 
 - [ ] Each path navigates once. Today, on the "already registered" path, `hasAccount` turning true also renders `<Navigate to="/getting-started">`, so two navigations can race.
@@ -341,10 +349,13 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 
 **Intros.** `IntroStatus = unseen | seen | affirmed` (`src/hooks/use-intro-seen.ts`), in localStorage as `sunlo-intro-<key>`. `handleClose`: unseen → seen. `handleAffirm`: any → affirmed. `reset` removes the key.
 
+**Not modelled: the intros.** Intro status lives in localStorage, in the browser, so the atlas has nothing to act on. Not tried. It is a state domain outside the database, so it is a candidate for a redesign that handles it once, not reactively. The profile flag is in `user_profile` and is modelled.
+
 **Ideal.**
 
 - [ ] Getting started navigates once, after the flag write persists. Today the optimistic write re-renders `<Navigate to={nextPage}>` first. If the write rolls back, the user is on `/welcome` with a profile that still needs onboarding, and `onSubmit` navigates a second time.
 - [ ] Decide whether a user can set the onboarding flag back to true. Today nothing guards it.
+- [ ] Decide whether an account that has not finished onboarding may use the rest of the app. Today only the sidebar nudge (`onboarding-nudge.tsx`) and `/getting-started` read `flags['needs-onboarding']`, and the nudge can be dismissed. No policy, trigger or function in `base.sql` reads the flag.
 - [ ] `reset()` re-renders the intro. Today the status is read from localStorage on every render, not from React state.
 - [ ] A user affirms the community norms wherever the app requires it. Today an intro with `requireAffirmation` that is already `seen` never opens by itself again (`src/routes/_user/welcome.tsx`), so the norms are enforced only on `/welcome`.
 - [ ] Each user has their own intro status. Today the keys are not scoped to a user and are never cleared.
@@ -366,6 +377,8 @@ Read `src/features/coach/docs.md` with this section.
 
 **Deck stage** (`deck-stack.tsx`): `building | ready | active | hungry`, derived each render.
 
+**Not modelled.** The conversation lives in a Flue Durable Object in the Worker. The page state, the notes and the card flights live in browser memory. None of it is in Postgres, so the atlas has nothing to act on. Not tried. The page state is a state domain outside the database, so it is a candidate for a redesign that handles it once, not reactively.
+
 **Ideal.**
 
 - [x] Only a signed-in caller reaches their own conversation, within the size and rate limits. `worker/coach-access.ts`.
@@ -381,6 +394,8 @@ Read `src/features/coach/docs.md` with this section.
 
 A turn's `results` is `null` while pending and an array when done. The cart and the selection change through `toggleResult`, `removeFromCart` and `clearCart`. `useChatSearch` builds `excludePids` from the `turns` it captured at render.
 
+**Not modelled.** The store lives in browser memory and is not persisted. The atlas acts only on database rows. Not tried.
+
 **Ideal.**
 
 - [x] The selection stays a subset of the cart. `toggleResult`, `removeFromCart` and `clearCart`.
@@ -393,6 +408,8 @@ A turn's `results` is `null` while pending and an array when done. The cart and 
 `bindRows` (`src/lib/collections/realtime.ts`) and the channels built on it: `useUserRealtime`, the social and notification channels, and the per-thread channels for requests, playlists and phrases.
 
 **States.** Each channel is mounted or not, keyed on the user id or the entity id. Supabase channels go through `SUBSCRIBED`, `CHANNEL_ERROR`, `TIMED_OUT` and `CLOSED`, but no call to `.subscribe()` passes a status callback, so the app does not track those states.
+
+**Not modelled.** Each channel's status lives in the browser's Supabase client, and the frames come from the Realtime service, which the atlas's database does not run. The atlas can write the rows that cause frames, but it cannot see a frame, a disconnect or a reconnect. Not tried.
 
 **Ideal.**
 
@@ -412,6 +429,8 @@ A turn's `results` is `null` while pending and an array when done. The cart and 
 - **Bury siblings.** An ordered rule chain, not a machine (`src/features/review/bury-siblings.ts`). The code numbers the rules 0–3, and `src/features/review/docs.md` numbers them 1–4.
 - **Search corpus freshness.** The trigger `skip_stale_corpus_upsert` drops an update whose `vectorized_at` is older than the stored one, so `vectorized_at` only moves forward.
 
+**Not modelled.** The dialog modes, the import steps, the mutation states and the friend action live in the browser: search params, component state and mutation memory. Bury siblings is a rule chain in code, with no stored state. Search corpus freshness is in the database, but only the `corpus_writer` role writes `search_corpus`, and the atlas acts only as `authenticated`. It was checked by hand in psql for PR #912: a signed-in user cannot write the table; as `corpus_writer`, an update with an older `vectorized_at` is dropped and one with an equal `vectorized_at` overwrites; the role has no delete grant.
+
 **Ideal.**
 
 - [x] `vectorized_at` only moves forward. `skip_stale_corpus_upsert`.
@@ -423,6 +442,8 @@ A turn's `results` is `null` while pending and an array when done. The cart and 
 - **Photo extraction** (`POST /api/extract-phrase`, `worker/extract-phrase.ts`). One request with no saved state: rate limit (429) → validation (400) → model → cleaned output, or 502.
 - **Semantic search** (`worker/search.ts`). An anchor query goes straight to `search_by_anchors`. A text query tries an exact match in `search_corpus`, then a live bge-m3 embedding, then trigram anchors if the embedding fails. Text that is too short after normalizing returns `[]`.
 - **Corpus embedding.** The `embed-corpus-row` Edge Function does nothing until `corpus_writer` has a password and `CORPUS_WRITER_DB_URL` is set (`supabase/functions/embed-corpus-row/README.md`).
+
+**Not modelled.** Photo extraction and semantic search are Worker requests that store no state between calls. Corpus rows are written by the `embed-corpus-row` Edge Function as `corpus_writer`, not by a user, so the atlas cannot act there (§17). The open item depends on that function and the backfill script, not on a policy a user can reach. Not tried.
 
 **Ideal.**
 
@@ -446,6 +467,8 @@ A turn's `results` is `null` while pending and an array when done. The cart and 
 2. The workflow waits up to 900 s for the `Supabase Preview` check.
 3. `success` uses the branch's database, and `skipped` uses production's. Any other result makes no preview.
 4. Build, bundle check, `wrangler preview`, then a PR comment with the URL.
+
+**Not modelled.** The state lives in GitHub, Cloudflare Workers Builds and Supabase branching. It is a process, not database rows, so the atlas has nothing to act on. Not tried.
 
 **Ideal.**
 
