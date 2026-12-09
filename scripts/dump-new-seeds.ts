@@ -148,6 +148,8 @@ interface TableCfg {
 	 * Default: 1.
 	 */
 	layer?: 1 | 2
+	/** Columns to dump, when the table has others that triggers derive. Default: all. */
+	columns?: string
 }
 
 const TABLES: TableCfg[] = [
@@ -158,6 +160,8 @@ const TABLES: TableCfg[] = [
 		table: 'language',
 		partitionCol: 'lang',
 		timestamps: [],
+		// seed-zzz.sql recounts learners and phrases_to_learn; updated_at is the server's
+		columns: 'name, lang, alias_of',
 		file: 'seed-meta.sql',
 	},
 	{
@@ -326,7 +330,6 @@ const SKIP_TABLES = new Set([
 	// views — read-only, PostgREST exposes them but they are never INSERTed
 	'feed_activities',
 	'friend_summary',
-	'meta_language',
 	'phrase_meta',
 	'phrase_stats',
 	'public_profile',
@@ -874,7 +877,7 @@ async function main() {
 		TABLES.map(async (cfg) => {
 			const selectCols = cfg.joinThrough
 				? `*, ${cfg.joinThrough.alias}:${cfg.joinThrough.fk}(${cfg.joinThrough.col})`
-				: '*'
+				: (cfg.columns ?? '*')
 			let query = supabase.from(cfg.table).select(selectCols)
 			// Strict gt on created_at only. Using gte would include rows inserted
 			// at the exact moment of seeded_at (same db reset transaction). Including

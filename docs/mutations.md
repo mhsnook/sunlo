@@ -184,7 +184,7 @@ A new site outside those two is a sign the row should go through the collection.
 
 A realtime frame arrives after the database commits, so it carries the truth and is safe to write into the synced layer. But a collection that is only correct once the frame lands is wrong until then, and stays wrong whenever the socket is down. Make the handler correct on its own; let realtime cover the writes made by other clients and other devices.
 
-Bind frames with `bindRows(channel, table, filter, collection, parse)` from `src/lib/collections/realtime.ts`, which folds INSERT and UPDATE through `writeRealtimeRow` (above). Which channel a binding belongs on is a posture decision — see [Sync postures](#sync-postures--which-tables-sync-how).
+Bind frames with `bindRows(channel, table, filter, collection, parse)` from `src/lib/collections/realtime.ts` (pass `undefined` as the filter to take the whole table), which folds INSERT and UPDATE through `writeRealtimeRow` (above). Which channel a binding belongs on is a posture decision — see [Sync postures](#sync-postures--which-tables-sync-how).
 
 **Rows can arrive out of order.** The ack for a later write often lands before the frame of an earlier one, and a slow ack can land after a later write's frame. Both helpers skip a row whose `updated_at` is older than the row the collection holds, so a late row cannot undo a newer write. Equal timestamps still write, and so does a row without `updated_at`. "Holds" means the row once every write TanStack DB has accepted applies (`_state.getAcceptedSyncedRow`). It is not `collection.get()`, which shows the optimistic row and the client's clock. It is not `base` either: while a transaction persists, TanStack DB holds an accepted write back, and `base` still shows the row from before it. The check needs the server to bump `updated_at` on every write: see `set_updated_at` in `docs/database.md`.
 
@@ -286,7 +286,9 @@ While you look at a thread, sync is greedy: another user's comment, attached phr
 
 ### 3. Public Library content — no realtime (yet)
 
-Everything else public: the phrase corpus on browse and search surfaces, languages, tags, message tags, public profiles. Fetched, then kept current by mutation write-backs and the next stale refetch. A phrase someone else adds shows up on the next fetch, and nothing on those screens claims to be a live thread, so that is enough.
+Everything else public: the phrase corpus on browse and search surfaces, tags, message tags, public profiles. Fetched, then kept current by mutation write-backs and the next stale refetch. A phrase someone else adds shows up on the next fetch, and nothing on those screens claims to be a live thread, so that is enough.
+
+The one exception is the `language` rows, which carry the learner and phrase counts. Only triggers write them, so the client has no write-back to keep them current. `useLanguagesRealtime` (`src/features/languages/hooks.ts`) binds the whole table with no filter, from the `_user` layout, for signed-in and signed-out visitors alike. An alias language's counts stay 0, so its row never sends a frame.
 
 The posture is per-context, not per-table: `phrase` is Public Library content on a browse list and a thread entity on its own detail page. A table joins the realtime publication once; whether any client hears its frames depends on which route is mounted. `phrase` itself does not publish yet — see `docs/database.md` "Gotchas" and #793.
 

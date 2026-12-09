@@ -1,7 +1,10 @@
-import { eq, gt, useLiveQuery } from '@tanstack/react-db'
+import { useEffect } from 'react'
+import { eq, gt, multiply, useLiveQuery } from '@tanstack/react-db'
 
 import type { UseLiveQueryResult } from '@/types/main'
-import type { LanguageType, LangTagType } from './schemas'
+import supabase from '@/lib/supabase-client'
+import { bindRows } from '@/lib/collections/realtime'
+import { LanguageSchema, type LanguageType, type LangTagType } from './schemas'
 import { languagesCollection, langTagsCollection } from './collections'
 
 export const useLanguageMeta = (
@@ -53,9 +56,9 @@ export const useLanguagesWithPhrases = (): UseLiveQueryResult<LanguageType[]> =>
 	)
 
 /**
- * The most popular languages, by `display_order` — a precomputed popularity
- * rank (learners × phrases_to_learn) where 1 is the most popular. Used to seed
- * the language picker's shortcut tiles for signed-out / new users.
+ * The most popular languages: learners × phrases_to_learn, highest first,
+ * ties by name. Used to seed the language picker's shortcut tiles for
+ * signed-out / new users.
  */
 export const useTopLanguages = (
 	limit: number
@@ -64,10 +67,34 @@ export const useTopLanguages = (
 		query: (q) =>
 			q
 				.from({ lang: languagesCollection })
-				.where(({ lang }) => gt(lang.display_order, 0))
-				.orderBy(({ lang }) => lang.display_order, 'asc')
+				.orderBy(
+					({ lang }) => multiply(lang.learners, lang.phrases_to_learn),
+					'desc'
+				)
+				.orderBy(({ lang }) => lang.name, 'asc')
 				.limit(limit),
 	})
+
+/**
+ * Streams every change to the `language` rows, whose counts triggers keep,
+ * into languagesCollection. Mounted in the `_user` layout for everyone,
+ * signed in or not.
+ */
+export const useLanguagesRealtime = () => {
+	useEffect(() => {
+		const channel = bindRows(
+			supabase.channel('languages-realtime'),
+			'language',
+			undefined,
+			languagesCollection,
+			(row) => LanguageSchema.parse(row)
+		)
+		channel.subscribe()
+		return () => {
+			void supabase.removeChannel(channel)
+		}
+	}, [])
+}
 
 /** All language tags across all languages. */
 export const useAllLangTags = (): UseLiveQueryResult<LangTagType[]> =>
