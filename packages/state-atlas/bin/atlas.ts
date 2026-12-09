@@ -2,6 +2,7 @@
 // atlas check [feature]    explore each feature's spec and classify every state;
 //                           --cross-check also runs TLC and compares (needs Java)
 // atlas hammer [feature]   fire every action at the real database and compare
+// atlas walk [feature]     random walks from the starting state through the real database
 // atlas report [feature]   print what was found
 // atlas view               open the explorer on the results
 // atlas run [feature]      check, hammer, report
@@ -15,6 +16,7 @@ import { fold } from '../lib/fold.ts'
 import { hammer } from '../lib/hammer.ts'
 import { report } from '../lib/report.ts'
 import { serve } from '../lib/serve.ts'
+import { walk } from '../lib/walk.ts'
 
 const [command = 'help', ...rest] = process.argv.slice(2)
 const flags = new Map(
@@ -62,6 +64,19 @@ const steps: Record<string, (name: string) => Promise<void>> = {
 		await hammer(name, join(dir, name), out)
 		await fold(name, join(dir, name), out)
 	},
+	walk: async (name) => {
+		if (!hasAdapter(name))
+			return console.log(
+				`${name}: no adapter.ts, so nothing was run against a database`
+			)
+		const number = (flag: string) =>
+			flags.has(flag) ? Number(flags.get(flag)) : undefined
+		await walk(name, join(dir, name), out, {
+			runs: number('runs'),
+			steps: number('steps'),
+			seed: number('seed'),
+		})
+	},
 	report: async (name) => console.log(await report(name, join(dir, name), out)),
 }
 
@@ -89,5 +104,5 @@ else if (command === 'run' || command in steps)
 	}
 else
 	console.log(
-		'usage: atlas <check|hammer|report|run|view> [feature] [--dir=atlas] [--port=4173] [--cross-check]'
+		'usage: atlas <check|hammer|walk|report|run|view> [feature] [--dir=atlas] [--port=4173] [--cross-check] [--runs=200] [--steps=12] [--seed=]'
 	)

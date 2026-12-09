@@ -96,6 +96,9 @@ export default {
 
 	stage: (db, st) => seed(db, logFor(st)),
 
+	// Every action appends to the log, so no statement names a staged row.
+	walks: true,
+
 	read: async (db, before) => ({ ...before, ...(await readAnswers(db)) }),
 
 	actions: Object.fromEntries(

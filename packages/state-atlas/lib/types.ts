@@ -91,6 +91,9 @@ export type Adapter = {
 	stage: (db: AdminDb, st: State) => Promise<void>
 	read: (db: AdminDb, before: State) => Promise<State>
 	actions: Record<string, Action>
+	// True only when each action's statements find the rows earlier actions
+	// wrote, not just the rows stage() writes: `atlas walk` chains actions.
+	walks?: boolean
 	offSpec?: Record<string, OffSpecAction>
 	tables?: TableProbe[]
 	probes?: Probe[]

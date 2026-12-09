@@ -29,6 +29,7 @@
 	},
 	"dependencies": {
 		"@informalsystems/quint": "0.35.0",
+		"fast-check": "4.11.0",
 		"pg": "^8.23.1"
 	},
 	"devDependencies": {
