@@ -14,7 +14,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as UserRouteImport } from './routes/_user'
-import { Route as ChatsRouteImport } from './routes/chats'
 import { Route as CoachRouteImport } from './routes/coach'
 import { Route as AuthForgotPasswordRouteImport } from './routes/_auth/forgot-password'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
@@ -86,8 +85,6 @@ const PrivacyPolicyLazyRouteImport = createFileRoute('/privacy-policy')()
 const RequestRemovalLazyRouteImport = createFileRoute('/request-removal')()
 const ThemesLazyRouteImport = createFileRoute('/themes')()
 const UserAdminLazyRouteImport = createFileRoute('/_user/admin')()
-const ChatsIndexLazyRouteImport = createFileRoute('/chats/')()
-const ChatsLangLazyRouteImport = createFileRoute('/chats/$lang')()
 const CoachIndexLazyRouteImport = createFileRoute('/coach/')()
 const ThemesIndexLazyRouteImport = createFileRoute('/themes/')()
 const ThemesChatLazyRouteImport = createFileRoute('/themes/chat')()
@@ -121,11 +118,6 @@ const AuthRoute = AuthRouteImport.update({
 } as any)
 const UserRoute = UserRouteImport.update({
   id: '/_user',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ChatsRoute = ChatsRouteImport.update({
-  id: '/chats',
-  path: '/chats',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CoachRoute = CoachRouteImport.update({
@@ -242,16 +234,6 @@ const UserWelcomeRoute = UserWelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => UserRoute,
 } as any)
-const ChatsIndexLazyRoute = ChatsIndexLazyRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => ChatsRoute,
-} as any).lazy(() => import('./routes/chats.index.lazy').then((d) => d.Route))
-const ChatsLangLazyRoute = ChatsLangLazyRouteImport.update({
-  id: '/$lang',
-  path: '/$lang',
-  getParentRoute: () => ChatsRoute,
-} as any).lazy(() => import('./routes/chats.$lang.lazy').then((d) => d.Route))
 const CoachIndexLazyRoute = CoachIndexLazyRouteImport.update({
   id: '/',
   path: '/',
@@ -603,7 +585,6 @@ const UserLearnLangReviewPreviewRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/chats': typeof ChatsRouteWithChildren
   '/coach': typeof CoachRouteWithChildren
   '/components': typeof ComponentsLazyRoute
   '/fsrs': typeof FsrsLazyRoute
@@ -627,10 +608,8 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof UserWelcomeRoute
   '/coach/$lang': typeof CoachLangRoute
   '/admin': typeof UserAdminLazyRouteWithChildren
-  '/chats/$lang': typeof ChatsLangLazyRoute
   '/themes/chat': typeof ThemesChatLazyRoute
   '/themes/typography': typeof ThemesTypographyLazyRoute
-  '/chats/': typeof ChatsIndexLazyRoute
   '/coach/': typeof CoachIndexLazyRoute
   '/themes/': typeof ThemesIndexLazyRoute
   '/admin/$lang': typeof UserAdminLangRouteWithChildren
@@ -705,10 +684,8 @@ export interface FileRoutesByTo {
   '/notifications': typeof UserNotificationsRoute
   '/welcome': typeof UserWelcomeRoute
   '/coach/$lang': typeof CoachLangRoute
-  '/chats/$lang': typeof ChatsLangLazyRoute
   '/themes/chat': typeof ThemesChatLazyRoute
   '/themes/typography': typeof ThemesTypographyLazyRoute
-  '/chats': typeof ChatsIndexLazyRoute
   '/coach': typeof CoachIndexLazyRoute
   '/themes': typeof ThemesIndexLazyRoute
   '/admin/routes': typeof UserAdminRoutesRoute
@@ -763,7 +740,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_auth': typeof AuthRouteWithChildren
   '/_user': typeof UserRouteWithChildren
-  '/chats': typeof ChatsRouteWithChildren
   '/coach': typeof CoachRouteWithChildren
   '/components': typeof ComponentsLazyRoute
   '/fsrs': typeof FsrsLazyRoute
@@ -787,10 +763,8 @@ export interface FileRoutesById {
   '/_user/welcome': typeof UserWelcomeRoute
   '/coach/$lang': typeof CoachLangRoute
   '/_user/admin': typeof UserAdminLazyRouteWithChildren
-  '/chats/$lang': typeof ChatsLangLazyRoute
   '/themes/chat': typeof ThemesChatLazyRoute
   '/themes/typography': typeof ThemesTypographyLazyRoute
-  '/chats/': typeof ChatsIndexLazyRoute
   '/coach/': typeof CoachIndexLazyRoute
   '/themes/': typeof ThemesIndexLazyRoute
   '/_user/admin/$lang': typeof UserAdminLangRouteWithChildren
@@ -852,7 +826,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/chats'
     | '/coach'
     | '/components'
     | '/fsrs'
@@ -876,10 +849,8 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/coach/$lang'
     | '/admin'
-    | '/chats/$lang'
     | '/themes/chat'
     | '/themes/typography'
-    | '/chats/'
     | '/coach/'
     | '/themes/'
     | '/admin/$lang'
@@ -954,10 +925,8 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/welcome'
     | '/coach/$lang'
-    | '/chats/$lang'
     | '/themes/chat'
     | '/themes/typography'
-    | '/chats'
     | '/coach'
     | '/themes'
     | '/admin/routes'
@@ -1011,7 +980,6 @@ export interface FileRouteTypes {
     | '/'
     | '/_auth'
     | '/_user'
-    | '/chats'
     | '/coach'
     | '/components'
     | '/fsrs'
@@ -1035,10 +1003,8 @@ export interface FileRouteTypes {
     | '/_user/welcome'
     | '/coach/$lang'
     | '/_user/admin'
-    | '/chats/$lang'
     | '/themes/chat'
     | '/themes/typography'
-    | '/chats/'
     | '/coach/'
     | '/themes/'
     | '/_user/admin/$lang'
@@ -1101,7 +1067,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRouteWithChildren
   UserRoute: typeof UserRouteWithChildren
-  ChatsRoute: typeof ChatsRouteWithChildren
   CoachRoute: typeof CoachRouteWithChildren
   ComponentsLazyRoute: typeof ComponentsLazyRoute
   FsrsLazyRoute: typeof FsrsLazyRoute
@@ -1132,13 +1097,6 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof UserRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/chats': {
-      id: '/chats'
-      path: '/chats'
-      fullPath: '/chats'
-      preLoaderRoute: typeof ChatsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/coach': {
@@ -1294,20 +1252,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/welcome'
       preLoaderRoute: typeof UserWelcomeRouteImport
       parentRoute: typeof UserRoute
-    }
-    '/chats/': {
-      id: '/chats/'
-      path: '/'
-      fullPath: '/chats/'
-      preLoaderRoute: typeof ChatsIndexLazyRouteImport
-      parentRoute: typeof ChatsRoute
-    }
-    '/chats/$lang': {
-      id: '/chats/$lang'
-      path: '/$lang'
-      fullPath: '/chats/$lang'
-      preLoaderRoute: typeof ChatsLangLazyRouteImport
-      parentRoute: typeof ChatsRoute
     }
     '/coach/': {
       id: '/coach/'
@@ -2032,18 +1976,6 @@ const UserRouteChildren: UserRouteChildren = {
 
 const UserRouteWithChildren = UserRoute._addFileChildren(UserRouteChildren)
 
-interface ChatsRouteChildren {
-  ChatsLangLazyRoute: typeof ChatsLangLazyRoute
-  ChatsIndexLazyRoute: typeof ChatsIndexLazyRoute
-}
-
-const ChatsRouteChildren: ChatsRouteChildren = {
-  ChatsLangLazyRoute: ChatsLangLazyRoute,
-  ChatsIndexLazyRoute: ChatsIndexLazyRoute,
-}
-
-const ChatsRouteWithChildren = ChatsRoute._addFileChildren(ChatsRouteChildren)
-
 interface CoachRouteChildren {
   CoachLangRoute: typeof CoachLangRoute
   CoachIndexLazyRoute: typeof CoachIndexLazyRoute
@@ -2076,7 +2008,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRouteWithChildren,
   UserRoute: UserRouteWithChildren,
-  ChatsRoute: ChatsRouteWithChildren,
   CoachRoute: CoachRouteWithChildren,
   ComponentsLazyRoute: ComponentsLazyRoute,
   FsrsLazyRoute: FsrsLazyRoute,

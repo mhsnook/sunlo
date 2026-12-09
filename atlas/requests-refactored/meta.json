@@ -91,7 +91,7 @@
 		"z": "req",
 		"w": "count"
 	},
-	"note": "This is the intended design, with the same adapter as the current one, so every disagreement below is a place where today's database differs from the design. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
+	"note": "This is the intended design, with the same adapter as the current one, so every disagreement below is a place where today's database differs from the design. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
 	"replaces": "requests",
 	"label": "requests (refactored)"
 }

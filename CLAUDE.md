@@ -51,17 +51,11 @@ docs:
 - task: "Building today's review manifest, bury-siblings, review phases, or anything that consumes FSRS scheduling from outside src/features/review"
   load: "src/features/review/docs.md"
 
-- task: "Working on the prototype phrasebook search at /chats — not the friend chat"
-  load: "src/features/chat/docs.md"
-
 - task: "Working on the AI coach at /coach — its tools, turn loop, prompt or /api/coach"
   load: "src/features/coach/docs.md"
 
 - task: "Changing a status, phase, stage or lifecycle flag (friendship, review stage, card status, soft delete, auth phases) or the guards on its transitions"
   load: "docs/state-machines.md"
-
-- task: "Answering or redesigning from the open questions the state atlas raised, or checking what a spec found and whether it was reproduced by hand"
-  load: "docs/state-machine-questions.md"
 
 - task: "Documenting or redesigning a state machine as a checked spec — atlas/<feature>, the atlas commands, the explorer"
   load: "packages/state-atlas/README.md"
@@ -142,7 +136,6 @@ Deep-module architecture: each domain owns `schemas.ts`, `collections.ts`, `hook
 | `review`        | CardReview, DailyReviewState                              | cardReviews, reviewDays                                                    | useReviewsToday, useReviewMutation                                 |
 | `requests`      | PhraseRequest, RequestComment, CommentPhraseLink, upvotes | phraseRequests, comments, commentPhraseLinks, upvotes                      | useRequest, useRequestCounts, useOneComment, useCommentPhraseLinks |
 | `social`        | FriendRequestAction, FriendSummary, ChatMessage           | friendRequestActions, chatMessages, friendSummaries + relationsFull (live) | useRelationFriends, useAllChats, useSocialRealtime                 |
-| `chat`          | ChatQuery, ChatTurn, ChatResultPhrase                     | (zustand store, no collection — prototype phrasebook search)               | useChatStore, useChatTurns, useChatSearch                          |
 | `coach`         | coachToolInputs, CoachInitialData (Valibot, for Flue)     | (none — the conversation lives in the Flue agent; zustand for page state)  | useCoach, useDeckMeter, useCoachThread                             |
 | `notifications` | Notification                                              | notifications                                                              | useNotifications, useUnreadCount, useMarkAsRead                    |
 | `playlists`     | PhrasePlaylist, PlaylistPhraseLink                        | phrasePlaylists, playlistPhraseLinks                                       | useOnePlaylist, useLangPlaylists                                   |
@@ -176,4 +169,4 @@ Route context carries `{ auth, queryClient }` — access auth via `Route.useRout
 - **DB**: singular table names, uuid primary keys, `created_at timestamptz default now()`, RLS on every `uid` table — never expose one without it. Workflow and seed conventions in `docs/database.md`.
 - **Test selectors**: use semantic `data-testid`s (`affirm-community-norms-button`), `data-key` for list items; register new ids in `scenetest/TEST_IDS.md`.
 - **Realtime**: three sync postures — user tables stream on one long-lived `uid`-filtered channel (`useUserRealtime`); a detail route mounts a per-entity channel for its thread (`useRequestRealtime` / `usePlaylistRealtime` / `usePhraseRealtime`); Public Library content gets no realtime. Bind frames with `bindRows` (`src/lib/collections/realtime.ts`), which writes through `writeRealtimeRow`. Full decision guide: `docs/mutations.md`.
-- **Other libs**: zustand v5 (review + chat stores), dayjs, recharts, sonner, lucide-react, ts-fsrs.
+- **Other libs**: zustand v5 (review store), dayjs, recharts, sonner, lucide-react, ts-fsrs.
