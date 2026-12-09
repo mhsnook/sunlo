@@ -1,0 +1,66 @@
+{
+	"module": "PhraseTagsRefactored",
+	"title": "Sunlo phrase tags, refactored: only an admin removes or restores a link, one row per pair, tags in the phrase's language",
+	"label": "phrase tags (refactored)",
+	"source": "The intended design, from the owner's answers of 7 and 9 December (11, 13, 22, 23, 24, 29, 30) and docs/state-machines.md section 9, checked against what Sunlo's database does today",
+	"init": {
+		"tag": "none",
+		"live": "none",
+		"goneA": "no",
+		"goneB": "no",
+		"kindB": "guest"
+	},
+	"dims": [
+		{
+			"name": "tag",
+			"values": ["none", "made"],
+			"about": "the tag row with the model's name in the phrase's language"
+		},
+		{
+			"name": "live",
+			"values": ["none", "A", "B"],
+			"about": "the live phrase_tag row linking the phrase and the tag, and who added it"
+		},
+		{
+			"name": "goneA",
+			"values": ["no", "yes"],
+			"about": "does A have a removed phrase_tag row for the pair"
+		},
+		{
+			"name": "goneB",
+			"values": ["no", "yes"],
+			"about": "does B have a removed phrase_tag row for the pair"
+		},
+		{
+			"name": "kindB",
+			"values": ["guest", "member"],
+			"about": "is B an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [
+		{
+			"name": "LinkNeedsTag",
+			"sql": "phrase_tag_tag_id_fkey",
+			"says": "A link needs its tag."
+		}
+	],
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"says": "A guest has never tagged a phrase. docs/database.md: anonymous users \"may write their own user_ tables and nothing else\"."
+		},
+		{
+			"name": "OneRowPerPair",
+			"says": "A phrase and a tag have one link at most, live or removed: a removed link is restored, not added again (answer 22)."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "live",
+		"y": "goneA",
+		"z": "goneB",
+		"w": "kindB"
+	},
+	"note": "This is the intended design, with the adapter of the current one, so every disagreement below is a place where today's database differs from it. Only an admin removes or restores a link (answer 23), and a removed link is restored rather than added again (answer 22), so a member cannot add a tag back after an admin removed it. The admin phrase page gets a restore button. The rules the database holds here: only an admin removes or restores a link; no new link while the pair has a removed one; a phrase's tags are in its language (answer 24, probe); no new row references an archived phrase (answer 11, probe); no update changes id or created_at, and created_at is never later than server time (answers 13 and 29, probes); and nothing is hard-deleted (section 9, Ideal). An insert may create a link that is already removed (answer 30), so deleted is declared on insert. The model leaves out the phrase's own state except in the archived-phrase probe, the tag's creator, and the tag table's own rules (no update or delete policy, names compared exactly), which no answer changes. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime.",
+	"replaces": "phrase-tags"
+}
