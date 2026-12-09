@@ -21,15 +21,18 @@ export async function serve(dir: string, outDir: string, port: number) {
 		).replace(/^(\.\.[/\\])+/, '')
 		const file = path === '/' ? 'index.html' : path.slice(1)
 		const full = join(extname(file) === '.json' ? outDir : viewer, file)
+		let body: Buffer
 		try {
-			res
-				.writeHead(200, {
-					'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-				})
-				.end(await readFile(full))
+			body = await readFile(full)
 		} catch {
 			res.writeHead(404).end('not found')
+			return
 		}
+		res
+			.writeHead(200, {
+				'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+			})
+			.end(body)
 	}).listen(port, '127.0.0.1', () =>
 		console.log(`atlas explorer: http://127.0.0.1:${port}`)
 	)
