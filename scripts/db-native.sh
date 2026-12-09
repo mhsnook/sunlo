@@ -48,7 +48,8 @@ PGVECTOR_VERSION="v0.8.0"      # apt ships 0.6.0; the dump needs halfvec/sparsev
 FAKE_EXTENSIONS="pg_net supabase_vault pg_graphql pgjwt pg_cron pgsodium"
 DB_URL="postgresql://postgres@127.0.0.1:${PGPORT}/${DBNAME}"
 
-PGBIN="$(echo /usr/lib/postgresql/*/bin | tr ' ' '\n' | sort -V | tail -1)"
+# PGBIN picks a version when several are installed; the newest wins otherwise.
+PGBIN="${PGBIN:-$(echo /usr/lib/postgresql/*/bin | tr ' ' '\n' | sort -V | tail -1)}"
 [ -x "${PGBIN}/postgres" ] || { echo "!! Postgres server binaries not found under /usr/lib/postgresql/*/bin"; exit 1; }
 PG_MAJOR="$(basename "$(dirname "${PGBIN}")")"
 EXTDIR="/usr/share/postgresql/${PG_MAJOR}/extension"
@@ -84,9 +85,14 @@ ensure_pgvector() {
   apt-get install -y -q "postgresql-server-dev-${PG_MAJOR}" build-essential git >/dev/null
   local tmp; tmp="$(mktemp -d)"
   git clone --depth 1 --branch "${PGVECTOR_VERSION}" https://github.com/pgvector/pgvector.git "${tmp}" >/dev/null 2>&1
-  make -C "${tmp}" PG_CONFIG="${PGBIN}/pg_config" >/dev/null 2>&1
-  make -C "${tmp}" PG_CONFIG="${PGBIN}/pg_config" install >/dev/null 2>&1
-  rm -rf "${tmp}"
+  # with_llvm=no: the JIT bitcode needs the exact clang the server was built
+  # with, which the box may not have, and nothing here uses JIT.
+  if ! { make -C "${tmp}" PG_CONFIG="${PGBIN}/pg_config" with_llvm=no \
+      && make -C "${tmp}" PG_CONFIG="${PGBIN}/pg_config" with_llvm=no install; } >"${tmp}.log" 2>&1; then
+    tail -n 40 "${tmp}.log" >&2
+    die "pgvector ${PGVECTOR_VERSION} failed to build"
+  fi
+  rm -rf "${tmp}" "${tmp}.log"
   log "pgvector installed"
 }
 
