@@ -85,9 +85,14 @@ ensure_pgvector() {
   apt-get install -y -q "postgresql-server-dev-${PG_MAJOR}" build-essential git >/dev/null
   local tmp; tmp="$(mktemp -d)"
   git clone --depth 1 --branch "${PGVECTOR_VERSION}" https://github.com/pgvector/pgvector.git "${tmp}" >/dev/null 2>&1
-  make -C "${tmp}" PG_CONFIG="${PGBIN}/pg_config" >/dev/null 2>&1
-  make -C "${tmp}" PG_CONFIG="${PGBIN}/pg_config" install >/dev/null 2>&1
-  rm -rf "${tmp}"
+  # with_llvm=no: the JIT bitcode needs the exact clang the server was built
+  # with, which the box may not have, and nothing here uses JIT.
+  if ! { make -C "${tmp}" PG_CONFIG="${PGBIN}/pg_config" with_llvm=no \
+      && make -C "${tmp}" PG_CONFIG="${PGBIN}/pg_config" with_llvm=no install; } >"${tmp}.log" 2>&1; then
+    tail -n 40 "${tmp}.log" >&2
+    die "pgvector ${PGVECTOR_VERSION} failed to build"
+  fi
+  rm -rf "${tmp}" "${tmp}.log"
   log "pgvector installed"
 }
 
