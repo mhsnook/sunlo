@@ -99,6 +99,9 @@ natural wrapper element to label.
 | `view-friends-feed-link`             | data-testid | Friends feed        | Link to the full friends feed for the focus deck                         |
 | `deck-switcher-button`               | data-testid | Sidebar             | Button to open deck switcher                                             |
 | `new-deck-menu-item`                 | data-testid | Deck switcher       | "New deck" option                                                        |
+| `language-browser-button`            | data-testid | Sidebar             | Signed-out button that opens the language browser                        |
+| `language-browser-menu`              | data-testid | Language browser    | Language list; items keyed by lang (`language-browser-menu hin`)         |
+| `learner-count`                      | data-testid | Language browser    | Learner count badge; data-key holds the count                            |
 | `add-deck-form`                      | data-testid | Add deck page       | Form container                                                           |
 | `language-selector-button`           | data-testid | Add deck form       | Button to open language selector                                         |
 | `language-search-input`              | data-testid | Language selector   | Search input for languages                                               |

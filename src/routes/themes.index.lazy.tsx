@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLiveQuery } from '@tanstack/react-db'
 import { createLazyFileRoute } from '@tanstack/react-router'
-import { gt } from '@tanstack/db'
+import { multiply } from '@tanstack/db'
 import {
 	BookA,
 	Bookmark,
@@ -1465,8 +1465,12 @@ function ThemesPage() {
 	const { data: ranked = [] } = useLiveQuery((q) =>
 		q
 			.from({ language: languagesCollection })
-			.where(({ language }) => gt(language.display_order, 0))
-			.orderBy(({ language }) => language.display_order)
+			.orderBy(
+				({ language }) =>
+					multiply(language.learners, language.phrases_to_learn),
+				'desc'
+			)
+			.orderBy(({ language }) => language.name, 'asc')
 	)
 
 	const [activeHue, setActiveHue] = useState<number | null>(null)

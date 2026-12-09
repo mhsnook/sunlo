@@ -49,7 +49,7 @@ const POPULAR_LANG_COUNT = 6
 const POPULAR_LANG_FETCH = 16
 
 // Shown before the languages collection has synced, so the "Popular languages"
-// section has content on first paint. Replaced by live `display_order` ranking once ready.
+// section has content on first paint. Replaced by the live popularity ranking once ready.
 const FALLBACK_POPULAR_LANGS = ['eng', 'fra', 'hin', 'kan', 'spa', 'tam']
 
 function Highlight({ text, q }: { text: string; q: string }) {
