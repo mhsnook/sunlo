@@ -13,8 +13,6 @@ The gaps were found by reading the code on 2026-11-29, not by running it, so che
 
 The state atlas (`atlas/`, `packages/state-atlas/`) checks some machines against a plain Postgres with Sunlo's schema, acting as a signed-in user or a guest through the `authenticated` role. That database has no GoTrue, PostgREST or Realtime. A section whose state the atlas cannot reach has a **Not modelled** paragraph before its Ideal list: where the state lives, why the atlas cannot act on it, and what was tried.
 
-The open questions the atlas raised, the "Decide" items among them, and a record of each spec's findings with how far each was checked, are in [`docs/state-machine-questions.md`](state-machine-questions.md).
-
 References name a file and a symbol rather than a line, because lines move. `base.sql` means `supabase/schemas/base.sql`.
 
 ## Summary
@@ -35,7 +33,6 @@ References name a file and a symbol rather than a line, because lines move. `bas
 | [12. Guest signup](#12-guest-signup)                               | A dialog driven by the URL, and form → sent            | One navigation per path                                        | Nothing                          |
 | [13. Onboarding and intros](#13-onboarding-and-intros)             | A profile flag, and intro status in localStorage       | Navigate after the write persists, and keep intros per user    | Nothing                          |
 | [14. Coach](#14-coach)                                             | A Flue turn loop, and page state derived in `useCoach` | One turn at a time, through its page actions                   | Worker guards                    |
-| [15. Chat prototype](#15-chat-prototype)                           | A zustand store per language                           | A failed turn reads differently from an empty one              | Nothing                          |
 | [16. Realtime channels](#16-realtime-channels)                     | Mounted or not, with the channel status untracked      | Tracked status, catch-up after a reconnect, and ordered writes | Nothing                          |
 | [17. Smaller machines](#17-smaller-machines)                       | Dialog modes, imports, mutation states                 | Each dialog opens in its final mode                            | Varies                           |
 | [18. Worker pipelines](#18-worker-pipelines)                       | Requests with no saved state, and an embedder          | Every corpus row gets an embedding                             | Rate limits, validation          |
@@ -47,7 +44,7 @@ References name a file and a symbol rather than a line, because lines move. `bas
 
 ## 1. Friendship
 
-Two answers, one from each person, and a status read from both. `atlas/friends` models this machine and checks it against the database (`pnpm atlas run friends`). Its open questions are in [the question list](state-machine-questions.md#1-friendship).
+Two answers, one from each person, and a status read from both. `atlas/friends` models this machine and checks it against the database (`pnpm atlas run friends`).
 
 **Storage.** An append-only log, `friend_request_action`, with actions from the enum `friend_request_response`. Each action is its writer's answer about the pair: `invite` and `accept` say "yes", and `decline`, `cancel` and `remove` say "no" (`ANSWER_OF` in `src/features/social/friendship.ts`). Clients cannot update or delete rows.
 
@@ -100,7 +97,7 @@ stateDiagram-v2
 
 The largest machine in the app. Its state is spread over four places: the milestone log, the inferred stage, the review cursor (§3), and the `stage` column on each review row. Read `src/features/review/docs.md` with this section.
 
-`atlas/review-session` models the session row, the milestone log and the reviews of one card, and checks them against the database (`pnpm atlas run review-session`). Its findings and open questions are in [the question list](state-machine-questions.md#2-review-session-stage).
+`atlas/review-session` models the session row, the milestone log and the reviews of one card, and checks them against the database (`pnpm atlas run review-session`).
 
 **States.** `ReviewStages` in `src/features/review/review-utils.ts`:
 
@@ -184,7 +181,7 @@ stateDiagram-v2
 
 ## 4. Card status
 
-`atlas/cards` models one phrase and A's two cards of it, and checks them against the database (`pnpm atlas run cards`). Its findings and open questions are in [the question list](state-machine-questions.md#4-card-status).
+`atlas/cards` models one phrase and A's two cards of it, and checks them against the database (`pnpm atlas run cards`).
 
 **Storage.** `user_card.status`, enum `card_status`: `active`, `learned`, `skipped`. The default is `active`. One row per direction (`forward`, `reverse`), but the UI shows one status per phrase. The UI also has two implicit states: no card, and no deck (§5).
 
@@ -210,7 +207,7 @@ stateDiagram-v2
 
 ## 5. Deck lifecycle
 
-`atlas/decks` models one deck, whether it holds cards and whether `meta_language` counts it, and checks them against the database (`pnpm atlas run decks`). Its findings and open questions are in [the question list](state-machine-questions.md#5-deck-lifecycle).
+`atlas/decks` models one deck, whether it holds cards and whether `meta_language` counts it, and checks them against the database (`pnpm atlas run decks`).
 
 **Storage.** `user_deck.archived`. The client sees three states: no deck, active, archived.
 
@@ -232,7 +229,7 @@ stateDiagram-v2
 
 Two independent flags on `phrase`.
 
-`atlas/phrases` models one phrase, its two flags and who can confirm it, and checks them against the database (`pnpm atlas run phrases`). Its findings and open questions are in [the question list](state-machine-questions.md#6-phrase-draft-and-archive).
+`atlas/phrases` models one phrase, its two flags and who can confirm it, and checks them against the database (`pnpm atlas run phrases`).
 
 **Draft.** `draft = true` → `draft = false` through the RPC `confirm_draft_phrase`. The RPC refuses anonymous callers and archived phrases, and requires an admin or a caller with the phrase's language at `fluent`. Client: `src/features/phrases/mutations.ts`.
 
@@ -250,7 +247,7 @@ Two independent flags on `phrase`.
 
 ## 7. Translation archive
 
-`atlas/translations` models one phrase and A's and B's translations of it, and checks them against the database (`pnpm atlas run translations`). Its findings and open questions are in [the question list](state-machine-questions.md#7-translation-archive).
+`atlas/translations` models one phrase and A's and B's translations of it, and checks them against the database (`pnpm atlas run translations`).
 
 **Storage.** `phrase_translation.archived`. Live ↔ archived, by the owner or an admin (`src/components/card-pieces/add-translations.tsx`). An archived translation is visible only to its owner and admins.
 
@@ -264,7 +261,7 @@ Two independent flags on `phrase`.
 
 All three use a boolean `deleted`. No table has `deleted_at`.
 
-Two specs cover this section. `atlas/requests` models one request, its upvotes, one comment and that comment's phrase link (`pnpm atlas run requests`). `atlas/playlists` models one playlist, one phrase link and its upvotes (`pnpm atlas run playlists`). `atlas/requests-refactored` is a redesign of requests, run against the same database. Their findings and open questions are in [the question list](state-machine-questions.md#8-soft-delete-requests-playlists-comments).
+Two specs cover this section. `atlas/requests` models one request, its upvotes, one comment and that comment's phrase link (`pnpm atlas run requests`). `atlas/playlists` models one playlist, one phrase link and its upvotes (`pnpm atlas run playlists`). `atlas/requests-refactored` is a redesign of requests, run against the same database.
 
 The old phrase-request lifecycle (`pending`, `fulfilled`, `cancelled`) was dropped from the database. `PhraseRequestStatusEnumSchema` in `src/features/requests/schemas.ts` is still exported, but nothing uses it.
 
@@ -288,7 +285,7 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 
 ## 9. Upvotes, links and tags
 
-Three specs cover this section: `atlas/comment-upvotes`, `atlas/message-tags` and `atlas/phrase-tags` (`pnpm atlas run <feature>`). Request upvotes and comment links are in `atlas/requests`, and playlist links and upvotes in `atlas/playlists` (§8). Their findings and open questions are in [the question list](state-machine-questions.md#9-upvotes-links-and-tags).
+Three specs cover this section: `atlas/comment-upvotes`, `atlas/message-tags` and `atlas/phrase-tags` (`pnpm atlas run <feature>`). Request upvotes and comment links are in `atlas/requests`, and playlist links and upvotes in `atlas/playlists` (§8).
 
 **Upvotes.** `phrase_request_upvote`, `phrase_playlist_upvote` and `comment_upvote`. States: none → upvoted ↔ not upvoted. The client toggles `deleted` (`upvote-request-button.tsx` and its siblings). The trigger `guard_soft_delete_only` allows only `deleted` to change. Count triggers keep `upvote_count` in step.
 
@@ -307,7 +304,7 @@ Three specs cover this section: `atlas/comment-upvotes`, `atlas/message-tags` an
 
 ## 10. Read receipts
 
-`atlas/read-receipts` models one chat message, one notification and the friendship, and checks them against the database (`pnpm atlas run read-receipts`). Its findings are in [the question list](state-machine-questions.md#10-read-receipts).
+`atlas/read-receipts` models one chat message, one notification and the friendship, and checks them against the database (`pnpm atlas run read-receipts`).
 
 **Chat messages.** `chat_message.read_at`: null (unread) → a timestamp (read). `markChatRead` (`src/features/social/hooks.ts`). `chats.$friendUid.tsx` marks each message once, tracked in `markedAsReadRef`.
 
@@ -344,7 +341,7 @@ Three specs cover this section: `atlas/comment-upvotes`, `atlas/message-tags` an
 
 - [ ] "Loaded" means the first auth event has arrived. Today, if `pingSupabase` fails, it sets `isLoaded` to true, possibly before the first auth event. For a moment the app reads "loaded, not logged in" with a stored session, and a guard can redirect.
 - [ ] A guest who becomes an account can always claim their username. Today the uid stays the same, so no identity change fires, and `claimGuestUsername` sets its `claimedFor` latch before it checks `is_anonymous`. A call during the guest phase blocks the claim for the rest of the page's life. It works today because the email link opens a new page.
-- [ ] A switch from one user to another clears everything the first user left. Today a switch without a sign-out clears only the `['user']` queries. The in-memory collections, the chat store and the localStorage keys from §3 and §13 stay.
+- [ ] A switch from one user to another clears everything the first user left. Today a switch without a sign-out clears only the `['user']` queries. The in-memory collections and the localStorage keys from §3 and §13 stay.
 - [ ] The auth state is one value. Today `isAuth`, `isAnonymous` and `hasAccount` are three booleans, so the types allow combinations that cannot happen.
 
 ## 12. Guest signup
@@ -364,7 +361,7 @@ Three specs cover this section: `atlas/comment-upvotes`, `atlas/message-tags` an
 
 ## 13. Onboarding and intros
 
-`atlas/onboarding` models the profile flag, and checks it against the database (`pnpm atlas run onboarding`). Its findings and open questions are in [the question list](state-machine-questions.md#13-onboarding-and-intros).
+`atlas/onboarding` models the profile flag, and checks it against the database (`pnpm atlas run onboarding`).
 
 **Profile onboarding.** `user_profile.flags['needs-onboarding']`, set to true by `handle_new_user`. true → false from the getting-started submit (`src/routes/_user/getting-started.tsx`) or from dismissing the nudge (`src/components/navs/onboarding-nudge.tsx`).
 
@@ -408,21 +405,6 @@ Read `src/features/coach/docs.md` with this section.
 - [ ] A visitor's page state carries over when they become a guest. Today the store key changes, and the state is left behind.
 - [ ] Decide whether the deck stage can return to `building` or `ready`. Today, once any review exists, it cannot.
 - [ ] The tools work for every delivery the agent receives. Today `page()` in `coach.ts` throws for a delivery that is not a user message with a context line, so the tools fail and the model sees the error.
-
-## 15. Chat prototype
-
-`src/features/chat/store.ts`, zustand, in memory, per language. Read `src/features/chat/docs.md` with this section.
-
-A turn's `results` is `null` while pending and an array when done. The cart and the selection change through `toggleResult`, `removeFromCart` and `clearCart`. `useChatSearch` builds `excludePids` from the `turns` it captured at render.
-
-**Not modelled.** The store lives in browser memory and is not persisted. The atlas acts only on database rows. Not tried.
-
-**Ideal.**
-
-- [x] The selection stays a subset of the cart. `toggleResult`, `removeFromCart` and `clearCart`.
-- [ ] A failed turn reads differently from a turn with no results. Today `failTurn` sets `[]`.
-- [ ] Decide whether `resetConversation` clears `dismissedSuggestionsByLang` and `inputByLang`. Today it leaves them.
-- [ ] `useChatSearch` excludes the cart, as `docs.md` describes. Today it excludes phrases already shown.
 
 ## 16. Realtime channels
 

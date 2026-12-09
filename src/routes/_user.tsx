@@ -104,7 +104,7 @@ function UserLayout() {
 	}, [router])
 
 	// Ctrl+K / Cmd+K toggles the overlay on any route that opts into a search
-	// scope. Disabled on routes that don't, so /search itself, the legacy /chat,
+	// scope. Disabled on routes that don't, so /search itself
 	// etc. keep their own keybindings free.
 	useEffect(() => {
 		if (!searchScope) return
