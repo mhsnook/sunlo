@@ -207,7 +207,9 @@ stateDiagram-v2
 
 ## 5. Deck lifecycle
 
-`atlas/decks` models one deck, whether it holds cards and whether `meta_language` counts it, and checks them against the database (`pnpm atlas run decks`).
+`atlas/decks` models one deck, whether it holds cards and whether `language.learners` counts it, and checks them against the database (`pnpm atlas run decks`).
+
+**Derived.** `language.learners` (people with an active deck) and `language.phrases_to_learn` (phrases in the language). Triggers on `user_deck` and `phrase` recount the one language a deck insert, delete, archive or restore, or a phrase insert or delete, touches (`recount_language`). Nobody else writes them. The rows are on realtime, and `useLanguagesRealtime` streams them to every client on the `_user` layout, signed in or not.
 
 **Storage.** `user_deck.archived`. The client sees three states: no deck, active, archived.
 
@@ -222,7 +224,8 @@ stateDiagram-v2
 - [x] Adding a card to an archived deck unarchives it. `ensureDeck`.
 - [ ] Every way to add a card treats an archived deck the same way. Today `src/components/phrases/inline-phrase-creator.tsx` treats an archived deck as `hasDeck`, so it adds cards to a deck the learner cannot see. `atlas/decks` models it (`AddPhraseInlineA`): the database accepts the cards, and the app's part was read from the code.
 - [ ] Decide whether the database accepts cards, reviews and sessions in an archived deck. Today it does.
-- [ ] `meta_language.learners` counts only active decks. Today it counts archived decks too. `atlas/decks` shows it (`CountsActiveDecks`).
+- [x] `language.learners` counts only active decks. `atlas/decks` checks it (`CountsActiveDecks`), and its race starts two decks in one language at once.
+- [ ] Decide whether moving a deck or a phrase to another language recounts both. Today neither does, and nothing in the app moves them.
 - [ ] The create-or-unarchive logic lives in one place. Today it exists in four.
 
 ## 6. Phrase draft and archive
@@ -408,7 +411,7 @@ Read `src/features/coach/docs.md` with this section.
 
 ## 16. Realtime channels
 
-`bindRows` (`src/lib/collections/realtime.ts`) and the channels built on it: `useUserRealtime`, the social and notification channels, and the per-thread channels for requests, playlists and phrases.
+`bindRows` (`src/lib/collections/realtime.ts`) and the channels built on it: `useUserRealtime`, the social and notification channels, the per-thread channels for requests, playlists and phrases, and `useLanguagesRealtime` for the language counts.
 
 **States.** Each channel is mounted or not, keyed on the user id or the entity id. Supabase channels go through `SUBSCRIBED`, `CHANNEL_ERROR`, `TIMED_OUT` and `CLOSED`, but no call to `.subscribe()` passes a status callback, so the app does not track those states.
 

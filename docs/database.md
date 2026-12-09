@@ -167,4 +167,6 @@ The published soft-delete tables carry no `deleted` clause in their SELECT polic
 
 **A partial unique index only constrains the live rows.** `unique (a_id, b_id) where deleted = false` lets a removed link and its replacement coexist, so anyone can re-add a pair someone else removed. Two _live_ rows for the same pair are still rejected.
 
+**`language.learners` and `language.phrases_to_learn` are kept by triggers.** Inserting, deleting, archiving or restoring a deck, or inserting or deleting a phrase, recounts that one language (`recount_language`). Seeds load with triggers off, so `seed-zzz.sql` recounts every language at the end; a seed file that adds decks or phrases needs nothing more. Users cannot write the counts or call the recount.
+
 **A full reset-and-regenerate is three commands**: `pnpm db-reset && pnpm types && pnpm schema`.
