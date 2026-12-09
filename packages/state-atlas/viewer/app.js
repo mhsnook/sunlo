@@ -58,12 +58,12 @@ const INFO = {
 	},
 	ok: {
 		name: 'Reachable',
-		basis: 'TLC walks here from the initial state.',
+		basis: 'The model walks here from the initial state.',
 		solid: true,
 	},
 	bad: {
 		name: 'Reachable and wrong',
-		basis: 'TLC walks here, and it breaks an invariant.',
+		basis: 'The model walks here, and it breaks an invariant.',
 		solid: true,
 	},
 	breach: {
@@ -757,10 +757,17 @@ const varNames = (dims) => dims.map((d) => D[d].name)
 const list = (xs) =>
 	xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`
 
+// A model written before the evaluator replaced TLC keeps its runs under `tlc`.
+const checkerOf = () => data.checker ?? data.tlc
+const checkerName = () => {
+	const checker = checkerOf()
+	return checker.name ?? checker.checker ?? `TLC build ${checker.version}`
+}
+
 function renderControls() {
 	const reach = data.counts.ok + data.counts.bad
 	$('#sub').innerHTML =
-		`<b>${esc(data.spec)}</b> · ${D.length} variables · ${data.total} states · checked by TLC`
+		`<b>${esc(data.spec)}</b> · ${D.length} variables · ${data.total} states · checked by ${esc(checkerName())}`
 	$('#models').innerHTML = FEATURES.map(
 		(f) =>
 			`<a href="#${f.key}" data-feature="${f.key}" title="${esc(f.title)}" aria-current="${f.key === modelName}">${esc(f.label ?? f.key)}</a>`
@@ -813,7 +820,7 @@ function renderControls() {
 		</div>`
 	}).join('')
 	$('#colophon').innerHTML =
-		`${esc(data.note ?? '')} ${esc(data.tlc.checker ?? `TLC build ${data.tlc.version}`)}, ${data.tlc.runs.length} runs.`
+		`${esc(data.note ?? '')} ${esc(checkerName())}, ${checkerOf().runs.length} runs.`
 }
 
 $('#legend').addEventListener('click', (ev) => {
@@ -872,7 +879,7 @@ function renderFindings() {
 		cards.push({
 			c: 'bad',
 			title: `${inv.violating} reachable states break ${inv.name}`,
-			body: `“${esc(inv.says)}” TLC found a way in ${pathTo('full', s).length} steps: <code>${esc(stepNames(pathTo('full', s)))}</code>.`,
+			body: `“${esc(inv.says)}” The model found a way in ${pathTo('full', s).length} steps: <code>${esc(stepNames(pathTo('full', s)))}</code>.`,
 			go: ['Show the shortest way in', s],
 		})
 	}
@@ -911,7 +918,7 @@ function renderFindings() {
 			c: 'tested',
 			title: `${data.counts.tested} states are held back by tested guards`,
 			body:
-				`Switch those guards off and TLC reaches them.` +
+				`Switch those guards off and the model reaches them.` +
 				(held.length
 					? ` ${esc(list(held.map((i) => i.name)))} ${held.length === 1 ? 'holds' : 'hold'} only because of them.`
 					: ''),
@@ -1023,13 +1030,13 @@ function renderWhy(s) {
 		)
 		out.push(
 			loadBearing[s]
-				? `<p class="verdict"><b>The app would write this.</b> With the constraint switched off, TLC reaches it:</p>`
-				: `<p class="note">The app code never tries to write it either: TLC cannot reach it with the database checks switched off.</p>`
+				? `<p class="verdict"><b>The app would write this.</b> With the constraint switched off, the model reaches it:</p>`
+				: `<p class="note">The app code never tries to write it either: the model cannot reach it with the database checks switched off.</p>`
 		)
 	}
 	if (c === 'tested' || c === 'untested' || c === 'dbwall')
 		out.push(
-			`<p class="verdict">${pill(c)} ${esc(INFO[c].basis)} With that defense off, TLC reaches it:</p>`
+			`<p class="verdict">${pill(c)} ${esc(INFO[c].basis)} With that defense off, the model reaches it:</p>`
 		)
 
 	if (why.path?.length) {

@@ -7,7 +7,7 @@ It is for working out what a feature does today, deciding what it should do, and
 ## The loop
 
 1. Write the feature's state machine as a small [Quint](https://quint-lang.org) spec, in `atlas/<feature>/`.
-2. `atlas check` runs the TLC model checker and classifies every state.
+2. `atlas check` takes every action from every state of the spec, with each layer of defenses switched off, and classifies every state.
 3. Write an adapter that can put the database into a state and perform each action as the person it belongs to.
 4. `atlas hammer` runs every state and action against Postgres under row-level security.
 5. `atlas view` opens the explorer. `atlas report` prints the findings.
@@ -16,23 +16,23 @@ It is for working out what a feature does today, deciding what it should do, and
 ## Requirements
 
 - Node 22.18 or later. The package runs its TypeScript directly.
-- Java 17 or later, for Apalache and TLC.
-- On first use `atlas check` downloads [Apalache](https://apalache-mc.org) 0.62.4 (about 190 MB) from its GitHub release into the package's own `node_modules/.cache/apalache/` and checks it against a pinned hash. Runs from any folder share that copy, and two first runs at once do not trip over each other. Quint compiles specs through Apalache, and TLC runs from Apalache's jar, which also holds the modules a compiled spec extends.
-- When a spec has changed since it was last compiled, `atlas check` starts an Apalache server (`apalache-mc server`) on a free port and stops it when the command ends, including on SIGINT or SIGTERM. Apalache has no option to listen on one address, so for that time the server listens on every network interface of the machine. Compiled specs are kept in `atlas/.out/quint/`, so a run where no spec changed starts no server.
-- The package depends on an exact Quint release, and each Quint release expects one Apalache version. If the installed Quint is not the one this package pairs with its Apalache pin, `atlas check` stops and names both versions.
+- An exact Quint release, which the package depends on. `atlas check` runs the spec on Quint's own TypeScript evaluator, which it reaches through Quint's internal modules, so if another Quint is installed, `check` stops and names both versions.
+- For `atlas check --cross-check` only, Java 17 or later:
+  - On first use the cross-check downloads [Apalache](https://apalache-mc.org) 0.62.4 (about 190 MB) from its GitHub release into the package's own `node_modules/.cache/apalache/` and checks it against a pinned hash. Runs from any folder share that copy, and two first runs at once do not trip over each other. Quint compiles specs to TLA+ through Apalache, and TLC runs from Apalache's jar.
+  - When a spec has changed since it was last compiled, the cross-check starts an Apalache server (`apalache-mc server`) on a free port and stops it when the command ends, including on SIGINT or SIGTERM. Apalache has no option to listen on one address, so for that time the server listens on every network interface of the machine. Compiled specs are kept in `atlas/.out/quint/`, so a run where no spec changed starts no server.
 - A Postgres you can reset, for `hammer`. Every attempt runs inside a transaction that is rolled back. The races commit, so do not point it at a database you care about.
 
 ## Commands
 
 ```bash
-atlas check [feature]    # model-check the spec and classify every state
+atlas check [feature]    # take every action from every state, and classify every state
 atlas hammer [feature]   # run every state and action against the database
 atlas report [feature]   # print the findings
 atlas run [feature]      # check, hammer, report
 atlas view               # serve the explorer at http://localhost:4173
 ```
 
-Without a feature name a command covers every folder in `atlas/` that has a `meta.json`. `--dir=` points at a different folder and `--port=` moves the explorer.
+Without a feature name a command covers every folder in `atlas/` that has a `meta.json`. `--dir=` points at a different folder and `--port=` moves the explorer. `--cross-check` makes `check` and `run` also run the TLC model checker on each spec, and stop if TLC finds a different graph than the evaluator.
 
 Generated files go to `atlas/.out/`. Each feature also gets a `results.json` beside its spec, which is small enough to commit and read in a diff. It folds in the observations of the last `hammer`, which stay in `atlas/.out/`, and a hash of the model it was folded with. When `check` runs without observations for the spec, as on a fresh checkout, it leaves a `results.json` that holds database findings as it is and says whether the model still matches; `hammer` brings it up to date.
 
@@ -107,7 +107,7 @@ A spec has:
 
 - the constant `Off` and the three wrappers `Db`, `Tested` and `Untested`, as above;
 - one record variable with a field for each entry of `dims` in `meta.json`, holding the values listed there, as `str` or `int`;
-- `Init`, and `Next` as `any { A, B, … }`, naming each action without arguments. Each action is one kind of step. An action needs no condition of its own: its whole body can be one assignment, one `commit`, or a call to another action;
+- `Init`, which gives the state `meta.json`'s `init` names, and `Next` as `any { A, B, … }`, naming each action without arguments. Each action is one kind of step. An action needs no condition of its own: its whole body can be one assignment, one `commit`, or a call to another action;
 - every guard as a direct call to its wrapper, `Db(…)`, `Tested(…)` or `Untested(…)`. A guard may span lines. The `//` comment after it, on the line where it closes, is its description in the explorer. A guard inside a definition that an action calls counts as a guard of that action;
 - `DBOk`, the conjunction of the constraints the tables enforce on their own, and a `val` for each constraint and invariant named in `meta.json`.
 
@@ -115,9 +115,11 @@ A condition without a wrapper is part of what the action means, such as "only a 
 
 Quint has no primed expressions, so an action cannot ask whether the state it produces satisfies the constraints. Instead each constraint is a function of a record, and an action that could break one builds the next state as a value and stores it through `commit`. The record also spares each action a line per unchanged variable: `{ ...s, upB: "on" }` keeps every other field. Actions that cannot break a constraint assign `s'` directly.
 
-Values are strings or integers, not sum types, because `check` reads states out of TLC's output and matches them against `meta.json`.
+`Init` and each action give at most one next state: they use no `nondet`, no `oneOf`, and no `any { … }` of their own. Write each choice as an action of its own, listed in `Next`. `check` refuses a spec that breaks this, because the evaluator would follow one branch, chosen at random, where a model checker follows each.
 
-`check` compiles the spec with `quint compile --target tlaplus`, runs TLC on the result several times with different layers switched off, and classifies every state of the lattice. A state that appears only when the untested guards are off is kept out by an untested guard, and so on down to the states no action reaches even with everything off.
+Values are strings or integers, not sum types, because `check` numbers each state by the positions of its values in `meta.json`'s lists.
+
+`check` parses and typechecks the spec with Quint, takes every action from every state of the lattice once for each set of layers switched off, and classifies every state of the lattice. A state that appears only when the untested guards are off is kept out by an untested guard, and so on down to the states no action reaches even with everything off.
 
 ### meta.json
 

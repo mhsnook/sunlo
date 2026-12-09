@@ -44,6 +44,6 @@
 		"z": "kindA",
 		"w": "kindB"
 	},
-	"note": "The spec was written from the friend_summary view, the check constraints and the row-level security policies on friend_request_action. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo schema and seeds, not against production or a real Supabase stack.",
+	"note": "The spec was written from the friend_summary view, the check constraints and the row-level security policies on friend_request_action. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo schema and seeds, not against production or a real Supabase stack.",
 	"label": "friends"
 }

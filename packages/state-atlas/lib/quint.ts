@@ -1,227 +1,219 @@
-// Compiles a Quint spec to the TLA+ module TLC runs, through Quint's own
-// compiler and a pinned Apalache server, and reads the state variable, the
-// actions and their guards out of the compiler's JSON output.
+// Parses and typechecks a Quint spec in this process, reads the state
+// variable, the actions and their guards out of its IR, and builds evaluators
+// that take one action from one state. Everything here runs on Quint's own
+// TypeScript, so no step needs Java.
 
-import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { basename, dirname, join } from 'node:path'
-import { promisify } from 'node:util'
-import { APALACHE, apalacheServer } from './apalache.ts'
+import { basename, dirname, join, relative } from 'node:path'
 import type { Guard, SpecAction } from './spec.ts'
 
-const run = promisify(execFile)
-
-/** The Quint release that goes with the pinned Apalache. Move both together. */
+/**
+ * The Quint release this package reads. The evaluator is reached through
+ * Quint's internal modules, which change between releases, so the pin is
+ * exact; lib/apalache.ts pins the Apalache that `--cross-check` pairs with it.
+ */
 export const QUINT_VERSION = '0.35.0'
 
-function quintCli() {
-	let pkg: string
-	try {
-		pkg = createRequire(import.meta.url).resolve(
-			'@informalsystems/quint/package.json'
-		)
-	} catch {
-		throw new Error(
-			'a .qnt spec needs the @informalsystems/quint package installed'
-		)
-	}
-	const { version, bin } = JSON.parse(readFileSync(pkg, 'utf8')) as {
-		version: string
-		bin: { quint: string }
-	}
-	if (version !== QUINT_VERSION)
-		throw new Error(
-			`state-atlas pairs Quint ${QUINT_VERSION} with Apalache ${APALACHE.version}, but Quint ${version} is installed. Install Quint ${QUINT_VERSION}, or move both pins in lib/quint.ts and lib/apalache.ts together.`
-		)
-	return join(dirname(pkg), bin.quint)
-}
-
-// ---- the compiler's JSON ----------------------------------------------------
+// ---- Quint's IR, as much of it as the atlas reads ---------------------------
 
 type Expr =
-	| { id: number; kind: 'name'; name: string }
-	| { id: number; kind: 'str'; value: string }
-	| { id: number; kind: 'int' | 'bool'; value: unknown }
-	| { id: number; kind: 'app'; opcode: string; args: Array<Expr> }
-	| { id: number; kind: 'lambda'; params: Array<unknown>; expr: Expr }
-	| { id: number; kind: 'let'; opdef: Decl; expr: Expr }
+	| { id: bigint; kind: 'name'; name: string }
+	| { id: bigint; kind: 'str'; value: string }
+	| { id: bigint; kind: 'int' | 'bool'; value: unknown }
+	| { id: bigint; kind: 'app'; opcode: string; args: Array<Expr> }
+	| { id: bigint; kind: 'lambda'; params: Array<unknown>; expr: Expr }
+	| { id: bigint; kind: 'let'; opdef: Decl; expr: Expr }
 
 type Decl = {
-	id: number
+	id: bigint
 	kind: string
 	name?: string
 	qualifier?: string
 	expr?: Expr
+	type?: Type
 }
 
 type Type =
 	| { kind: 'str' | 'int' | 'bool' }
+	| { kind: 'const'; name: string }
 	| {
 			kind: 'rec'
 			fields: { fields: Array<{ fieldName: string; fieldType: Type }> }
 	  }
 	| { kind: string }
 
-type Compiled = {
-	main: string
-	modules: Array<{ name: string; declarations: Array<Decl> }>
-	types: Record<string, { type: Type }>
+type Module = { name: string; declarations: Array<Decl> }
+
+type ErrorMessage = {
+	explanation: string
+	locs: Array<{ source: string; start: { line: number; col: number } }>
 }
 
-const WRAPPERS = { Db: 'db', Tested: 'tested', Untested: 'untested' } as const
-type Wrapper = keyof typeof WRAPPERS
-const isWrapper = (op: string): op is Wrapper => op in WRAPPERS
+type Either<L, R> = {
+	isLeft(): boolean
+	value: L | R
+	asyncChain<T>(f: (r: R) => Promise<Either<L, T>>): Promise<Either<L, T>>
+}
+
+type Typechecked = {
+	modules: Array<Module>
+	types: Map<bigint, { type: Type }>
+	resolver: { table: unknown }
+	defaultModuleName: { isJust(): boolean; unwrap(): string }
+}
+
+type Stage = { stage?: { errors?: Array<ErrorMessage> }; msg?: string }
+
+type RuntimeValue = {
+	toOrderedMap(): Map<string, RuntimeValue>
+	toStr(): string
+	toInt(): bigint
+}
+
+type Register = {
+	name: string
+	value: { isLeft(): boolean; isRight(): boolean; value: RuntimeValue }
+}
+
+type Evaluator = {
+	ctx: {
+		varStorage: {
+			vars: { valueSeq(): Iterable<Register> }
+			nextVars: { valueSeq(): Iterable<Register> }
+			reset(): void
+			clearCaches(): void
+		}
+	}
+	evaluate(expr: Expr): {
+		isLeft(): boolean
+		value: { kind: string; value: unknown; message?: string }
+	}
+}
+
+/** Quint's own modules, loaded from the installed package after checking its version. */
+const quint = (() => {
+	let loaded: ReturnType<typeof loadQuint> | null = null
+	function loadQuint() {
+		const require = createRequire(import.meta.url)
+		let pkg: string
+		try {
+			pkg = require.resolve('@informalsystems/quint/package.json')
+		} catch {
+			throw new Error(
+				'state-atlas reads specs with the @informalsystems/quint package, and it is not installed'
+			)
+		}
+		const { version, bin } = JSON.parse(readFileSync(pkg, 'utf8')) as {
+			version: string
+			bin: { quint: string }
+		}
+		if (version !== QUINT_VERSION)
+			throw new Error(
+				`state-atlas reads Quint ${QUINT_VERSION}'s internal modules, but Quint ${version} is installed. Install Quint ${QUINT_VERSION}, or move the pin in lib/quint.ts and check that every feature's model.json comes out the same.`
+			)
+		const src = join(dirname(pkg), 'dist', 'src')
+		const from = (path: string) => require(join(src, path))
+		return {
+			bin: join(dirname(pkg), bin.quint),
+			cli: from('cliCommands.js') as {
+				load(args: object): Promise<Either<Stage, unknown>>
+				parse(s: unknown): Promise<Either<Stage, unknown>>
+				typecheck(s: unknown): Promise<Either<Stage, Typechecked>>
+			},
+			toExpr: from('cliHelpers.js').toExpr as (
+				prev: Typechecked,
+				text: string
+			) => Either<{ message: string }, Expr>,
+			Evaluator: from('runtime/impl/evaluator.js').Evaluator as new (
+				table: unknown,
+				recorder: unknown,
+				rng: unknown
+			) => Evaluator,
+			newTraceRecorder: from('runtime/trace.js').newTraceRecorder as (
+				verbosity: number,
+				rng: unknown,
+				traces: number
+			) => unknown,
+			newRng: from('rng.js').newRng as (seed: number) => unknown,
+			rv: from('runtime/impl/runtimeValue.js').rv as {
+				mkRecord(entries: Iterable<[string, RuntimeValue]>): RuntimeValue
+				mkStr(value: string): RuntimeValue
+				mkInt(value: bigint): RuntimeValue
+			},
+			right: createRequire(pkg)('@sweet-monads/either').right as (
+				v: RuntimeValue
+			) => Register['value'],
+		}
+	}
+	return () => (loaded ??= loadQuint())
+})()
+
+/** The `quint` command of the installed package, for `--cross-check`. */
+export const quintBin = () => quint().bin
+
+async function typecheck(file: string, main?: string): Promise<Typechecked> {
+	const { cli } = quint()
+	const result = await (
+		await (await cli.load({ input: file, main, verbosity: 0 })).asyncChain(
+			cli.parse
+		)
+	).asyncChain(cli.typecheck)
+	if (result.isLeft()) {
+		const stage = result.value as Stage
+		const errors = (stage.stage?.errors ?? []).map((e) => {
+			const at = e.locs[0]
+			return `${at ? `${at.source}:${at.start.line + 1}:${at.start.col + 1}: ` : ''}${e.explanation}`
+		})
+		throw new Error(
+			`quint could not read ${file}:\n${errors.join('\n') || stage.msg}`
+		)
+	}
+	return result.value as Typechecked
+}
+
+const byId = (a: { id: bigint }, b: { id: bigint }) =>
+	a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+
+// ---- reading the spec -------------------------------------------------------
+
+export type StateVariable = {
+	name: string
+	fields: Array<{ name: string; type: 'str' | 'int' }>
+}
 
 export type QuintSpec = {
-	tla: string
-	/** The one state variable, and its fields with their Quint types. */
-	state: { name: string; fields: Array<{ name: string; type: 'str' | 'int' }> }
+	state: StateVariable
 	actions: Array<SpecAction>
 }
 
-/**
- * Compiles `<featureDir>/<module>.qnt`, or reuses the output cached in
- * `cacheDir` while the source, Quint and Apalache are unchanged.
- */
-export async function loadQuint(
+/** Reads `file`, whose main module must be `module`. */
+export async function readQuint(
 	file: string,
-	module: string,
-	cacheDir: string
+	module: string
 ): Promise<QuintSpec> {
-	const cli = quintCli()
-	const source = await readFile(file, 'utf8')
-	// Only the spec's own file is in the key. A spec that imports another .qnt
-	// would also need that file's text here; none does yet.
-	const key = createHash('sha256')
-		.update(JSON.stringify([source, QUINT_VERSION, APALACHE.version]))
-		.digest('hex')
-	const cached = join(cacheDir, `${basename(file)}.json`)
-	let entry = await readCache(cached)
-	if (entry?.key !== key) {
-		entry = { key, ...(await compile(cli, file, cacheDir)) }
-		// Written whole and then renamed, so a run cut short leaves no half a file.
-		const part = `${cached}.${process.pid}.part`
-		await writeFile(part, JSON.stringify(entry))
-		await rename(part, cached)
-	}
-	const { tla, compiled } = entry
-	const mod = compiled.modules.find((m) => m.name === compiled.main)
+	const checked = await typecheck(file)
+	const main = checked.defaultModuleName.isJust()
+		? checked.defaultModuleName.unwrap()
+		: basename(file, '.qnt')
+	const mod = checked.modules.find((m) => m.name === main)
 	if (!mod || mod.name !== module)
 		throw new Error(
-			`${file} has main module ${compiled.main}, but meta.json names ${module}`
+			`${file} has main module ${main}, but meta.json names ${module}`
 		)
+	const source = readFileSync(file, 'utf8')
 	return {
-		tla,
-		state: stateVariable(file, mod, compiled.types),
+		state: stateVariable(file, mod, checked.types),
 		actions: actionsAndGuards(file, source, mod),
-	}
-}
-
-type CacheEntry = { key: string; tla: string; compiled: Compiled }
-
-/** A cached compile, or null if there is none or it cannot be read: then the spec is compiled again. */
-async function readCache(file: string): Promise<CacheEntry | null> {
-	if (!existsSync(file)) return null
-	try {
-		return JSON.parse(await readFile(file, 'utf8'))
-	} catch {
-		return null
-	}
-}
-
-async function compile(cli: string, file: string, cacheDir: string) {
-	await mkdir(cacheDir, { recursive: true })
-	const endpoint = await apalacheServer(cacheDir)
-	const json = join(cacheDir, `${basename(file)}.${process.pid}.json`)
-	const noHome = join(cacheDir, 'no-quint-home')
-	await writeFile(noHome, '')
-	const attempt = () =>
-		run(
-			process.execPath,
-			[
-				cli,
-				'compile',
-				'--target',
-				'tlaplus',
-				'--init',
-				'Init',
-				'--step',
-				'Next',
-				'--server-endpoint',
-				endpoint,
-				'--apalache-version',
-				APALACHE.version,
-				'--out',
-				json,
-				file,
-			],
-			{
-				cwd: cacheDir,
-				maxBuffer: 1 << 26,
-				// A file where Quint expects its home folder: if it ever fails to reach
-				// the server above, it cannot fall back to downloading and starting an
-				// Apalache of its own.
-				env: { ...process.env, QUINT_HOME: noHome },
-			}
-		).then(
-			(r) => ({ ...r, failed: false }),
-			(e: { stdout?: string; stderr?: string; message: string }) => ({
-				stdout: e.stdout ?? '',
-				stderr: e.stderr || e.message,
-				failed: true,
-			})
-		)
-	// A server that has only just started can miss the first request's
-	// deadline, and Quint then tries to start an Apalache of its own.
-	let out = await attempt()
-	for (let tries = 1; out.failed && out.stderr.includes(noHome); tries++) {
-		if (tries === 5)
-			throw new Error(
-				`quint could not reach the Apalache server at ${endpoint} to compile ${file}`
-			)
-		await new Promise((resolve) => setTimeout(resolve, 1000 * tries))
-		out = await attempt()
-	}
-	const compiled = existsSync(json)
-		? (JSON.parse(await readFile(json, 'utf8')) as Compiled & {
-				errors?: Array<{
-					explanation?: string
-					locs?: Array<{ start: { line: number; col: number } }>
-				}>
-			})
-		: null
-	await rm(json, { force: true })
-	if (out.failed || !compiled || compiled.errors?.length)
-		throw new Error(
-			`quint could not compile ${file}:\n${
-				compiled?.errors
-					?.map((e) => {
-						const at = e.locs?.[0]?.start
-						return `${at ? `line ${at.line + 1}, column ${at.col + 1}: ` : ''}${e.explanation ?? JSON.stringify(e)}`
-					})
-					.join('\n') ||
-				out.stderr ||
-				out.stdout
-			}`
-		)
-	return {
-		tla: out.stdout,
-		compiled: {
-			main: compiled.main,
-			modules: compiled.modules,
-			types: compiled.types,
-		},
 	}
 }
 
 function stateVariable(
 	file: string,
-	mod: Compiled['modules'][number],
-	types: Compiled['types']
-): QuintSpec['state'] {
+	mod: Module,
+	types: Typechecked['types']
+): StateVariable {
 	const vars = mod.declarations.filter((d) => d.kind === 'var')
 	const shape =
 		'one record variable with a field for each dimension in meta.json, such as `var s: { yesA: str, kindA: str }`'
@@ -229,7 +221,14 @@ function stateVariable(
 		throw new Error(
 			`${file} declares ${vars.length} variables; the atlas reads ${shape}`
 		)
-	const type = types[String(vars[0].id)]?.type
+	let type = types.get(vars[0].id)?.type
+	// A type alias, such as `var s: State`, names a typedef in the same module.
+	for (let hops = 0; type?.kind === 'const' && hops < 10; hops++) {
+		const alias = (type as { name: string }).name
+		type = mod.declarations.find(
+			(d) => d.kind === 'typedef' && d.name === alias
+		)?.type
+	}
 	if (type?.kind !== 'rec' || !('fields' in type))
 		throw new Error(
 			`${file}: ${vars[0].name} is not a record; the atlas reads ${shape}`
@@ -246,8 +245,6 @@ function stateVariable(
 	}
 }
 
-// ---- actions and guards -----------------------------------------------------
-
 function children(e: Expr): Array<Expr> {
 	if (e.kind === 'app') return e.args
 	if (e.kind === 'lambda') return [e.expr]
@@ -259,14 +256,32 @@ function children(e: Expr): Array<Expr> {
 const calls = (e: Expr) =>
 	e.kind === 'app' ? e.opcode : e.kind === 'name' ? e.name : null
 
+const WRAPPERS = { Db: 'db', Tested: 'tested', Untested: 'untested' } as const
+type Wrapper = keyof typeof WRAPPERS
+const isWrapper = (op: string): op is Wrapper => op in WRAPPERS
+
+/**
+ * What would give an action more than one next state. The evaluator picks
+ * one of them at random, where TLC would follow each, so the graphs would be
+ * wrong without any error.
+ */
+function choice(e: Expr): string | null {
+	if (e.kind === 'let' && e.opdef.qualifier === 'nondet')
+		return `nondet ${e.opdef.name}`
+	if (e.kind === 'app' && e.opcode === 'actionAny') return 'any { … }'
+	if (e.kind === 'app' && e.opcode === 'oneOf') return 'oneOf'
+	return null
+}
+
 /**
  * The actions `Next` names, each with every guard it evaluates, including the
- * guards inside the definitions it calls.
+ * guards inside the definitions it calls. `Init` and every action must give
+ * at most one next state.
  */
 function actionsAndGuards(
 	file: string,
 	source: string,
-	mod: Compiled['modules'][number]
+	mod: Module
 ): Array<SpecAction> {
 	const defs = new Map(
 		mod.declarations
@@ -276,15 +291,11 @@ function actionsAndGuards(
 	const isAction = (name: string | null) =>
 		name !== null && defs.get(name)?.qualifier === 'action'
 
-	const next = defs.get('Next')
-	if (!next?.expr || next.qualifier !== 'action')
-		throw new Error(`${file} has no \`action Next\``)
-	// The atlas checks Next as the disjunction of the actions it names, each
-	// wrapped so that TLC names its steps after it, so Next must be just that.
+	for (const name of ['Init', 'Next'])
+		if (!isAction(name)) throw new Error(`${file} has no \`action ${name}\``)
+	const next = defs.get('Next')!.expr!
 	const listed =
-		next.expr.kind === 'app' && next.expr.opcode === 'actionAny'
-			? next.expr.args
-			: [next.expr]
+		next.kind === 'app' && next.opcode === 'actionAny' ? next.args : [next]
 	const names = listed.map((e) => {
 		const name = calls(e)
 		if (!isAction(name) || (e.kind === 'app' && e.args.length > 0))
@@ -297,28 +308,32 @@ function actionsAndGuards(
 	if (twice) throw new Error(`${file}: Next names ${twice} twice`)
 
 	const text = guardTexts(file, source, mod)
-	return names.map((name) => {
-		const guards: Array<Guard> = []
-		const seen = new Set<string>()
-		const walk = (e: Expr) => {
+	const walk = (name: string, onGuard: (g: Guard) => void) => {
+		const seen = new Set([name])
+		const visit = (e: Expr) => {
+			const chosen = choice(e)
+			if (chosen)
+				throw new Error(
+					`${file}: ${name} uses ${chosen}, so it could have more than one next state. Write each choice as an action of its own, listed in Next.`
+				)
 			if (e.kind === 'app' && isWrapper(e.opcode)) {
 				const t = text.get(e.id)!
-				guards.push({
-					kind: WRAPPERS[e.opcode],
-					expr: t.expr,
-					comment: t.comment,
-				})
+				onGuard({ kind: WRAPPERS[e.opcode], expr: t.expr, comment: t.comment })
 				return
 			}
 			const callee = calls(e)
 			if (callee && defs.has(callee) && !seen.has(callee)) {
 				seen.add(callee)
-				walk(defs.get(callee)!.expr!)
+				visit(defs.get(callee)!.expr!)
 			}
-			children(e).forEach(walk)
+			children(e).forEach(visit)
 		}
-		seen.add(name)
-		walk(defs.get(name)!.expr!)
+		visit(defs.get(name)!.expr!)
+	}
+	walk('Init', () => {})
+	return names.map((name) => {
+		const guards: Array<Guard> = []
+		walk(name, (g) => guards.push(g))
 		return { name, guards }
 	})
 }
@@ -328,12 +343,8 @@ function actionsAndGuards(
  * `//` comment after it on the line where it closes, keyed by the id the
  * compiler gave the call.
  */
-function guardTexts(
-	file: string,
-	source: string,
-	mod: Compiled['modules'][number]
-) {
-	// The compiler numbers each expression after its arguments, so ordering the
+function guardTexts(file: string, source: string, mod: Module) {
+	// The parser numbers each expression after its arguments, so ordering the
 	// calls by id and the source text by closing parenthesis pairs them up.
 	const wrapped: Array<Extract<Expr, { kind: 'app' }>> = []
 	const collect = (e: Expr) => {
@@ -341,7 +352,7 @@ function guardTexts(
 		children(e).forEach(collect)
 	}
 	for (const d of mod.declarations) if (d.expr) collect(d.expr)
-	wrapped.sort((a, b) => a.id - b.id)
+	wrapped.sort(byId)
 
 	const found: Array<{
 		wrapper: string
@@ -385,7 +396,7 @@ function guardTexts(
 				: children(e).flatMap(leaves)
 	if (found.length !== wrapped.length)
 		throw new Error(
-			`${file}: the compiler sees ${wrapped.length} guard calls and the source text has ${found.length}; write each guard as a direct call to Db, Tested or Untested`
+			`${file}: the parser sees ${wrapped.length} guard calls and the source text has ${found.length}; write each guard as a direct call to Db, Tested or Untested`
 		)
 	return new Map(
 		wrapped.map((call, i) => {
@@ -395,7 +406,7 @@ function guardTexts(
 				leaves(call).some((l) => !t.expr.includes(l))
 			)
 				throw new Error(
-					`${file}: could not match the guard \`${t.wrapper}(${t.expr})\` to the compiled spec`
+					`${file}: could not match the guard \`${t.wrapper}(${t.expr})\` to the parsed spec`
 				)
 			return [call.id, t]
 		})
@@ -409,4 +420,132 @@ function codeOnly(source: string) {
 			? `"${' '.repeat(m.length - 2)}"`
 			: m.replace(/[^\n]/g, ' ')
 	)
+}
+
+// ---- evaluating it ----------------------------------------------------------
+
+export type Values = Record<string, string>
+
+export type Stepper = {
+	/** The state the action leads to from `from`, or null where it is not enabled. */
+	step(action: string, from: Values): Values | null
+	/** Whether the nullary definition `name`, such as an invariant, holds in `at`. */
+	holds(name: string, at: Values): boolean
+	/** The state `Init` gives. */
+	init(): Values
+}
+
+/**
+ * An evaluator for the spec with `Off` set to `off`. It reads a wrapper module
+ * written into `workDir`, which instantiates the spec with that constant.
+ */
+export async function stepper(
+	file: string,
+	module: string,
+	state: StateVariable,
+	off: Array<string>,
+	names: Array<string>,
+	workDir: string
+): Promise<Stepper> {
+	const q = quint()
+	await mkdir(workDir, { recursive: true })
+	const wrapper = join(workDir, `off-${off.join('-') || 'none'}.qnt`)
+	let path = relative(workDir, file)
+		.replace(/\\/g, '/')
+		.replace(/\.qnt$/, '')
+	if (!path.startsWith('.')) path = `./${path}`
+	await writeFile(
+		wrapper,
+		`module AtlasProbe {\n\timport ${module}(Off = Set(${off.map((o) => `"${o}"`).join(', ')})).* from "${path}"\n}\n`
+	)
+	const checked = await typecheck(wrapper, 'AtlasProbe')
+	const rng = q.newRng(0)
+	const ev = new q.Evaluator(
+		checked.resolver.table,
+		q.newTraceRecorder(0, rng, 1),
+		rng
+	)
+	const parsed = (name: string) => {
+		const e = q.toExpr(checked, name)
+		if (e.isLeft())
+			throw new Error(`${file}: ${(e.value as { message: string }).message}`)
+		return e.value as Expr
+	}
+	// Building an expression makes the variable registers it reads, so build
+	// each one before the first state is set.
+	const exprs = new Map<string, Expr>()
+	const prepare = (names: Array<string>) => {
+		for (const name of names) exprs.set(name, parsed(name))
+		for (const name of names) ev.evaluate(exprs.get(name)!)
+	}
+	prepare([...names, 'Init'])
+
+	const vs = ev.ctx.varStorage
+	const varName = [...vs.vars.valueSeq()].find((r) =>
+		r.name.endsWith(`::${state.name}`)
+	)?.name
+	if (!varName)
+		throw new Error(`${file}: the evaluator has no variable ${state.name}`)
+
+	const toValue = (values: Values) =>
+		q.rv.mkRecord(
+			state.fields.map((f) => [
+				f.name,
+				f.type === 'int'
+					? q.rv.mkInt(BigInt(values[f.name]))
+					: q.rv.mkStr(values[f.name]),
+			])
+		)
+	const fromValue = (value: RuntimeValue): Values => {
+		const record = value.toOrderedMap()
+		return Object.fromEntries(
+			state.fields.map((f) => {
+				const v = record.get(f.name)!
+				return [f.name, f.type === 'int' ? String(v.toInt()) : v.toStr()]
+			})
+		)
+	}
+	// Clears the next state too, and the values the evaluator cached for the last one.
+	const set = (values: Values | null) => {
+		vs.reset()
+		if (values) {
+			const value = q.right(toValue(values))
+			for (const r of vs.vars.valueSeq())
+				if (r.name === varName) r.value = value
+		}
+		vs.clearCaches()
+	}
+	const run = (name: string, at: Values | null) => {
+		set(at)
+		const out = ev.evaluate(exprs.get(name)!)
+		if (out.isLeft())
+			throw new Error(
+				`${file}: evaluating ${name}${at ? ` from ${JSON.stringify(at)}` : ''} failed: ${out.value.message ?? JSON.stringify(out.value, (_k, v) => (typeof v === 'bigint' ? String(v) : v))}`
+			)
+		if (out.value.kind !== 'bool')
+			throw new Error(`${file}: ${name} is not a boolean`)
+		return out.value.value === true
+	}
+	const next = (name: string, at: Values | null) => {
+		if (!run(name, at)) return null
+		const reg = [...vs.nextVars.valueSeq()].find((r) => r.name === varName)
+		if (!reg || reg.value.isLeft())
+			throw new Error(
+				`${file}: ${name} is enabled but does not assign ${state.name}'`
+			)
+		return fromValue(reg.value.value)
+	}
+
+	return {
+		step: (action, from) => next(action, from),
+		holds: (name, at) => {
+			if (!exprs.has(name)) prepare([name])
+			return run(name, at)
+		},
+		init: () => {
+			const st = next('Init', null)
+			if (!st) throw new Error(`${file}: Init is not enabled`)
+			return st
+		},
+	}
 }

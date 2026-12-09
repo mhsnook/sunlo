@@ -65,6 +65,22 @@ npx tsc --noEmit -p atlas
 
 Commit the feature folder with the `results.json` from a real `atlas run`. `atlas/.out/` is generated and ignored.
 
+## The cross-check in CI
+
+`atlas check` runs each spec on Quint's evaluator and needs no Java. The `State atlas cross-check` workflow (`.github/workflows/atlas-cross-check.yaml`) also runs every spec on TLC, and fails if the two find different state graphs. A difference means the evaluator read the spec wrongly, so a feature's `results.json` may describe the wrong graph.
+
+The workflow runs on a pull request, and on a push to `main` or `develop/**`, only when one of these changes:
+
+- a spec: `atlas/**/*.qnt` or `atlas/**/meta.json`
+- the engine: `packages/state-atlas/lib/**`
+- the Quint version: `packages/state-atlas/package.json`
+
+App code and migrations change only what `hammer` sees, so they do not start it. The workflow needs no database. To run the same check locally, with Java 17 or later:
+
+```bash
+npx --yes pnpm@12.23.0 atlas check --cross-check
+```
+
 ## The worked examples
 
 - `friends`: a log the database validates.

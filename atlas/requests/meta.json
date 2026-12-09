@@ -91,6 +91,6 @@
 		"z": "req",
 		"w": "count"
 	},
-	"note": "The spec was written from Sunlo's row-level security policies and triggers, and from the statements its client sends. The Untested guards are a reading of the screens and are not yet confirmed. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
+	"note": "The spec was written from Sunlo's row-level security policies and triggers, and from the statements its client sends. The Untested guards are a reading of the screens and are not yet confirmed. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
 	"label": "requests"
 }

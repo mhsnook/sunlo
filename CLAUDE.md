@@ -60,7 +60,7 @@ docs:
 - task: "Documenting or redesigning a state machine as a checked spec — atlas/<feature>, the atlas commands, the explorer"
   load: "packages/state-atlas/README.md"
 
-- task: "Changing the state-atlas package itself — its compile, model-check, hammer and fold stages, the files under atlas/.out, the viewer, or the hashes that tie them together"
+- task: "Changing the state-atlas package itself — its read, explore, hammer and fold stages, the TLC cross-check, the files under atlas/.out, the viewer, or the hashes that tie them together"
   load: "packages/state-atlas/ARCHITECTURE.md"
 
 - task: "Running the state atlas on Sunlo — which machines to cover, where their rules live, the seed users and row ids, the native database, reproducing a finding with psql"
