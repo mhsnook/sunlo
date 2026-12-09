@@ -1,4 +1,4 @@
-import type { Adapter, Actor, State } from 'state-atlas'
+import type { Adapter, Actor, RaceResult, State } from 'state-atlas'
 
 const DATABASE =
 	process.env.ATLAS_DB ?? 'postgresql://postgres@127.0.0.1:54399/sunlo'
@@ -36,32 +36,47 @@ const SET_ARCHIVED = `update user_deck set archived = $3 where uid = $1 and lang
 // Both directions of a phrase, as the card dropdown and addPhrasesToDeck send them.
 const ADD_CARDS = `insert into user_card (id, uid, phrase_id, lang, status, direction)
 	values ($1, $3, $4, $5, 'active', 'forward'), ($2, $3, $4, $5, 'active', 'reverse')`
+// The pg_cron job's command. Only the database owner may run it.
 const REFRESH = `select refresh_meta_language()`
+// Staging sets the view directly, so it does not touch meta_language_change.
+const REBUILD = `refresh materialized view meta_language`
 const ADD_PHRASE = `insert into phrase (id, lang, text, only_reverse, draft, added_by) values ($1, $2, $3, false, false, $4)`
+
+// Start a statement, and report whether it was still waiting after 300 ms.
+const start = async <T>(p: Promise<T>) => {
+	let settled = false
+	const pending = p.finally(() => (settled = true))
+	await new Promise((r) => setTimeout(r, 300))
+	return { pending, waited: !settled }
+}
 
 export default {
 	database: DATABASE,
 	describe:
-		'Postgres 16, Sunlo schemas/base.sql and seeds, row-level security on, JWT claims set per attempt',
+		"Postgres 16, Sunlo schemas/base.sql and seeds, row-level security on, JWT claims set per attempt; no pg_cron, so the timer's function is run on the owner's connection",
 
 	async stage(db, st) {
 		await db.withoutTriggers(async () => {
-			const insertDeck = () =>
+			const insertDeck = (archived: boolean) =>
 				db.query(
 					`insert into user_deck (uid, lang, archived) values ($1, $2, $3)`,
-					[A, LANG, st.deck === 'archived']
+					[A, LANG, archived]
 				)
-			// meta_language holds whatever its last refresh saw, so A is counted
-			// when A had a deck at that refresh.
+			// meta_language holds whatever its last rebuild saw, so A is counted
+			// when A had an active deck at that rebuild.
 			if (st.counted === 'yes') {
-				await insertDeck()
-				await db.query(REFRESH)
+				await insertDeck(false)
+				await db.query(REBUILD)
 				if (st.deck === 'none')
 					await db.query(`delete from user_deck where uid = $1 and lang = $2`, [
 						A,
 						LANG,
 					])
-			} else if (st.deck !== 'none') await insertDeck()
+				else if (st.deck === 'archived')
+					await db.query(SET_ARCHIVED, [A, LANG, true])
+			} else if (st.deck !== 'none') await insertDeck(st.deck === 'archived')
+			if (st.dirty === 'yes')
+				await db.query(`insert into meta_language_change default values`)
 			if (st.card === 'some')
 				await db.query(
 					`insert into user_card (id, uid, phrase_id, lang, status, direction) values ($1, $2, $3, $4, 'active', 'forward')`,
@@ -83,10 +98,11 @@ export default {
 				[A, LANG]
 			)
 		).rows[0].n as number
-		const { learners, others } = (
+		const { learners, others, dirty } = (
 			await db.query(
 				`select coalesce((select learners from meta_language where lang = $2), 0)::int as learners,
-					(select count(distinct uid) from user_deck where lang = $2 and uid <> $1)::int as others`,
+					(select count(distinct uid) from user_deck where lang = $2 and uid <> $1 and not archived)::int as others,
+					exists (select 1 from meta_language_change) as dirty`,
 				[A, LANG]
 			)
 		).rows[0]
@@ -100,6 +116,7 @@ export default {
 			deck: deck ? (deck.archived ? 'archived' : 'active') : 'none',
 			card: cards > 0 ? 'some' : 'none',
 			counted: mine === 1 ? 'yes' : 'no',
+			dirty: dirty ? 'yes' : 'no',
 		}
 	},
 
@@ -135,7 +152,7 @@ export default {
 				return db(ADD_CARDS, [...ADDED, A, NEW_PHRASE, LANG])
 			},
 		},
-		OtherRefreshB: {
+		OtherChangeB: {
 			as: asB,
 			run: (db) =>
 				db(ADD_PHRASE, [B_PHRASE, 'hin', 'State atlas phrase by B', B]),
@@ -145,8 +162,14 @@ export default {
 	offSpec: {
 		RefreshAsGuestB: {
 			intent:
-				'Open question: refresh_meta_language is security definer and granted to anon and authenticated, so any visitor can refresh the view; the app never calls it. docs/database.md asks for an is_anonymous check in a security definer function that writes public content.',
+				'Nobody outside the database rebuilds meta_language; only the pg_cron job does (the owner decided to revoke it).',
 			as: () => ({ name: 'B', sub: B, anonymous: true }),
+			run: (db) => db(REFRESH),
+		},
+		RefreshAsMemberB: {
+			intent:
+				'Nobody outside the database rebuilds meta_language; only the pg_cron job does (the owner decided to revoke it).',
+			as: asB,
 			run: (db) => db(REFRESH),
 		},
 		EraseDeckA: {
@@ -216,6 +239,44 @@ export default {
 
 	probes: [
 		{
+			name: 'The timer counts a new deck, drops it when archived, and counts it again when restored',
+			intent:
+				'meta_language.learners counts only active decks, at the latest by the next run of the pg_cron job (docs/state-machines.md, section 5).',
+			from: at({ deck: 'none', counted: 'no', dirty: 'no' }),
+			consequence:
+				'After one of the steps, the job left the view out of step with the deck, or the step did not mark the view dirty.',
+			async run(step, db) {
+				// The pg_cron job, run on the owner's connection as pg_cron would.
+				const timer = () => db.query(REFRESH)
+				const look = async () =>
+					(
+						await db.query(
+							`select coalesce((select learners from meta_language where lang = $2), 0)::int
+								- (select count(distinct uid) from user_deck where lang = $2 and uid <> $1 and not archived)::int as mine,
+								exists (select 1 from meta_language_change) as dirty`,
+							[A, LANG]
+						)
+					).rows[0] as { mine: number; dirty: boolean }
+				const turn = async (
+					what: string,
+					sql: string,
+					args: unknown[],
+					mine: number
+				) => {
+					const out = await step(memberA, what, sql, args)
+					const marked = (await look()).dirty
+					await timer()
+					const after = await look()
+					return out.ok && marked && !after.dirty && after.mine === mine
+				}
+				return (
+					(await turn('starts a deck', CREATE, [LANG], 1)) &&
+					(await turn('archives it', SET_ARCHIVED, [A, LANG, true], 0)) &&
+					(await turn('restores it', SET_ARCHIVED, [A, LANG, false], 1))
+				)
+			},
+		},
+		{
 			name: 'Move a deck with review sessions to another language',
 			intent:
 				"Open question: whether a deck's language can change. Nothing in the app changes it.",
@@ -282,51 +343,96 @@ export default {
 			)
 			await admin.query(REFRESH)
 		}
+		const look = async () =>
+			(
+				await admin.query(
+					`select (select learners from meta_language where lang = $1)::int as learners,
+						(select count(distinct uid) from user_deck where lang = $1 and not archived)::int as decks,
+						(select learners from meta_language where lang = $1)::int
+							- (select count(distinct uid) from user_deck where lang = $1 and uid <> $2 and not archived)::int as mine,
+						exists (select 1 from meta_language_change) as dirty`,
+					[LANG, A]
+				)
+			).rows[0] as {
+				learners: number
+				decks: number
+				mine: number
+				dirty: boolean
+			}
+		const results: Array<RaceResult> = []
 		try {
 			await clean()
-			// A's insert refreshes meta_language and holds the view's lock until A
-			// commits; B's refresh waits for that lock.
+			// Two deck inserts in one language: each only adds a row to
+			// meta_language_change, so neither waits for the other.
 			await early.query('begin')
 			await become(early, memberA)
 			const o1 = await attempt(early, CREATE, [LANG])
 			await late.query('begin')
 			await become(late, memberB)
-			let settled = false
-			const pending = attempt(late, CREATE, [LANG]).finally(
-				() => (settled = true)
-			)
-			await new Promise((r) => setTimeout(r, 300))
-			const waited = !settled
-			if (waited) await early.query('commit')
-			const o2 = await pending
+			const b = await start(attempt(late, CREATE, [LANG]))
+			if (b.waited) await early.query('commit')
+			const o2 = await b.pending
 			await late.query('commit')
-			if (!waited) await early.query('commit')
-			const row = (
-				await admin.query(
-					`select (select learners from meta_language where lang = $1)::int as learners,
-						(select count(distinct uid) from user_deck where lang = $1)::int as decks`,
-					[LANG]
-				)
-			).rows[0]
-			const counted = (
-				await admin.query(
-					`select (select learners from meta_language where lang = $1)::int
-						- (select count(distinct uid) from user_deck where lang = $1 and uid <> $2)::int as mine`,
-					[LANG, A]
-				)
-			).rows[0].mine as number
-			return [
-				{
-					title: 'A and B start a deck in the same language at once',
-					order: waited
-						? "A's insert runs; B's waits for the lock on meta_language; A commits; B commits"
-						: "A's insert runs; B's insert runs and commits; A commits",
-					outcomes: { A: say(o1), B: say(o2) },
-					after: at({ counted: counted === 1 ? 'yes' : 'no' }),
-					held: row.learners === row.decks,
-					consequence: `meta_language.learners is ${row.learners} and ${row.decks} people have a deck in the language.`,
-				},
-			]
+			if (!b.waited) await early.query('commit')
+			const marked = await look()
+			await admin.query(REFRESH)
+			const rebuilt = await look()
+			results.push({
+				title: 'A and B start a deck in the same language at once',
+				order: b.waited
+					? "A's insert runs; B's waits; A commits; B commits; the timer runs"
+					: "A's insert runs; B's insert runs without waiting; B commits; A commits; the timer runs",
+				outcomes: { A: say(o1), B: say(o2) },
+				after: at({
+					counted: rebuilt.mine === 1 ? 'yes' : 'no',
+					dirty: rebuilt.dirty ? 'yes' : 'no',
+				}),
+				held:
+					o1.ok &&
+					o2.ok &&
+					!b.waited &&
+					marked.dirty &&
+					!rebuilt.dirty &&
+					rebuilt.learners === rebuilt.decks,
+				consequence: `Before the timer ran, meta_language_change ${marked.dirty ? 'held' : 'did not hold'} a row; after it, meta_language.learners is ${rebuilt.learners} and ${rebuilt.decks} people have an active deck in the language.`,
+			})
+
+			await clean()
+			// A's deck insert is open while the timer rebuilds the view, and
+			// commits before the timer does. The rebuild cannot see A's deck, so
+			// A's row in meta_language_change must survive it.
+			await admin.query(`insert into meta_language_change default values`)
+			await early.query('begin')
+			await become(early, memberA)
+			const o3 = await attempt(early, CREATE, [LANG])
+			await late.query('begin')
+			const job = await start(late.query(REFRESH))
+			const commitA = await start(early.query('commit'))
+			await job.pending
+			await commitA.pending
+			await late.query('commit')
+			const missed = await look()
+			await admin.query(REFRESH)
+			const next = await look()
+			results.push({
+				title: 'A starts a deck while the timer rebuilds the view',
+				order:
+					"A's insert runs; the timer deletes the marks and rebuilds without A's deck; A commits; the timer commits; the timer runs again",
+				outcomes: { A: say(o3) },
+				after: at({
+					counted: next.mine === 1 ? 'yes' : 'no',
+					dirty: next.dirty ? 'yes' : 'no',
+				}),
+				held:
+					o3.ok &&
+					!job.waited &&
+					!commitA.waited &&
+					missed.dirty &&
+					!next.dirty &&
+					next.mine === 1,
+				consequence: `The timer ${job.waited ? 'waited for' : 'did not wait for'} A's open insert, and A's commit ${commitA.waited ? 'waited for' : 'did not wait for'} the timer. After the first run A's mark ${missed.dirty ? 'was still there' : 'was gone'} and A was ${missed.mine === 1 ? '' : 'not '}counted; after the next run A was ${next.mine === 1 ? '' : 'not '}counted.`,
+			})
+			return results
 		} finally {
 			await clean()
 		}
