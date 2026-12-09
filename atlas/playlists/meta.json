@@ -80,6 +80,6 @@
 		"z": "upB",
 		"w": "count"
 	},
-	"note": "The spec was written from Sunlo's row-level security policies and triggers, and from the statements its client sends. The one Untested guard, and the reading that the owner's page still offers Add phrase and the upvote button on a removed playlist, come from reading the screens and are not confirmed. OwnerChoosesPhrases is inferred intent. Classes and paths come from TLC. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
+	"note": "The spec was written from Sunlo's row-level security policies and triggers, and from the statements its client sends. The one Untested guard, and the reading that the owner's page still offers Add phrase and the upvote button on a removed playlist, come from reading the screens and are not confirmed. OwnerChoosesPhrases is inferred intent. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
 	"label": "playlists"
 }
