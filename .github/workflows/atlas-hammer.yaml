@@ -1,0 +1,63 @@
+name: State atlas hammer
+
+# Sends every modelled action to a native Postgres 16 with Sunlo's schema,
+# seeds and row-level security (scripts/db-native.sh), then fails if any
+# atlas/*/results.json differs from the committed one. A difference means the
+# database now allows or refuses something it did not before. Keep the two
+# path lists the same.
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - 'scripts/db-native.sh'
+      - 'atlas/**'
+      - 'packages/state-atlas/**'
+      - '.github/workflows/atlas-hammer.yaml'
+  push:
+    branches: [main, 'develop/**']
+    paths:
+      - 'supabase/**'
+      - 'scripts/db-native.sh'
+      - 'atlas/**'
+      - 'packages/state-atlas/**'
+      - '.github/workflows/atlas-hammer.yaml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hammer:
+    # ubuntu-latest is 26.04, which does not ship Postgres 16.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # The committed results came from Postgres 16, and the runner may also
+      # carry a newer one.
+      PGBIN: /usr/lib/postgresql/16/bin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+
+      - name: Start Postgres 16 with base.sql and the seeds
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-16
+          sudo env PGBIN="$PGBIN" scripts/db-native.sh reset
+
+      - run: pnpm atlas run
+
+      - name: Compare with the committed results
+        run: |
+          if [ -n "$(git status --porcelain -- atlas/)" ]; then
+            git status --short -- atlas/
+            git diff -- atlas/
+            echo "::error::The database no longer behaves as the committed atlas results say. If the change is intended, run 'scripts/db-native.sh reset' and 'pnpm atlas run' locally, and commit atlas/*/results.json."
+            exit 1
+          fi

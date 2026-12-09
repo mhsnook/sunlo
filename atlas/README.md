@@ -65,17 +65,26 @@ npx tsc --noEmit -p atlas
 
 Commit the feature folder with the `results.json` from a real `atlas run`. `atlas/.out/` is generated and ignored.
 
-## The cross-check in CI
+## The atlas in CI
 
-`atlas check` runs each spec on Quint's evaluator and needs no Java. The `State atlas cross-check` workflow (`.github/workflows/atlas-cross-check.yaml`) also runs every spec on TLC, and fails if the two find different state graphs. A difference means the evaluator read the spec wrongly, so a feature's `results.json` may describe the wrong graph.
+Two workflows run the atlas. Each one runs on a pull request, and on a push to `main` or `develop/**`, only when the files it depends on change.
 
-The workflow runs on a pull request, and on a push to `main` or `develop/**`, only when one of these changes:
+`State atlas cross-check` (`.github/workflows/atlas-cross-check.yaml`) runs every spec on TLC as well as on Quint's evaluator, and fails if the two find different state graphs. A difference means the evaluator read the spec wrongly. It runs when one of these changes, and needs Java but no database:
 
 - a spec: `atlas/**/*.qnt` or `atlas/**/meta.json`
 - the engine: `packages/state-atlas/lib/**`
 - the Quint version: `packages/state-atlas/package.json`
 
-App code and migrations change only what `hammer` sees, so they do not start it. The workflow needs no database. To run the same check locally, with Java 17 or later:
+`State atlas hammer` (`.github/workflows/atlas-hammer.yaml`) starts the throwaway database on Postgres 16, runs `atlas run`, and fails if any `results.json` differs from the committed one. A difference means the database now allows or refuses something it did not before, or a spec changed and its results were not re-run. It runs when `supabase/**`, `scripts/db-native.sh`, `atlas/**` or `packages/state-atlas/**` changes. The database is built from `supabase/schemas/base.sql`, not from the migrations, so a migration is tested only once `base.sql` holds it.
+
+If the change is intended, commit the new results:
+
+```bash
+scripts/db-native.sh reset
+npx --yes pnpm@12.23.0 atlas run
+```
+
+To run the cross-check locally, with Java 17 or later:
 
 ```bash
 npx --yes pnpm@12.23.0 atlas check --cross-check
