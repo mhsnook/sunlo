@@ -13,6 +13,7 @@
 --     static seed-0-auth.sql touches) so the auth seed loads
 --   * net.http_post() and vault.decrypted_secrets stubs, because a couple of
 --     schema functions/triggers reference them
+--   * a cron.schedule() stub, because migrations schedule pg_cron jobs
 --   * storage.buckets / storage.objects, because migrations add policies on
 --     storage.objects (the dump leaves the storage schema out of base.sql)
 --   * the supabase_realtime publication
@@ -89,6 +90,12 @@ select
 	updated_at
 from
 	vault.secrets;
+
+-- pg_cron stub: migrations call cron.schedule(). It records nothing and no job
+-- runs here, so a view that a job rebuilds stays as the seeds left it.
+create schema if not exists cron authorization postgres;
+
+create or replace function cron.schedule (job_name text, schedule text, command text) returns bigint language sql as $$ select 0::bigint $$;
 
 -- GoTrue-shaped auth tables (superset of the columns seed-0-auth.sql inserts/updates).
 create table if not exists auth.users (

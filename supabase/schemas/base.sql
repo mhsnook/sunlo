@@ -370,6 +370,17 @@ $$;
 
 alter function "public"."is_anonymous" () owner to "postgres";
 
+create or replace function "public"."mark_meta_language_changed" () returns "trigger" language "plpgsql" security definer
+set
+	"search_path" to '' as $$
+begin
+	insert into public.meta_language_change default values;
+	return null;
+end;
+$$;
+
+alter function "public"."mark_meta_language_changed" () owner to "postgres";
+
 create or replace function "public"."notify_on_comment" () returns "trigger" language "plpgsql" security definer as $$
 declare
   v_requester_uid uuid;
@@ -513,14 +524,23 @@ $$;
 
 alter function "public"."recount_all_upvotes" () owner to "postgres";
 
-create or replace function "public"."refresh_meta_language" () returns "void" language "plpgsql" security definer as $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'meta_language' AND ispopulated) THEN
-    REFRESH MATERIALIZED VIEW CONCURRENTLY meta_language;
-  ELSE
-    REFRESH MATERIALIZED VIEW meta_language;
-  END IF;
-END;
+create or replace function "public"."refresh_meta_language" () returns "void" language "plpgsql" security definer
+set
+	"search_path" to '' as $$
+declare
+	pending bigint;
+begin
+	delete from public.meta_language_change;
+	get diagnostics pending = row_count;
+	if not exists (
+		select from pg_catalog.pg_matviews
+		where schemaname = 'public' and matviewname = 'meta_language' and ispopulated
+	) then
+		refresh materialized view public.meta_language;
+	elsif pending > 0 then
+		refresh materialized view concurrently public.meta_language;
+	end if;
+end;
 $$;
 
 alter function "public"."refresh_meta_language" () owner to "postgres";
@@ -796,15 +816,6 @@ end;
 $$;
 
 alter function "public"."trigger_notify_corpus_embed_change" () owner to "postgres";
-
-create or replace function "public"."trigger_refresh_meta_language" () returns "trigger" language "plpgsql" security definer as $$
-BEGIN
-  PERFORM refresh_meta_language();
-  RETURN NULL;
-END;
-$$;
-
-alter function "public"."trigger_refresh_meta_language" () owner to "postgres";
 
 create or replace function "public"."trigger_refresh_search_text_index" () returns "trigger" language "plpgsql" security definer as $$
 begin
@@ -1514,7 +1525,10 @@ with
 				from
 					"public"."user_deck" "d"
 				where
-					(("l"."lang")::"text" = ("d"."lang")::"text")
+					(
+						(("l"."lang")::"text" = ("d"."lang")::"text")
+						and ("d"."archived" = false)
+					)
 			) as "learners",
 			(
 				select
@@ -1565,6 +1579,10 @@ with
 	no data;
 
 alter table "public"."meta_language" owner to "postgres";
+
+create table if not exists "public"."meta_language_change" ("id" "uuid" default "gen_random_uuid" () not null, "created_at" timestamp with time zone default "now" () not null);
+
+alter table "public"."meta_language_change" owner to "postgres";
 
 create table if not exists "public"."notification" (
 	"id" "uuid" default "gen_random_uuid" () not null,
@@ -1987,6 +2005,9 @@ add constraint "message_tag_link_pkey" primary key ("id");
 alter table only "public"."message_tag"
 add constraint "message_tag_pkey" primary key ("slug");
 
+alter table only "public"."meta_language_change"
+add constraint "meta_language_change_pkey" primary key ("id");
+
 alter table only "public"."notification"
 add constraint "notification_pkey" primary key ("id");
 
@@ -2226,6 +2247,18 @@ create or replace trigger "guard_phrase_tag_update"
 before update on "public"."phrase_tag" for each row
 execute function "public"."guard_soft_delete_only" ();
 
+create or replace trigger "mark_meta_language_on_deck_archive"
+after update of "archived" on "public"."user_deck" for each row when (("old"."archived" is distinct from "new"."archived"))
+execute function "public"."mark_meta_language_changed" ();
+
+create or replace trigger "mark_meta_language_on_deck_change"
+after insert or delete on "public"."user_deck" for each statement
+execute function "public"."mark_meta_language_changed" ();
+
+create or replace trigger "mark_meta_language_on_phrase_change"
+after insert or delete on "public"."phrase" for each statement
+execute function "public"."mark_meta_language_changed" ();
+
 create or replace trigger "on_comment_upvote_changed"
 after insert or delete or update on "public"."comment_upvote" for each row
 execute function "public"."update_comment_upvote_count" ();
@@ -2257,14 +2290,6 @@ execute function "public"."update_parent_playlist_timestamp" ();
 create or replace trigger "on_playlist_phrase_link_updated"
 after update on "public"."playlist_phrase_link" for each row
 execute function "public"."update_parent_playlist_timestamp" ();
-
-create or replace trigger "refresh_meta_language_on_deck_change"
-after insert or delete on "public"."user_deck" for each statement
-execute function "public"."trigger_refresh_meta_language" ();
-
-create or replace trigger "refresh_meta_language_on_phrase_change"
-after insert or delete on "public"."phrase" for each statement
-execute function "public"."trigger_refresh_meta_language" ();
 
 create or replace trigger "refresh_text_index_on_phrase_change"
 after insert or delete or update of "text",
@@ -3439,6 +3464,8 @@ alter table "public"."message_tag" enable row level security;
 
 alter table "public"."message_tag_link" enable row level security;
 
+alter table "public"."meta_language_change" enable row level security;
+
 alter table "public"."notification" enable row level security;
 
 alter table "public"."phrase" enable row level security;
@@ -4318,6 +4345,12 @@ grant all on function "public"."is_anonymous" () to "authenticated";
 
 grant all on function "public"."is_anonymous" () to "service_role";
 
+grant all on function "public"."mark_meta_language_changed" () to "anon";
+
+grant all on function "public"."mark_meta_language_changed" () to "authenticated";
+
+grant all on function "public"."mark_meta_language_changed" () to "service_role";
+
 grant all on function "public"."ivfflat_bit_support" ("internal") to "postgres";
 
 grant all on function "public"."ivfflat_bit_support" ("internal") to "anon";
@@ -4468,9 +4501,9 @@ grant all on function "public"."recount_all_upvotes" () to "authenticated";
 
 grant all on function "public"."recount_all_upvotes" () to "service_role";
 
-grant all on function "public"."refresh_meta_language" () to "anon";
-
-grant all on function "public"."refresh_meta_language" () to "authenticated";
+revoke all on function "public"."refresh_meta_language" ()
+from
+	public;
 
 grant all on function "public"."refresh_meta_language" () to "service_role";
 
@@ -4700,12 +4733,6 @@ grant all on function "public"."trigger_notify_corpus_embed_change" () to "anon"
 grant all on function "public"."trigger_notify_corpus_embed_change" () to "authenticated";
 
 grant all on function "public"."trigger_notify_corpus_embed_change" () to "service_role";
-
-grant all on function "public"."trigger_refresh_meta_language" () to "anon";
-
-grant all on function "public"."trigger_refresh_meta_language" () to "authenticated";
-
-grant all on function "public"."trigger_refresh_meta_language" () to "service_role";
 
 grant all on function "public"."trigger_refresh_search_text_index" () to "anon";
 
@@ -5237,6 +5264,12 @@ grant all on table "public"."meta_language" to "service_role";
 grant
 select
 	on table "public"."meta_language" to "admin_reader";
+
+grant all on table "public"."meta_language_change" to "service_role";
+
+grant
+select
+	on table "public"."meta_language_change" to "admin_reader";
 
 grant all on table "public"."notification" to "anon";
 

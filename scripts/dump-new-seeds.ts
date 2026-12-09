@@ -318,6 +318,8 @@ const TABLES: TableCfg[] = [
 const SKIP_TABLES = new Set([
 	// seeding metadata — written by seed.sql itself
 	'db_meta',
+	// marks that meta_language needs a rebuild; the pg_cron job empties it
+	'meta_language_change',
 	// deprecated, no longer used in the app
 	'phrase_relation',
 	'user_client_event',

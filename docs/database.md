@@ -167,4 +167,6 @@ The published soft-delete tables carry no `deleted` clause in their SELECT polic
 
 **A partial unique index only constrains the live rows.** `unique (a_id, b_id) where deleted = false` lets a removed link and its replacement coexist, so anyone can re-add a pair someone else removed. Two _live_ rows for the same pair are still rejected.
 
+**`meta_language` can be five minutes behind.** A write to `user_deck` or `phrase` only marks it dirty, and a `pg_cron` job rebuilds it every five minutes (`docs/state-machines.md`, section 5). A test that counts learners right after it creates a deck sees the old count. The seeds rebuild it once at the end, and the native database has no `pg_cron`, so there it changes only when you run `select refresh_meta_language()` as `postgres`.
+
 **A full reset-and-regenerate is three commands**: `pnpm db-reset && pnpm types && pnpm schema`.

@@ -516,6 +516,21 @@ export type Database = {
 					},
 				]
 			}
+			meta_language_change: {
+				Row: {
+					created_at: string
+					id: string
+				}
+				Insert: {
+					created_at?: string
+					id?: string
+				}
+				Update: {
+					created_at?: string
+					id?: string
+				}
+				Relationships: []
+			}
 			notification: {
 				Row: {
 					actor_uid: string

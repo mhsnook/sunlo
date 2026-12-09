@@ -19,8 +19,10 @@ set
 -- (refresh materialized view is a direct command, not a trigger, so replica
 -- mode doesn't block it.)
 --   search_text_index — so trigram search has rows to match against.
---   meta_language     — so language lists (browse, chats) are non-empty;
---                       its refresh triggers fire on phrase / user_deck writes.
+--   meta_language     — so language lists (browse, chats) are right from the
+--                       start. Its triggers only mark it dirty; a pg_cron job
+--                       rebuilds it every five minutes, and never on the
+--                       native database.
 refresh materialized view "public"."search_text_index";
 
 refresh materialized view "public"."meta_language";

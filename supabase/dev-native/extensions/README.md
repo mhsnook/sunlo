@@ -16,7 +16,7 @@ a tiny empty "extension" for each, purely so `create extension <name>` succeeds:
 | `supabase_vault` | secret storage; `vault.decrypted_secrets` stubbed empty   |
 | `pg_graphql`     | GraphQL API layer; never called by the schema             |
 | `pgjwt`          | JWT signing in SQL; never called by the schema            |
-| `pg_cron`        | job scheduler; no jobs are scheduled in the schema        |
+| `pg_cron`        | scheduler; `cron.schedule()` stubbed no-op, nothing runs  |
 | `pgsodium`       | secret-key management; never called by the schema         |
 
 `pgsodium` is the one stub that names a schema. `base.sql` creates it as a

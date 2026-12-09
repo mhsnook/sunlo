@@ -207,9 +207,11 @@ stateDiagram-v2
 
 ## 5. Deck lifecycle
 
-`atlas/decks` models one deck, whether it holds cards and whether `meta_language` counts it, and checks them against the database (`pnpm atlas run decks`).
+`atlas/decks` models one deck, whether it holds cards, whether `meta_language` counts it and whether a change is waiting for its rebuild, and checks them against the database (`pnpm atlas run decks`).
 
 **Storage.** `user_deck.archived`. The client sees three states: no deck, active, archived.
+
+**The learner count.** `meta_language.learners` counts active decks. It is a materialized view. An insert or delete on `user_deck` or `phrase`, and a change to `user_deck.archived`, only adds a row to `meta_language_change` (base.sql: `mark_meta_language_changed`). The `pg_cron` job `refresh-meta-language` runs `refresh_meta_language()` every five minutes. It rebuilds the view only when that table has rows, and empties it. So the count can lag a change by up to five minutes. Only the database owner and `service_role` can run the rebuild.
 
 **Transitions.**
 
@@ -222,7 +224,7 @@ stateDiagram-v2
 - [x] Adding a card to an archived deck unarchives it. `ensureDeck`.
 - [ ] Every way to add a card treats an archived deck the same way. Today `src/components/phrases/inline-phrase-creator.tsx` treats an archived deck as `hasDeck`, so it adds cards to a deck the learner cannot see. `atlas/decks` models it (`AddPhraseInlineA`): the database accepts the cards, and the app's part was read from the code.
 - [ ] Decide whether the database accepts cards, reviews and sessions in an archived deck. Today it does.
-- [ ] `meta_language.learners` counts only active decks. Today it counts archived decks too. `atlas/decks` shows it (`CountsActiveDecks`).
+- [x] `meta_language.learners` counts only active decks, at the latest five minutes after a change. The view's definition, the triggers that mark it dirty, and the `refresh-meta-language` job. `atlas/decks` checks it (`CountsActiveDecks`).
 - [ ] The create-or-unarchive logic lives in one place. Today it exists in four.
 
 ## 6. Phrase draft and archive
