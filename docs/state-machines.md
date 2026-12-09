@@ -33,7 +33,6 @@ References name a file and a symbol rather than a line, because lines move. `bas
 | [12. Guest signup](#12-guest-signup)                               | A dialog driven by the URL, and form → sent            | One navigation per path                                        | Nothing                          |
 | [13. Onboarding and intros](#13-onboarding-and-intros)             | A profile flag, and intro status in localStorage       | Navigate after the write persists, and keep intros per user    | Nothing                          |
 | [14. Coach](#14-coach)                                             | A Flue turn loop, and page state derived in `useCoach` | One turn at a time, through its page actions                   | Worker guards                    |
-| [15. Chat prototype](#15-chat-prototype)                           | A zustand store per language                           | A failed turn reads differently from an empty one              | Nothing                          |
 | [16. Realtime channels](#16-realtime-channels)                     | Mounted or not, with the channel status untracked      | Tracked status, catch-up after a reconnect, and ordered writes | Nothing                          |
 | [17. Smaller machines](#17-smaller-machines)                       | Dialog modes, imports, mutation states                 | Each dialog opens in its final mode                            | Varies                           |
 | [18. Worker pipelines](#18-worker-pipelines)                       | Requests with no saved state, and an embedder          | Every corpus row gets an embedding                             | Rate limits, validation          |
@@ -342,7 +341,7 @@ Three specs cover this section: `atlas/comment-upvotes`, `atlas/message-tags` an
 
 - [ ] "Loaded" means the first auth event has arrived. Today, if `pingSupabase` fails, it sets `isLoaded` to true, possibly before the first auth event. For a moment the app reads "loaded, not logged in" with a stored session, and a guard can redirect.
 - [ ] A guest who becomes an account can always claim their username. Today the uid stays the same, so no identity change fires, and `claimGuestUsername` sets its `claimedFor` latch before it checks `is_anonymous`. A call during the guest phase blocks the claim for the rest of the page's life. It works today because the email link opens a new page.
-- [ ] A switch from one user to another clears everything the first user left. Today a switch without a sign-out clears only the `['user']` queries. The in-memory collections, the chat store and the localStorage keys from §3 and §13 stay.
+- [ ] A switch from one user to another clears everything the first user left. Today a switch without a sign-out clears only the `['user']` queries. The in-memory collections and the localStorage keys from §3 and §13 stay.
 - [ ] The auth state is one value. Today `isAuth`, `isAnonymous` and `hasAccount` are three booleans, so the types allow combinations that cannot happen.
 
 ## 12. Guest signup
@@ -406,21 +405,6 @@ Read `src/features/coach/docs.md` with this section.
 - [ ] A visitor's page state carries over when they become a guest. Today the store key changes, and the state is left behind.
 - [ ] Decide whether the deck stage can return to `building` or `ready`. Today, once any review exists, it cannot.
 - [ ] The tools work for every delivery the agent receives. Today `page()` in `coach.ts` throws for a delivery that is not a user message with a context line, so the tools fail and the model sees the error.
-
-## 15. Chat prototype
-
-`src/features/chat/store.ts`, zustand, in memory, per language. Read `src/features/chat/docs.md` with this section.
-
-A turn's `results` is `null` while pending and an array when done. The cart and the selection change through `toggleResult`, `removeFromCart` and `clearCart`. `useChatSearch` builds `excludePids` from the `turns` it captured at render.
-
-**Not modelled.** The store lives in browser memory and is not persisted. The atlas acts only on database rows. Not tried.
-
-**Ideal.**
-
-- [x] The selection stays a subset of the cart. `toggleResult`, `removeFromCart` and `clearCart`.
-- [ ] A failed turn reads differently from a turn with no results. Today `failTurn` sets `[]`.
-- [ ] Decide whether `resetConversation` clears `dismissedSuggestionsByLang` and `inputByLang`. Today it leaves them.
-- [ ] `useChatSearch` excludes the cart, as `docs.md` describes. Today it excludes phrases already shown.
 
 ## 16. Realtime channels
 

@@ -1,7 +1,7 @@
 // PHILOSOPHY: this layer is unconditional and language-agnostic enough to be
 // safe. Anything language-specific that could plausibly be wrong, debated,
-// or regional belongs in src/features/chat/suggestions.ts (where the user
-// sees and approves the change), NOT here. Lean on BGE-M3 for cross-spelling
+// or regional belongs outside this layer, where the user sees and approves the change,
+// NOT here. Lean on BGE-M3 for cross-spelling
 // matching.
 
 type LangRule = (input: string) => string
