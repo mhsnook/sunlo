@@ -79,13 +79,6 @@ export type Database = {
 						referencedColumns: ['lang']
 					},
 					{
-						foreignKeyName: 'chat_message_lang_fkey'
-						columns: ['lang']
-						isOneToOne: false
-						referencedRelation: 'meta_language'
-						referencedColumns: ['lang']
-					},
-					{
 						foreignKeyName: 'chat_message_phrase_id_fkey'
 						columns: ['phrase_id']
 						isOneToOne: false
@@ -421,17 +414,26 @@ export type Database = {
 				Row: {
 					alias_of: string | null
 					lang: string
+					learners: number
 					name: string
+					phrases_to_learn: number
+					updated_at: string
 				}
 				Insert: {
 					alias_of?: string | null
 					lang: string
+					learners?: number
 					name: string
+					phrases_to_learn?: number
+					updated_at?: string
 				}
 				Update: {
 					alias_of?: string | null
 					lang?: string
+					learners?: number
 					name?: string
+					phrases_to_learn?: number
+					updated_at?: string
 				}
 				Relationships: []
 			}
@@ -671,13 +673,6 @@ export type Database = {
 						referencedRelation: 'language'
 						referencedColumns: ['lang']
 					},
-					{
-						foreignKeyName: 'phrase_lang_fkey'
-						columns: ['lang']
-						isOneToOne: false
-						referencedRelation: 'meta_language'
-						referencedColumns: ['lang']
-					},
 				]
 			}
 			phrase_playlist: {
@@ -726,13 +721,6 @@ export type Database = {
 						columns: ['lang']
 						isOneToOne: false
 						referencedRelation: 'language'
-						referencedColumns: ['lang']
-					},
-					{
-						foreignKeyName: 'phrase_playlist_lang_fkey'
-						columns: ['lang']
-						isOneToOne: false
-						referencedRelation: 'meta_language'
 						referencedColumns: ['lang']
 					},
 				]
@@ -887,13 +875,6 @@ export type Database = {
 						columns: ['lang']
 						isOneToOne: false
 						referencedRelation: 'language'
-						referencedColumns: ['lang']
-					},
-					{
-						foreignKeyName: 'phrase_request_lang_fkey'
-						columns: ['lang']
-						isOneToOne: false
-						referencedRelation: 'meta_language'
 						referencedColumns: ['lang']
 					},
 					{
@@ -1088,13 +1069,6 @@ export type Database = {
 						columns: ['lang']
 						isOneToOne: false
 						referencedRelation: 'language'
-						referencedColumns: ['lang']
-					},
-					{
-						foreignKeyName: 'phrase_translation_lang_fkey'
-						columns: ['lang']
-						isOneToOne: false
-						referencedRelation: 'meta_language'
 						referencedColumns: ['lang']
 					},
 					{
@@ -1322,13 +1296,6 @@ export type Database = {
 						referencedRelation: 'language'
 						referencedColumns: ['lang']
 					},
-					{
-						foreignKeyName: 'tag_lang_fkey'
-						columns: ['lang']
-						isOneToOne: false
-						referencedRelation: 'meta_language'
-						referencedColumns: ['lang']
-					},
 				]
 			}
 			user_card: {
@@ -1368,13 +1335,6 @@ export type Database = {
 						columns: ['lang']
 						isOneToOne: false
 						referencedRelation: 'language'
-						referencedColumns: ['lang']
-					},
-					{
-						foreignKeyName: 'user_card_lang_fkey'
-						columns: ['lang']
-						isOneToOne: false
-						referencedRelation: 'meta_language'
 						referencedColumns: ['lang']
 					},
 					{
@@ -1603,13 +1563,6 @@ export type Database = {
 						referencedColumns: ['lang']
 					},
 					{
-						foreignKeyName: 'user_deck_lang_fkey'
-						columns: ['lang']
-						isOneToOne: false
-						referencedRelation: 'meta_language'
-						referencedColumns: ['lang']
-					},
-					{
 						foreignKeyName: 'user_deck_uid_fkey'
 						columns: ['uid']
 						isOneToOne: false
@@ -1820,18 +1773,6 @@ export type Database = {
 					},
 				]
 			}
-			meta_language: {
-				Row: {
-					alias_of: string | null
-					display_order: number | null
-					lang: string | null
-					learners: number | null
-					name: string | null
-					phrases_to_learn: number | null
-					rank: number | null
-				}
-				Relationships: []
-			}
 			phrase_meta: {
 				Row: {
 					added_by: string | null
@@ -1868,13 +1809,6 @@ export type Database = {
 						columns: ['lang']
 						isOneToOne: false
 						referencedRelation: 'language'
-						referencedColumns: ['lang']
-					},
-					{
-						foreignKeyName: 'phrase_lang_fkey'
-						columns: ['lang']
-						isOneToOne: false
-						referencedRelation: 'meta_language'
 						referencedColumns: ['lang']
 					},
 				]
@@ -1977,7 +1911,7 @@ export type Database = {
 			is_admin: { Args: never; Returns: boolean }
 			is_anonymous: { Args: never; Returns: boolean }
 			recount_all_upvotes: { Args: never; Returns: undefined }
-			refresh_meta_language: { Args: never; Returns: undefined }
+			recount_language: { Args: { langs: string[] }; Returns: undefined }
 			search_by_anchors: {
 				Args: {
 					anchor_ids: string[]
