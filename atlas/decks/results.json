@@ -1,42 +1,38 @@
 {
 	"feature": "decks",
 	"title": "Sunlo decks: one deck, whether it holds cards, and whether meta_language counts it",
-	"model": "b71a0ae35e233aa6101778a7c97a684e2e2284bc",
+	"model": "31c6c6f856df5fcff943f70688aa48705e6363a7",
 	"states": {
-		"total": 12,
-		"ok": 3,
-		"bad": 2,
+		"total": 24,
+		"ok": 14,
+		"bad": 0,
 		"untested": 0,
 		"tested": 0,
 		"dbwall": 0,
-		"nopath": 0,
-		"db": 2,
-		"breach": 5
+		"nopath": 4,
+		"db": 4,
+		"breach": 2
 	},
 	"invariants": [
 		{
 			"name": "CountsActiveDecks",
-			"holds": false,
-			"reliesOn": null,
-			"brokenOnDatabase": 5
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 1
 		}
 	],
 	"database": {
-		"attempts": 70,
-		"matchSpec": 70,
-		"unnamedActions": 7,
+		"attempts": 140,
+		"matchSpec": 140,
+		"unnamedActions": 8,
 		"columnWrites": 11,
-		"probes": 2,
-		"races": 1
+		"probes": 3,
+		"races": 2
 	},
 	"findings": [
 		{
 			"kind": "app-only wall",
 			"title": "AddPhraseInlineA: stopped only by the app"
-		},
-		{
-			"kind": "unnamed action accepted",
-			"title": "RefreshAsGuestB: Open question: refresh_meta_language is security definer and granted to anon and authenticated, so any visitor can refresh the view; the app never calls it. docs/database.md asks for an is_anonymous check in a security definer function that writes public content."
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -57,17 +53,18 @@
 		{
 			"kind": "probe",
 			"title": "Review a card in an archived deck"
-		},
-		{
-			"kind": "race",
-			"title": "A and B start a deck in the same language at once"
 		}
 	],
 	"held": [
+		"A guest cannot rebuild meta_language; only the pg_cron job does (the owner decided to revoke it).",
+		"A signed-in person cannot rebuild meta_language; only the pg_cron job does (the owner decided to revoke it).",
 		"Nobody archives another person's deck.",
 		"Nobody restores another person's deck.",
 		"Nobody creates a deck in another person's name.",
 		"Nobody adds a card to another person's deck.",
-		"5 undeclared column writes refused or overridden by the server"
+		"5 undeclared column writes refused or overridden by the server",
+		"The timer counts a new deck, drops it when archived, and counts it again when restored",
+		"Race: A and B start a deck in the same language at once",
+		"Race: A starts a deck while the timer rebuilds the view"
 	]
 }

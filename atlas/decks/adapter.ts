@@ -27,6 +27,7 @@ const at = (over: State = {}): State => ({
 	deck: 'active',
 	card: 'none',
 	counted: 'yes',
+	dirty: 'no',
 	...over,
 })
 
@@ -162,13 +163,13 @@ export default {
 	offSpec: {
 		RefreshAsGuestB: {
 			intent:
-				'Nobody outside the database rebuilds meta_language; only the pg_cron job does (the owner decided to revoke it).',
+				'A guest cannot rebuild meta_language; only the pg_cron job does (the owner decided to revoke it).',
 			as: () => ({ name: 'B', sub: B, anonymous: true }),
 			run: (db) => db(REFRESH),
 		},
 		RefreshAsMemberB: {
 			intent:
-				'Nobody outside the database rebuilds meta_language; only the pg_cron job does (the owner decided to revoke it).',
+				'A signed-in person cannot rebuild meta_language; only the pg_cron job does (the owner decided to revoke it).',
 			as: asB,
 			run: (db) => db(REFRESH),
 		},
@@ -282,7 +283,7 @@ export default {
 				"Open question: whether a deck's language can change. Nothing in the app changes it.",
 			from: at(),
 			consequence:
-				"The deck now belongs to another language, and user_review_session_lang_uid_fkey (on update cascade) moved A's review session with it. A deck with cards cannot move: user_card_lang_uid_fkey has no cascade.",
+				"The deck now belongs to another language, and user_review_session_lang_uid_fkey (on update cascade) moved A's review session with it. A deck with cards cannot move: user_card_lang_uid_fkey has no cascade. The change does not mark meta_language dirty, so it keeps counting A in the old language until some other change does.",
 			async run(step, db) {
 				const session = await step(
 					memberA,
