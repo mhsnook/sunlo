@@ -59,12 +59,22 @@ scripts/db-native.sh apply supabase/migrations/<new>.sql  # does the new migrati
 scripts/db-native.sh psql -c '\d some_table'            # poke around
 ```
 
-It confirms that migrations apply and seeds load. Known limits: `auth.uid()`
-returns NULL (RLS is effectively off, so don't test RLS here), and `reset`
-builds from `base.sql` and applies new migrations on top rather than replaying
-the full history (the plv8 migrations can't run natively; CI still replays
-everything via Docker). Full detail lives in the header of
-`scripts/db-native.sh`.
+It confirms that migrations apply and seeds load. Known limits:
+
+- It connects as `postgres`, a superuser, so RLS does not apply to its own
+  queries. To test a policy, set the JWT claims and switch to the
+  `authenticated` role, as `atlas/README.md` shows in "Reproducing a finding by
+  hand". `auth.uid()` then reads the claim, as it does on Supabase.
+- `reset` builds from `base.sql` and applies new migrations on top, rather
+  than replaying the full history (the plv8 migrations can't run natively; CI
+  still replays everything via Docker).
+
+Full detail lives in the header of `scripts/db-native.sh`.
+
+The `State atlas hammer` CI job also builds its database from `base.sql`. It
+tests a migration's policies only once `base.sql` holds the migration, so a
+pull request that adds a migration without updating `base.sql` passes the
+hammer untested.
 
 ### Updating `base.sql` without Docker
 
