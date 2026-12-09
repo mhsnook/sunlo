@@ -48,7 +48,8 @@ PGVECTOR_VERSION="v0.8.0"      # apt ships 0.6.0; the dump needs halfvec/sparsev
 FAKE_EXTENSIONS="pg_net supabase_vault pg_graphql pgjwt pg_cron pgsodium"
 DB_URL="postgresql://postgres@127.0.0.1:${PGPORT}/${DBNAME}"
 
-PGBIN="$(echo /usr/lib/postgresql/*/bin | tr ' ' '\n' | sort -V | tail -1)"
+# PGBIN picks a version when several are installed; the newest wins otherwise.
+PGBIN="${PGBIN:-$(echo /usr/lib/postgresql/*/bin | tr ' ' '\n' | sort -V | tail -1)}"
 [ -x "${PGBIN}/postgres" ] || { echo "!! Postgres server binaries not found under /usr/lib/postgresql/*/bin"; exit 1; }
 PG_MAJOR="$(basename "$(dirname "${PGBIN}")")"
 EXTDIR="/usr/share/postgresql/${PG_MAJOR}/extension"
