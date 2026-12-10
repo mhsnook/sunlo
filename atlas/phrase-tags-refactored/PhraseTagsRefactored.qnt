@@ -2,9 +2,9 @@
 // a third person, and the phrase_tag row that links the two, if any, with
 // who added it. An admin is a fourth person who is always an admin, so the
 // admin has no variable.
-// Only an admin removes a link, and removing deletes it: a link carries no
-// metadata worth keeping, so there is no removed state and nothing to
-// restore. Adding the tag again is an ordinary insert.
+// An admin, or the person who added a link, removes it, and removing deletes
+// it: a link carries no metadata worth keeping, so there is no removed state
+// and nothing to restore. Adding the tag again is an ordinary insert.
 // Db guards are the database's to enforce. Untested guards are the app's.
 module PhraseTagsRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".
@@ -78,6 +78,17 @@ module PhraseTagsRefactored {
 		s' = { ...s, link: "none" },
 	}
 
+	// The tags dialog lets the person who added a link remove it.
+	action RemoveOwnA = all {
+		s.link == "A",
+		s' = { ...s, link: "none" },
+	}
+
+	action RemoveOwnB = all {
+		s.link == "B",
+		s' = { ...s, link: "none" },
+	}
+
 	action Next = any {
 		SignUpB,
 		AddNewTagA,
@@ -86,6 +97,8 @@ module PhraseTagsRefactored {
 		AddA,
 		AddB,
 		RemoveAdmin,
+		RemoveOwnA,
+		RemoveOwnB,
 	}
 
 	// What we want to be true.
