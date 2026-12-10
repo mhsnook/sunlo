@@ -1,12 +1,15 @@
 // Sunlo comment upvotes, as they should work: B's phrase request, B's
-// comment on it (top level or a reply under another comment of B's), A's
-// and B's upvotes on B's comment, and whether the comment's upvote_count
-// matches its live upvotes. A comment value says where it sits and whether
-// it was removed: "replyGone" is a removed reply.
+// comment on it, A's upvote on B's comment, and whether the comment's
+// upvote_count is right: the other people's upvotes plus the author's one.
 //
-// A removed request is closed: it takes no new comments and no new upvotes
-// on its comments. A removed comment stays removed and shows no thumb,
-// whether it is top level or a reply. An upvote can always be taken back.
+// An upvote is there or not: unvoting deletes the row. The author's upvote
+// is implicit: it counts, but no row is written for it, and the author does
+// not vote or unvote their own comment, so a new comment's count is 1.
+// upvote_count is kept beside the rows because other
+// people's upvotes are private and show only as a count.
+//
+// A removed request takes no new comments or upvotes. A removed comment
+// stays removed and shows no thumb. An upvote can always be taken back.
 //
 // Db guards are enforced by Postgres: row-level security, constraints and
 // triggers. Untested guards exist only in the app's screens.
@@ -16,26 +19,20 @@ module CommentUpvotesRefactored {
 
 	type State = {
 		req: str, // "live" or "deleted"
-		com: str, // "none", "top", "reply", "topGone" or "replyGone"
-		upA: str, // "none", "on" or "off": A's upvote row and its deleted flag
-		upB: str,
-		count: str, // "right" while upvote_count matches the live upvotes, else "wrong"
+		com: str, // "none", "live" or "removed"
+		upA: str, // "none" or "on": A's upvote row
+		count: str, // "right" while upvote_count is the other people's upvote rows plus one, else "wrong"
 		kindA: str, // "guest" or "member"
 	}
 	var s: State
 
-	// The comment values that are not removed.
-	pure val liveComments = Set("top", "reply")
-
 	// ---- What the tables can hold ----
 
 	// comment_upvote_comment_id_fkey: an upvote needs its comment.
-	pure def upvoteNeedsComment(t: State): bool =
-		t.com == "none" implies (t.upA == "none" and t.upB == "none")
+	pure def upvoteNeedsComment(t: State): bool = t.com == "none" implies t.upA == "none"
 	val UpvoteNeedsComment = upvoteNeedsComment(s)
 
-	pure def countNeedsComment(t: State): bool =
-		t.com == "none" implies t.count == "right"
+	pure def countNeedsComment(t: State): bool = t.com == "none" implies t.count == "right"
 	val CountNeedsComment = countNeedsComment(s)
 
 	pure def dbOk(t: State): bool = and {
@@ -60,7 +57,6 @@ module CommentUpvotesRefactored {
 		req: "live",
 		com: "none",
 		upA: "none",
-		upB: "none",
 		count: "right",
 		kindA: "guest",
 	}
@@ -76,78 +72,47 @@ module CommentUpvotesRefactored {
 		s' = { ...s, req: "deleted" },
 	}
 
-	// create_comment_with_phrases inserts the comment and B's own upvote.
+	// create_comment_with_phrases inserts the comment, and no upvote.
 	action CommentB = all {
 		s.com == "none",
 		Db(s.req == "live"), // A removed request takes no new comments.
-		commit({ ...s, com: "top", upB: "on" }),
-	}
-
-	action ReplyB = all {
-		s.com == "none",
-		Db(s.req == "live"), // A removed request takes no new comments.
-		commit({ ...s, com: "reply", upB: "on" }),
+		commit({ ...s, com: "live" }),
 	}
 
 	// blank_removed_comment empties the content; the upvotes stay. There is
 	// no way back.
 	action RemoveCommentB = all {
-		liveComments.contains(s.com),
-		s' = { ...s, com: if (s.com == "top") "topGone" else "replyGone" },
+		s.com == "live",
+		s' = { ...s, com: "removed" },
 	}
 
-	// The thumb on a comment A's client holds no upvote row for: an upsert,
-	// which also revives a removed row the client has not loaded.
 	action UpvoteA = all {
 		Db(s.kindA == "member"), // Guests cannot add public content.
 		Db(s.req == "live"), // A removed request takes no new upvotes.
-		Untested(liveComments.contains(s.com)), // A removed comment shows no thumb, top level or reply.
-		Untested(s.upA == "none"), // The client upserts only when its copy has no row for the comment; otherwise it flips deleted.
+		Db(s.upA == "none"), // comment_upvote_pkey allows one upvote per person and comment.
+		Untested(s.com == "live"), // A removed comment shows no thumb.
 		commit({ ...s, upA: "on" }),
 	}
 
-	action RevoteA = all {
-		s.upA == "off",
-		Db(s.req == "live"), // A removed request takes no new upvotes.
-		Untested(liveComments.contains(s.com)), // A removed comment shows no thumb, top level or reply.
-		s' = { ...s, upA: "on" },
-	}
-
-	action RevoteB = all {
-		s.upB == "off",
-		Db(s.req == "live"), // A removed request takes no new upvotes.
-		Untested(liveComments.contains(s.com)), // A removed comment shows no thumb, top level or reply.
-		s' = { ...s, upB: "on" },
-	}
-
-	// Taking an upvote back is never refused.
+	// Deletes the row. Never refused.
 	action UnvoteA = all {
 		s.upA == "on",
-		s' = { ...s, upA: "off" },
-	}
-
-	action UnvoteB = all {
-		s.upB == "on",
-		s' = { ...s, upB: "off" },
+		s' = { ...s, upA: "none" },
 	}
 
 	action Next = any {
 		SignUpA,
 		DeleteRequestB,
 		CommentB,
-		ReplyB,
 		RemoveCommentB,
 		UpvoteA,
 		UnvoteA,
-		RevoteA,
-		UnvoteB,
-		RevoteB,
 	}
 
 	// ---- What we want to be true ----
 
-	// upvote_count stays in step (checked Ideal item, docs/state-machines.md
-	// section 9).
+	// upvote_count is the other people's upvotes plus the author's implicit
+	// one (section 9).
 	val CountIsRight = s.count == "right"
 
 	// A guest has never upvoted (docs/database.md: anonymous users write their

@@ -1,30 +1,28 @@
 // Sunlo message tags, as they should work: one message_tag, one message,
-// and the message_tag_link rows that join them. The message is a request's
-// message; only admins write these tables, from the admin messages pages
-// and the admin request page. gone says whether a removed link exists.
+// and the message_tag_link row that joins them, if any. The message is a
+// request's message; only admins write these tables, from the admin
+// messages pages and the admin request page.
 //
-// A removed link is restored, not added again as a new row, so a message
-// and a tag have at most one link row. An archived tag takes no new or
-// restored links; a link to it can still be removed.
+// Removing a link deletes it: a link carries no metadata worth keeping, so
+// there is no removed state and nothing to restore. Tagging the message
+// again is an ordinary insert. An archived tag takes no new link; a link to
+// it can still be removed.
 //
 // Db guards are enforced by Postgres: row-level security and constraints.
-// Untested guards exist only in the app's screens.
 module MessageTagsRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".
 	const Off: Set[str]
 
 	type State = {
 		tag: str, // "none", "live" or "archived"
-		live: str, // "yes" while a live link joins the message and the tag
-		gone: str, // "yes" while a removed link exists
+		link: str, // "yes" while a link joins the message and the tag
 	}
 	var s: State
 
 	// ---- What the tables can hold ----
 
 	// message_tag_link_tag_slug_fkey: a link needs its tag.
-	pure def linkNeedsTag(t: State): bool =
-		t.tag == "none" implies (t.live == "no" and t.gone == "no")
+	pure def linkNeedsTag(t: State): bool = t.tag == "none" implies t.link == "no"
 	val LinkNeedsTag = linkNeedsTag(s)
 
 	pure def dbOk(t: State): bool = linkNeedsTag(t)
@@ -42,7 +40,7 @@ module MessageTagsRefactored {
 
 	// ---- Actions, all by the admin ----
 
-	action Init = s' = { tag: "none", live: "no", gone: "no" }
+	action Init = s' = { tag: "none", link: "no" }
 
 	action CreateTagAdmin = all {
 		Db(s.tag == "none"), // message_tag_pkey allows one tag per slug.
@@ -59,26 +57,16 @@ module MessageTagsRefactored {
 		s' = { ...s, tag: "live" },
 	}
 
-	// A new link row, for a pair that has never had one.
 	action AttachAdmin = all {
 		Db(s.tag == "live"), // An archived message_tag cannot be linked.
-		Db(s.live == "no"), // message_tag_link_message_id_tag_slug_live_idx allows one live link per message and tag.
-		Untested(s.gone == "no"), // A removed link is restored, not added again as a new row.
-		commit({ ...s, live: "yes" }),
+		Db(s.link == "no"), // A unique index allows one link per message and tag.
+		commit({ ...s, link: "yes" }),
 	}
 
-	// The removed link comes back.
-	action RestoreLinkAdmin = all {
-		s.gone == "yes",
-		Db(s.tag == "live"), // An archived message_tag cannot be linked.
-		Db(s.live == "no"), // message_tag_link_message_id_tag_slug_live_idx allows one live link per message and tag.
-		commit({ ...s, live: "yes", gone: "no" }),
-	}
-
-	// Flag the live link deleted, whether or not its tag is archived.
+	// Deletes the link, whether or not its tag is archived.
 	action DetachAdmin = all {
-		s.live == "yes",
-		s' = { ...s, live: "no", gone: "yes" },
+		s.link == "yes",
+		s' = { ...s, link: "no" },
 	}
 
 	action Next = any {
@@ -86,12 +74,6 @@ module MessageTagsRefactored {
 		ArchiveTagAdmin,
 		RestoreTagAdmin,
 		AttachAdmin,
-		RestoreLinkAdmin,
 		DetachAdmin,
 	}
-
-	// ---- What we want to be true ----
-
-	// A message and a tag have at most one link row (answer 22).
-	val OneRowPerPair = not(s.live == "yes" and s.gone == "yes")
 }
