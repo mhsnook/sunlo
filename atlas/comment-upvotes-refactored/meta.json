@@ -1,0 +1,77 @@
+{
+	"module": "CommentUpvotesRefactored",
+	"title": "Comment upvotes, refactored: closed with the request, no thumb on a removed comment",
+	"label": "comment upvotes (refactored)",
+	"source": "The intended design, checked against what Sunlo's database does today",
+	"replaces": "comment-upvotes",
+	"init": {
+		"req": "live",
+		"com": "none",
+		"upA": "none",
+		"upB": "none",
+		"count": "right",
+		"kindA": "guest"
+	},
+	"dims": [
+		{
+			"name": "req",
+			"values": ["live", "deleted"],
+			"about": "B's phrase_request and its deleted flag"
+		},
+		{
+			"name": "com",
+			"values": ["none", "top", "reply", "topGone", "replyGone"],
+			"about": "B's request_comment on it: top level or a reply under B's other comment, and whether it was removed"
+		},
+		{
+			"name": "upA",
+			"values": ["none", "on", "off"],
+			"about": "A's comment_upvote row on B's comment: none, live, or deleted"
+		},
+		{
+			"name": "upB",
+			"values": ["none", "on", "off"],
+			"about": "B's own comment_upvote row on the comment"
+		},
+		{
+			"name": "count",
+			"values": ["right", "wrong"],
+			"about": "does the comment's upvote_count equal its live upvotes"
+		},
+		{
+			"name": "kindA",
+			"values": ["guest", "member"],
+			"about": "is A an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [
+		{
+			"name": "UpvoteNeedsComment",
+			"sql": "comment_upvote_comment_id_fkey",
+			"says": "An upvote needs its comment."
+		},
+		{
+			"name": "CountNeedsComment",
+			"sql": "request_comment.upvote_count lives on the comment row",
+			"says": "With no comment there is no count to be wrong."
+		}
+	],
+	"invariants": [
+		{
+			"name": "CountIsRight",
+			"says": "upvote_count stays in step. A checked Ideal item in docs/state-machines.md, section 9."
+		},
+		{
+			"name": "GuestsStaySilent",
+			"says": "A guest has never upvoted. docs/database.md: anonymous users write their own user_ tables and nothing else."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "upA",
+		"y": "upB",
+		"z": "com",
+		"w": "count"
+	},
+	"note": "How it should work. A removed request is closed: the database refuses new comments on it and new upvotes, or upvotes turned back on, on its comments (section 8, 'A deleted request takes no new comments or upvotes'). That holds for the request's owner too, who today still gets the page. A removed comment stays removed (answer 17): RestoreCommentB is off-spec. A removed comment shows no thumb, top level or reply; today a removed reply still shows one. That is left to the app, because it restricts what a person does and protects no one; whether the database should refuse it is a question. Taking an upvote back is never refused, so UnvoteA and UnvoteB carry no guard. Rules every redesign states the same way: no update changes id or created_at (answer 13), held by guard_soft_delete_only on comment_upvote; created_at is never later than server time (answer 29). Two probes try each on comment_upvote. No row here references a phrase, so the archived-phrase rule (answer 11) does not arise. Hard deletes stay off-spec (EraseVoteA), as does setting upvote_count by hand (SetCountB). The adapter is the current one; only the off-spec list and the probes differ. Left out, as in comment-upvotes: notifications, the comment's content and links, A as author. Run against a local Postgres 16 with Sunlo's schema and seeds."
+}

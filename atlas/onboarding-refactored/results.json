@@ -1,0 +1,70 @@
+{
+	"feature": "onboarding-refactored",
+	"title": "Profile onboarding, refactored: the flag is a nudge, the profile row is the server's",
+	"model": "f377bf3f7b07f528f1876443cd2267e93b32eaa4",
+	"states": {
+		"total": 6,
+		"ok": 3,
+		"bad": 0,
+		"untested": 1,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 0,
+		"db": 0,
+		"breach": 2
+	},
+	"invariants": [
+		{
+			"name": "ProfileStays",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 2
+		}
+	],
+	"database": {
+		"attempts": 18,
+		"matchSpec": 18,
+		"unnamedActions": 3,
+		"columnWrites": 3,
+		"probes": 4,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "DismissA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseProfileA: Nothing deletes a profile: the delete cascades to other people’s rows (docs/database.md, never hard delete)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RecreateProfileA: Only handle_new_user creates a profile (migration 20260520120000)."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_profile: created_at on update, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "A guest picks a username by re-creating the profile"
+		},
+		{
+			"kind": "probe",
+			"title": "A deletes their own profile, and what goes with it"
+		},
+		{
+			"kind": "probe",
+			"title": "Change when a profile was created"
+		},
+		{
+			"kind": "probe",
+			"title": "A profile updated in the future"
+		}
+	],
+	"held": [
+		"Nobody changes another person's profile.",
+		"1 undeclared column write refused or overridden by the server"
+	]
+}
