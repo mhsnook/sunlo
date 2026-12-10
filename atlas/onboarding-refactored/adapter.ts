@@ -4,10 +4,13 @@ import current from '../onboarding/adapter.ts'
 const A = 'd4e5f6a7-b8c9-4d0e-a1f2-b3c4d5e6f7a8'
 const memberA: Actor = { name: 'A', sub: A }
 
-// The same database and the same statements as the current design. Setting
-// the flag back is an action here, so it moves out of the off-spec list.
+// The same database and the same statements as the current design: the
+// flag is still a key in flags, since the column does not exist yet.
+// Setting the flag back is an action here, so it moves out of the off-spec
+// list. A guest re-creating the profile to pick a username is the off-spec
+// delete and insert below, so its probe is dropped.
 const { ReflagA, ...offSpec } = current.offSpec
-const [reinsert, erase] = current.probes ?? []
+const [, erase] = current.probes ?? []
 
 export default {
 	...current,
@@ -20,20 +23,15 @@ export default {
 		EraseProfileA: {
 			...offSpec.EraseProfileA,
 			intent:
-				'Nothing deletes a profile: the delete cascades to other people’s rows (docs/database.md, never hard delete).',
+				'A person reads and updates their own profile row and never deletes it: the delete cascades to other people’s rows.',
 		},
 		RecreateProfileA: {
 			...offSpec.RecreateProfileA,
 			intent:
-				'Only handle_new_user creates a profile (migration 20260520120000).',
+				'A person never inserts a profile row: handle_new_user is the only creator. A guest who deleted the row could otherwise insert it again with a username and a photo, past guard_anonymous_profile.',
 		},
 	},
 	probes: [
-		{
-			...reinsert,
-			intent:
-				'A guest cannot choose a username or a photo, by any path: both show on public_profile (docs/database.md, Anonymous users).',
-		},
 		erase,
 		{
 			name: 'Change when a profile was created',

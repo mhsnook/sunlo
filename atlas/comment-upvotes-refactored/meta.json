@@ -1,6 +1,6 @@
 {
 	"module": "CommentUpvotesRefactored",
-	"title": "Comment upvotes, refactored: closed with the request, no thumb on a removed comment",
+	"title": "Comment upvotes, refactored: an upvote is there or not, the author’s is implicit, closed with the request",
 	"label": "comment upvotes (refactored)",
 	"source": "The intended design, checked against what Sunlo's database does today",
 	"replaces": "comment-upvotes",
@@ -8,7 +8,6 @@
 		"req": "live",
 		"com": "none",
 		"upA": "none",
-		"upB": "none",
 		"count": "right",
 		"kindA": "guest"
 	},
@@ -20,23 +19,18 @@
 		},
 		{
 			"name": "com",
-			"values": ["none", "top", "reply", "topGone", "replyGone"],
-			"about": "B's request_comment on it: top level or a reply under B's other comment, and whether it was removed"
+			"values": ["none", "live", "removed"],
+			"about": "B's request_comment on it, and whether it was removed"
 		},
 		{
 			"name": "upA",
-			"values": ["none", "on", "off"],
-			"about": "A's comment_upvote row on B's comment: none, live, or deleted"
-		},
-		{
-			"name": "upB",
-			"values": ["none", "on", "off"],
-			"about": "B's own comment_upvote row on the comment"
+			"values": ["none", "on"],
+			"about": "A's comment_upvote row on B's comment; a row marked deleted today reads as none"
 		},
 		{
 			"name": "count",
 			"values": ["right", "wrong"],
-			"about": "does the comment's upvote_count equal its live upvotes"
+			"about": "does the comment's upvote_count equal its upvote rows by people other than the author"
 		},
 		{
 			"name": "kindA",
@@ -69,9 +63,9 @@
 	"guards": {},
 	"view": {
 		"x": "upA",
-		"y": "upB",
-		"z": "com",
+		"y": "com",
+		"z": "req",
 		"w": "count"
 	},
-	"note": "How it should work. A removed request is closed: the database refuses new comments on it and new upvotes, or upvotes turned back on, on its comments (section 8, 'A deleted request takes no new comments or upvotes'). That holds for the request's owner too, who today still gets the page. A removed comment stays removed (answer 17): RestoreCommentB is off-spec. A removed comment shows no thumb, top level or reply; today a removed reply still shows one. That is left to the app, because it restricts what a person does and protects no one; whether the database should refuse it is a question. Taking an upvote back is never refused, so UnvoteA and UnvoteB carry no guard. Rules every redesign states the same way: no update changes id or created_at (answer 13), held by guard_soft_delete_only on comment_upvote; created_at is never later than server time (answer 29). Two probes try each on comment_upvote. No row here references a phrase, so the archived-phrase rule (answer 11) does not arise. Hard deletes stay off-spec (EraseVoteA), as does setting upvote_count by hand (SetCountB). The adapter is the current one; only the off-spec list and the probes differ. Left out, as in comment-upvotes: notifications, the comment's content and links, A as author. Run against a local Postgres 16 with Sunlo's schema and seeds."
+	"note": "How it should work. An upvote is there or not: unvoting deletes the row. An upvote carries no metadata worth keeping, so this is a deliberate exception to the soft-delete convention of docs/database.md, as for tag links; request and playlist upvotes are to follow it. There is nothing to restore, voting again is an ordinary insert, and one upvote per person and comment is the primary key. The author's upvote is implicit: create_comment_with_phrases writes no upvote row for the author, and the author does not vote or unvote their own comment (VoteOwnB is off-spec). upvote_count counts the other people's upvotes, so it starts at zero; whether the screen adds one for the author is left to the app, and is a question. upvote_count is a copy of the rows, kept in step by a trigger, and that is deliberate: other people's upvote rows are private and show only as a count. CountIsRight checks the copy, and SetCountB, an owner setting it by hand, stays off-spec. A removed request is closed: the database refuses new comments on it and new upvotes on its comments (section 8). A removed comment stays removed (answer 17) and shows no thumb, whether it is top level or a reply; that is left to the app, so the model no longer tells the two places apart. Taking an upvote back is never refused. Rules every redesign states the same way: no update changes id or created_at (answer 13); created_at is never later than server time (answer 29). Nobody updates an upvote at all, so the column probe declares nothing on update. No row here references a phrase, so the archived-phrase rule (answer 11) does not arise. The adapter stages through the current one and reads a row marked deleted as absent. Left out, as in comment-upvotes: notifications, the comment's content and links, A as author. Run against a local Postgres 16 with Sunlo's schema and seeds."
 }

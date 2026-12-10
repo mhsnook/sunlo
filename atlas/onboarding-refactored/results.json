@@ -1,7 +1,7 @@
 {
 	"feature": "onboarding-refactored",
-	"title": "Profile onboarding, refactored: the flag is a nudge, the profile row is the server's",
-	"model": "f377bf3f7b07f528f1876443cd2267e93b32eaa4",
+	"title": "Profile onboarding, refactored: the flag is a nudge in its own column, the profile row is the server's",
+	"model": "daaca5a90e042b708c4207f95b65139afb7c8e55",
 	"states": {
 		"total": 6,
 		"ok": 3,
@@ -26,7 +26,7 @@
 		"matchSpec": 18,
 		"unnamedActions": 3,
 		"columnWrites": 3,
-		"probes": 4,
+		"probes": 3,
 		"races": 0
 	},
 	"findings": [
@@ -36,19 +36,15 @@
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "EraseProfileA: Nothing deletes a profile: the delete cascades to other people’s rows (docs/database.md, never hard delete)."
+			"title": "EraseProfileA: A person reads and updates their own profile row and never deletes it: the delete cascades to other people’s rows."
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "RecreateProfileA: Only handle_new_user creates a profile (migration 20260520120000)."
+			"title": "RecreateProfileA: A person never inserts a profile row: handle_new_user is the only creator. A guest who deleted the row could otherwise insert it again with a username and a photo, past guard_anonymous_profile."
 		},
 		{
 			"kind": "undeclared write",
 			"title": "user_profile: created_at on update, the whole row on delete"
-		},
-		{
-			"kind": "probe",
-			"title": "A guest picks a username by re-creating the profile"
 		},
 		{
 			"kind": "probe",

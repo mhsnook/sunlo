@@ -1,53 +1,41 @@
 {
 	"feature": "review-session-refactored",
-	"title": "Review session, refactored: one device at a time, a stage on every milestone, a wall for an archived deck",
-	"model": "34ad77d3d9e2e575b6b5fbc7c116f5b4d43d76b9",
+	"title": "Review session, refactored: a forward-only stage on the session row, one review per card, closed when the deck is archived",
+	"model": "d0edda763be21ad0a958f3ccf6a58dd59f528b15",
 	"states": {
-		"total": 2016,
-		"ok": 34,
+		"total": 1008,
+		"ok": 20,
 		"bad": 0,
-		"untested": 216,
-		"tested": 12,
+		"untested": 50,
+		"tested": 4,
 		"dbwall": 0,
-		"nopath": 12,
-		"db": 1434,
-		"breach": 308
+		"nopath": 0,
+		"db": 670,
+		"breach": 264
 	},
 	"invariants": [
 		{
-			"name": "StartsWithStart",
-			"holds": true,
-			"reliesOn": "an untested app guard",
-			"brokenOnDatabase": 272
-		},
-		{
 			"name": "StageNeverBack",
 			"holds": true,
-			"reliesOn": "an untested app guard",
-			"brokenOnDatabase": 368
+			"reliesOn": "the database",
+			"brokenOnDatabase": 168
 		},
 		{
 			"name": "NoReviewAfterDone",
 			"holds": true,
-			"reliesOn": "an untested app guard",
-			"brokenOnDatabase": 64
-		},
-		{
-			"name": "CompletesWhenDone",
-			"holds": true,
-			"reliesOn": "an untested app guard",
-			"brokenOnDatabase": 64
+			"reliesOn": "the database",
+			"brokenOnDatabase": 48
 		},
 		{
 			"name": "ManifestWrittenOnce",
 			"holds": true,
 			"reliesOn": "no action being able to break it",
-			"brokenOnDatabase": 284
+			"brokenOnDatabase": 168
 		}
 	],
 	"database": {
-		"attempts": 9312,
-		"matchSpec": 9312,
+		"attempts": 4830,
+		"matchSpec": 3566,
 		"unnamedActions": 9,
 		"columnWrites": 13,
 		"probes": 6,
@@ -55,8 +43,16 @@
 	},
 	"findings": [
 		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: ReReviewAgainA, ScoreAgainA, ScoreGoodA, BeginA, GoBackA, SkipGoBackA, ReReviewGoodA, AgainRoundA"
+		},
+		{
+			"kind": "disagreement",
+			"title": "The database and the spec disagree on the result: ArchiveDeckA"
+		},
+		{
 			"kind": "app-only wall",
-			"title": "StartA, ReReviewGoodA, ScoreGoodA, ReReviewAgainA, ScoreAgainA, BeginA, GoBackA, SkipGoBackA, AgainRoundA, FinishA, SkipAgainRoundA, LogStartA, CorrectToAgainA, CorrectToGoodA: stopped only by the app"
+			"title": "StartA, ReReviewGoodA, ScoreGoodA, ScoreAgainA, GoBackA, SkipGoBackA, AgainRoundA, FinishA, SkipAgainRoundA, CorrectToAgainA, CorrectToGoodA: stopped only by the app"
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -64,11 +60,11 @@
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "MoveSessionA: The session row is written once: docs/database.md lists user_review_session as an append-only table, and section 2 says the row is meant to be written once."
+			"title": "MoveSessionA: A session’s person, language and day are fixed: only its stage changes."
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "NullStageA: A new milestone carries a stage (answer 4)."
+			"title": "NullStageA: The stage is a column on the session row and is never null (answer 4). Today a null milestone breaks the order."
 		},
 		{
 			"kind": "undeclared write",
@@ -104,7 +100,7 @@
 		}
 	],
 	"held": [
-		"Users mark rows deleted or archived, never hard delete (docs/database.md); the milestone log is append-only (section 2).",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md); the milestone log is append-only.",
 		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
 		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
 		"Nobody starts a session in another person's name.",
