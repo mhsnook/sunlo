@@ -5,7 +5,8 @@
 // on #914. Every guard is the database's to enforce. Anyone may add a phrase
 // to a playlist. Its owner may remove any phrase on it, and whoever added a
 // phrase may remove that one. A removed playlist is closed to new phrases
-// and upvotes, and nobody restores it.
+// and upvotes. The app offers no way to restore one; that is not a
+// database rule.
 //
 // Removing a phrase link or taking back an upvote deletes the row, so a
 // re-added phrase loses its place and its link and goes to the end. There
@@ -77,8 +78,7 @@ module PlaylistsRefactored {
 	}
 
 	action DeleteA = all {
-		s.pl != "none",
-		Db(s.pl == "live"), // A removed playlist stays removed.
+		s.pl == "live",
 		s' = { ...s, pl: "deleted" },
 	}
 

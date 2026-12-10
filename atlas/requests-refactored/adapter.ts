@@ -41,6 +41,8 @@ const {
 	EraseUpvoteB: _eraseUpvote,
 	DetachByA: _detach,
 	UnvoteForA: _unvote,
+	// The app offers no restore; whether the database also refuses one is not a rule here.
+	RestoreRequestA: _restoreParent,
 	...offSpec
 } = current.offSpec!
 const [requestTable, , commentTable] = tables({ deleted: false })

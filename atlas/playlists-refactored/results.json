@@ -1,7 +1,7 @@
 {
 	"feature": "playlists-refactored",
 	"title": "Playlists, refactored: open to others' phrases, closed when removed, links and upvotes deleted",
-	"model": "66a1589b93e2b20167191dd071893be9951381e0",
+	"model": "b0850c0431f0693a45d62d1a2146e73101201465",
 	"states": {
 		"total": 144,
 		"ok": 34,

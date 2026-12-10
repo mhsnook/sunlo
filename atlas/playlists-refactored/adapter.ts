@@ -55,6 +55,8 @@ const {
 	EraseLinkA: _eraseLink,
 	EraseUpvoteB: _eraseUpvote,
 	UnvoteForA: _unvote,
+	// The app offers no restore; whether the database also refuses one is not a rule here.
+	RestorePlaylistA: _restoreParent,
 	...offSpec
 } = current.offSpec!
 const [playlistTable] = tables({ deleted: false })

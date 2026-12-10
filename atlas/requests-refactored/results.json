@@ -1,7 +1,7 @@
 {
 	"feature": "requests-refactored",
 	"title": "Phrase requests, refactored: closed when removed, comments stay removed, links and upvotes deleted",
-	"model": "743acf1e5859e022c4a5e2663fb78c7ad247ea5c",
+	"model": "d1f00683b0a807e4e220b76ee66fad294d7b415d",
 	"states": {
 		"total": 288,
 		"ok": 38,

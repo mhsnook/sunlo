@@ -75,8 +75,7 @@ module RequestsRefactored {
 	}
 
 	action DeleteRequestA = all {
-		s.req != "none",
-		Db(s.req == "live"), // A removed request can no longer be changed by its owner.
+		s.req == "live",
 		s' = { ...s, req: "deleted" },
 	}
 
