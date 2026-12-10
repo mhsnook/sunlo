@@ -13,8 +13,11 @@
 # baseline (roles, auth schema, stub extensions) that `base.sql` and the seeds
 # assume. See `supabase/dev-native/bootstrap.sql` and `.../extensions/README.md`.
 #
-# What it is NOT: real auth. `auth.uid()` returns NULL, so RLS is effectively off.
-# Use CI (Docker) or a real Supabase project to test RLS/auth behaviour.
+# What it is NOT: real auth. There is no GoTrue or PostgREST. This script connects
+# as `postgres`, a superuser, so RLS does not apply to it. A session that sets
+# `request.jwt.claim.sub` and `request.jwt.claims` and switches to the
+# `authenticated` role gets real RLS: `auth.uid()` reads the claim. The state
+# atlas tests RLS this way (atlas/README.md, "Reproducing a finding by hand").
 #
 # Usage
 # -----
