@@ -566,6 +566,13 @@ LanguagesKnownField (used on /profile and /getting-started).
 | `onboarding-nudge-dismiss` | data-testid | `components/navs/onboarding-nudge.tsx`          | Dismisses the nudge, clearing the `needs-onboarding` flag     |
 | `update-profile-form`      | data-testid | `routes/_user/profile/-update-profile-form.tsx` | Form on /profile (scope `username-input` / `submit-button`)   |
 
+## Profile picture (`/profile`)
+
+| Selector              | Attribute   | Component/Location                              | Description                                              |
+| --------------------- | ----------- | ----------------------------------------------- | -------------------------------------------------------- |
+| `profile-avatar`      | data-testid | `routes/_user/profile/-avatar-section.tsx`      | The saved picture in the page header; absent without one |
+| `avatar-upload-input` | data-testid | `routes/_user/profile/-avatar-editor-field.tsx` | File input of the edit-profile form; set its files       |
+
 ## Login credentials (`/profile`)
 
 | Selector               | Attribute   | Component/Location                         | Description                                                      |
