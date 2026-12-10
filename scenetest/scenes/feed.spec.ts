@@ -57,11 +57,6 @@ test('feed shows new requests, playlists and phrases newest-first', async ({
 			.throwOnError()
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/feed`)
 			.up()
 			.see('deck-feed-page')
@@ -99,11 +94,6 @@ test('a request created through the UI appears in the feed', async ({
 
 	try {
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/requests/new`)
 			.up()
 			.see('new-request-form')
@@ -177,11 +167,6 @@ test('the popular feed tab sorts items by popularity descending', async ({
 			.throwOnError()
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/feed`)
 			.up()
 			.see('deck-feed-page')
@@ -271,11 +256,6 @@ test('a request-linked phrase is folded into the request, not shown standalone',
 		linkId = link!.id
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/feed`)
 			.up()
 			.see('deck-feed-page')
@@ -363,11 +343,6 @@ test('playlist phrases are folded into the playlist activity', async ({
 		}
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/feed`)
 			.up()
 			.see('deck-feed-page')
@@ -422,11 +397,6 @@ test('the feed loads more items on demand', async ({ actor, team }) => {
 		await supabase.from('phrase_request').insert(rows).throwOnError()
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/feed`)
 			.up()
 			.see('deck-feed-page')

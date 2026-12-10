@@ -4,7 +4,6 @@ cleanup: supabase.from('phrase_request').delete().eq('requester_uid', '[learner.
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/new
 - up
 - see new-request-form
@@ -20,7 +19,6 @@ cleanup: supabase.from('phrase_request').upsert({ id: '[team.partial_crud_reques
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_crud_request]
 - up
 - see request-detail-page
@@ -39,7 +37,6 @@ cleanup: supabase.from('phrase_request').upsert({ id: '[team.partial_crud_reques
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/contributions
 - up
 - see contributions-page
@@ -65,7 +62,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_request_for_upvote]
 - up
 - see request-detail-page
@@ -80,7 +76,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_crud_request]
 - up
 - see request-detail-page

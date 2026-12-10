@@ -12,7 +12,6 @@ visitor:
 learner:
 
 - waitFor visitor-watching
-- login
 - openTo /learn
 - see deck-tile-[team.lang_full]
 - up
@@ -44,7 +43,6 @@ cleanup: supabase.from('user_deck').update({ daily_review_goal: 15 }).eq('uid', 
 
 learner:
 
-- login
 - go-to-deck
 - go-to-deck-settings
 - see review-goal-options
@@ -64,7 +62,6 @@ cleanup: supabase.from('user_deck').update({ learning_goal: 'moving' }).eq('uid'
 
 learner:
 
-- login
 - go-to-deck
 - go-to-deck-settings
 - see learning-goal-options
@@ -78,7 +75,6 @@ cleanup: supabase.from('user_deck').update({ archived: false }).eq('uid', '[lear
 
 learner:
 
-- login
 - go-to-deck
 - go-to-deck-settings
 - click archive-deck-button

@@ -2,7 +2,6 @@
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/playlists
 - up
 - see playlist-list
@@ -12,7 +11,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/playlists
 - up
 - see playlist-list
@@ -22,7 +20,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/playlists
 - up
 - click playlist-item [team.partial_featured_playlist]
@@ -36,7 +33,6 @@ cleanup: supabase.from('phrase_playlist').delete().eq('uid', '[learner.key]').eq
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/playlists/new
 - up
 - scope new-playlist-form
@@ -58,7 +54,6 @@ cleanup: supabase.from('phrase_playlist').delete().eq('uid', '[learner.key]').eq
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/playlists/new
 - up
 - scope new-playlist-form
@@ -80,7 +75,6 @@ cleanup: supabase.from('phrase_playlist_upvote').delete().eq('uid', '[learner2.k
 
 learner2:
 
-- login
 - openTo /learn/[team.lang_partial]/playlists
 - up
 - see playlist-list

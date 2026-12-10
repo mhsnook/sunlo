@@ -11,7 +11,6 @@ cleanup: supabase.from('phrase_playlist').update({ title: '[team.full_playlist_f
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/playlists/[team.full_playlist_for_edits]
 - up
 - see playlist-detail-page

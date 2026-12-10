@@ -2,7 +2,6 @@
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/bulk-add
 - up
 - see bulk-add-page
@@ -21,7 +20,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/bulk-add
 - up
 - typeInto inline-phrase-input 'discarded draft'
@@ -39,7 +37,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/bulk-add
 - up
 - typeInto inline-phrase-input 'pehla vakya'
@@ -57,7 +54,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/bulk-add
 - up
 - typeInto inline-phrase-input 'button vakya'
@@ -71,7 +67,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/bulk-add
 - up
 - typeInto inline-phrase-input 'rakhne wala'
@@ -90,7 +85,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/bulk-add
 - up
 - typeInto inline-phrase-input 'ek'
@@ -109,7 +103,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/bulk-add
 - up
 - typeInto inline-phrase-input 'galt vakya'
@@ -132,7 +125,6 @@ cleanup: supabase.from('phrase').delete().eq('added_by', '[learner.key]').in('te
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/bulk-add
 - up
 - typeInto inline-phrase-input 'Bulk scene phrase alpha'

@@ -91,6 +91,7 @@ pnpm lint               # oxlint, then eslint
 pnpm format             # oxfmt for TS/JS/CSS/MD/JSON; prettier only for SQL
 pnpm test:unit          # vitest unit tests (no dev server or supabase needed)
 pnpm scene [file]       # run scenetest specs (needs dev server + supabase running)
+pnpm scene:ci           # every scene, one process per team; builds and serves the app if none runs
 
 pnpm run migrate        # create migration from local changes
 pnpm run types          # regenerate supabase TS types

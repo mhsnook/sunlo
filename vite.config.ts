@@ -42,10 +42,7 @@ function withPreviewBindings(flueConfig: (config: WorkerConfig) => void) {
 }
 
 // The Worker: Flue's agents, and worker/ for the app's own routes.
-function workerPlugins(
-	command: 'serve' | 'build',
-	appEnv: Record<string, string>
-) {
+function workerPlugins(localSupabase: boolean, appEnv: Record<string, string>) {
 	const fluePlugin = flue({ providers: ['cloudflare'] })
 	const workerConfig = withPreviewBindings(flueWorkerConfig())
 	return [
@@ -54,8 +51,9 @@ function workerPlugins(
 			config: (config) => {
 				workerConfig(config)
 				// The dev Worker checks tokens against the Supabase project the dev
-				// app signs in to, not the production one in wrangler.jsonc.
-				if (command === 'serve')
+				// app signs in to, not the production one in wrangler.jsonc. So
+				// does a `--mode test` build, which scenetest runs against.
+				if (localSupabase)
 					config.vars = {
 						...config.vars,
 						SUPABASE_URL: appEnv.VITE_SUPABASE_URL,
@@ -94,7 +92,9 @@ export default defineConfig(({ command, mode }) => {
 	const appEnv = loadEnv(mode, process.cwd(), 'VITE_')
 	return {
 		plugins: [
-			...(isVitest ? [] : workerPlugins(command, appEnv)),
+			...(isVitest
+				? []
+				: workerPlugins(command === 'serve' || mode === 'test', appEnv)),
 			versionFile,
 			scenetest(),
 			tailwindcss(),
@@ -209,6 +209,7 @@ export default defineConfig(({ command, mode }) => {
 				'worker/**/*.test.ts',
 				'packages/**/*.test.ts',
 				'.github/ci/**/*.test.mjs',
+				'scenetest/support/**/*.test.mjs',
 			],
 		},
 	}

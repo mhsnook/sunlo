@@ -2,7 +2,7 @@
 
 cleanup: supabase.from('user_profile').update({ username: null, languages_known: [], flags: { 'needs-onboarding': true } }).eq('uid', '[new-user.key]')
 
-new-user:
+signed-out-new-user:
 
 - login
 - seeToast toast-success
@@ -30,7 +30,6 @@ new-user:
 
 new-user:
 
-- login
 - openTo /welcome
 - up
 - see intro-message-section

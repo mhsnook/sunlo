@@ -12,6 +12,16 @@ describe('isInert', () => {
 		expect(isInert('LICENSE')).toBe(true)
 	})
 
+	it('treats the state atlas and its package as inert', () => {
+		expect(isInert('atlas/friends/friends.qnt')).toBe(true)
+		expect(isInert('atlas/README.md')).toBe(true)
+		expect(isInert('packages/state-atlas/lib/hammer.ts')).toBe(true)
+	})
+
+	it('does not treat the shared package as inert', () => {
+		expect(isInert('packages/shared/index.ts')).toBe(false)
+	})
+
 	it('does not treat a scene spec as prose, though it is markdown', () => {
 		expect(isInert('scenetest/scenes/review.spec.md')).toBe(false)
 		expect(isInert('scenetest/TEST_IDS.md')).toBe(false)
@@ -31,6 +41,18 @@ describe('decide', () => {
 
 	it('runs when one live path rides along with the prose', () => {
 		expect(run(['docs/database.md', 'src/lib/utils.ts'])).toBe('run')
+	})
+
+	it('skips a pull request that changes only the state atlas', () => {
+		expect(
+			run(['atlas/cards/results.json', 'packages/state-atlas/lib/fold.ts'])
+		).toBe('skip')
+	})
+
+	it('runs when an atlas change brings a migration with it', () => {
+		expect(
+			run(['atlas/cards/cards.qnt', 'supabase/migrations/20261204120000_x.sql'])
+		).toBe('run')
 	})
 
 	it('runs for code, migrations, lockfiles and workflows', () => {

@@ -8,7 +8,6 @@ cleanup: supabase.from('admin_user').delete().eq('uid', '[learner.key]')
 
 learner:
 
-- login
 - openTo /admin/messages
 - up
 - see admin-messages-page
@@ -21,7 +20,6 @@ learner:
 
 friend:
 
-- login
 - openTo /admin/messages
 - up
 - see admin-messages-page
@@ -34,7 +32,6 @@ cleanup: supabase.from('admin_user').delete().eq('uid', '[learner.key]')
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/requests/[team.full_request_for_comments]
 - up
 - see request-detail-page
@@ -48,7 +45,6 @@ learner:
 
 friend:
 
-- login
 - openTo /learn/[team.lang_full]/requests/[team.full_request_for_comments]
 - up
 - see request-detail-page
@@ -61,7 +57,6 @@ cleanup: supabase.from('admin_user').delete().eq('uid', '[learner.key]')
 
 learner:
 
-- login
 - openTo /admin/messages
 - up
 - see admin-messages-page
@@ -78,7 +73,6 @@ cleanup: supabase.from('admin_user').delete().eq('uid', '[learner.key]')
 
 learner:
 
-- login
 - openTo /admin/[team.lang_full]/requests
 - up
 - see appnav-messages

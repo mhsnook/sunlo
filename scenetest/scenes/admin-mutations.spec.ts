@@ -57,11 +57,6 @@ test('admin edits a request prompt', async ({ actor, team }) => {
 		messageId = request!.message_id ?? null
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/admin/${lang}/requests/${requestId}`)
 			.up()
 			.see('admin-request-detail')
@@ -113,11 +108,6 @@ test('admin archives a request', async ({ actor, team }) => {
 		messageId = request!.message_id ?? null
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/admin/${lang}/requests/${requestId}`)
 			.up()
 			.see('admin-request-detail')
@@ -154,11 +144,6 @@ test('admin bulk-adds messages', async ({ actor, team }) => {
 			.throwOnError()
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo('/admin/messages')
 			.up()
 			.see('admin-messages-page')

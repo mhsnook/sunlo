@@ -4,7 +4,6 @@ cleanup: supabase.from('user_deck').update({ review_answer_mode: null }).eq('uid
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/deck-settings
 - up
 - see deck-settings-page
@@ -24,7 +23,6 @@ cleanup: supabase.from('user_card').delete().eq('uid', '[learner.key]').eq('lang
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/review
 - up
 - see review-setup-page
@@ -54,7 +52,6 @@ cleanup: supabase.from('user_card').delete().eq('uid', '[learner.key]').eq('lang
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/review
 - up
 - see review-setup-page
@@ -80,7 +77,6 @@ cleanup: supabase.from('user_deck').update({ review_answer_mode: null }).eq('uid
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/deck-settings
 - up
 - see deck-settings-page

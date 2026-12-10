@@ -28,8 +28,10 @@ runs:
         CLI_VERSION: ${{ steps.cli.outputs.version }}
         # Services the scenes don't use. The CLI now names `inbucket` `mailpit`,
         # so `inbucket` excludes nothing; it stays so the started stack is
-        # unchanged.
-        EXCLUDE: studio,imgproxy,logflare,vector,supavisor,edge-runtime,inbucket
+        # unchanged. No scene uploads or reads a stored file, and no scene
+        # needs postgres-meta, which serves Studio and `supabase gen types`.
+        # A scene that uploads an avatar needs `storage-api` taken off this list.
+        EXCLUDE: studio,imgproxy,logflare,vector,supavisor,edge-runtime,inbucket,storage-api,postgres-meta
       run: |
         config=$(sha256sum supabase/config.toml | cut -c1-16)
         exclude=$(printf '%s' "$EXCLUDE" | sha256sum | cut -c1-16)
