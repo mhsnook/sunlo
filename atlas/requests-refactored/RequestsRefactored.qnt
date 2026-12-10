@@ -1,9 +1,10 @@
 // Sunlo phrase requests: one request by A, the two people's upvotes on it,
 // one comment on it by B, and one phrase link on that comment.
-// This is the intended design. Every guard is the database's to enforce.
-// A removed request is closed: no new upvotes, comments or phrases. A
-// removed comment stays as a ghost that keeps its replies, and its author
-// can restore it.
+// This is the intended design, from the owner's answers of 7 and 9 Dec on
+// #914. Every guard is the database's to enforce. A removed request is
+// closed: no new upvotes, comments or phrases. A removed comment stays
+// removed and keeps its replies. A removed phrase link comes back by being
+// restored, not added again as a new row.
 module RequestsRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".
 	const Off: Set[str]
@@ -113,8 +114,17 @@ module RequestsRefactored {
 	action AttachB = all {
 		s.link == "none",
 		Db(s.kindB == "member"), // Guests cannot add public content.
+		Db(s.req != "deleted"), // A removed request takes no new phrases.
 		Db(s.com != "deleted"), // A removed comment takes no new phrases.
 		commit({ ...s, link: "live" }),
+	}
+
+	// Adding a phrase whose link was removed restores that link.
+	action RestoreLinkB = all {
+		s.link == "deleted",
+		Db(s.req != "deleted"), // A removed request takes no new phrases.
+		Db(s.com != "deleted"), // A removed comment takes no new phrases.
+		s' = { ...s, link: "live" },
 	}
 
 	action DetachB = all {
@@ -128,13 +138,6 @@ module RequestsRefactored {
 		s' = { ...s, com: "deleted", link: if (s.link == "live") "deleted" else s.link },
 	}
 
-	// The ghost comes back. Its phrase links stay as they were.
-	action RestoreCommentB = all {
-		s.com == "deleted",
-		Db(s.req != "deleted"), // A removed request is closed, so its comments stay as they are.
-		s' = { ...s, com: "live" },
-	}
-
 	action Next = any {
 		SignUpB,
 		PostA,
@@ -146,9 +149,9 @@ module RequestsRefactored {
 		CommentB,
 		CommentPhraseB,
 		AttachB,
+		RestoreLinkB,
 		DetachB,
 		DeleteCommentB,
-		RestoreCommentB,
 	}
 
 	// What we want to be true.

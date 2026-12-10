@@ -74,7 +74,7 @@ module Requests {
 	}
 
 	action UpvoteA = all {
-		Untested(s.req != "deleted"), // The app stops showing a removed request, so its upvote button is gone.
+		Untested(s.req != "deleted"), // The app does not stop this: the select policy still returns a removed request to its owner, and the request page does not check deleted.
 		commit({ ...s, upA: "on" }),
 	}
 

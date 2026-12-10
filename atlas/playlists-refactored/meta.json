@@ -1,0 +1,82 @@
+{
+	"module": "PlaylistsRefactored",
+	"title": "Playlists, refactored: open to others' phrases, closed when removed, links restored",
+	"source": "The owner's answers on #914 (7 and 9 Dec) and the unchecked Ideal items of docs/state-machines.md, checked against what Sunlo's database does today",
+	"init": {
+		"pl": "none",
+		"link": "none",
+		"upA": "none",
+		"upB": "none",
+		"count": "right",
+		"kindB": "guest"
+	},
+	"dims": [
+		{
+			"name": "pl",
+			"values": ["none", "live", "deleted"],
+			"about": "A's phrase_playlist row; removing it sets its deleted flag"
+		},
+		{
+			"name": "link",
+			"values": ["none", "liveA", "deletedA", "liveB", "deletedB"],
+			"about": "the playlist_phrase_link row on A's playlist, and who added it (its uid)"
+		},
+		{
+			"name": "upA",
+			"values": ["none", "on", "off"],
+			"about": "A's phrase_playlist_upvote row; un-upvoting sets its deleted flag"
+		},
+		{
+			"name": "upB",
+			"values": ["none", "on", "off"],
+			"about": "B's phrase_playlist_upvote row"
+		},
+		{
+			"name": "count",
+			"values": ["right", "wrong"],
+			"about": "does phrase_playlist.upvote_count equal the number of upvote rows that are on"
+		},
+		{
+			"name": "kindB",
+			"values": ["guest", "member"],
+			"about": "is B an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [
+		{
+			"name": "UpvoteNeedsPlaylist",
+			"sql": "phrase_playlist_upvote_playlist_id_fkey",
+			"says": "An upvote row needs its playlist row."
+		},
+		{
+			"name": "LinkNeedsPlaylist",
+			"sql": "playlist_phrase_link_playlist_id_fkey",
+			"says": "A phrase link needs its playlist row."
+		},
+		{
+			"name": "CountNeedsPlaylist",
+			"sql": "upvote_count is a column of phrase_playlist",
+			"says": "Without a playlist row there is no count to be wrong."
+		}
+	],
+	"invariants": [
+		{
+			"name": "CountIsRight",
+			"says": "The number shown on a playlist is the number of people upvoting it."
+		},
+		{
+			"name": "GuestsStaySilent",
+			"says": "A guest has never voted or added a phrase."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "link",
+		"y": "pl",
+		"z": "upB",
+		"w": "count"
+	},
+	"note": "This is the intended design, with the same database as the current one, so every disagreement is a place where today's database differs from the design. Answers 16, 18, 19 and 20 on #914 settle who adds and removes phrases, what a removed playlist accepts, and that its language is fixed; 11, 13 and 29 are the probes that apply to every table. Three readings are guesses, listed as questions in the pull request: that only the owner restores a removed phrase, so the owner's removal of someone else's phrase stands; that the person who added a phrase may also remove it; and that restoring a removed link to an archived phrase counts as a new reference. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
+	"replaces": "playlists",
+	"label": "playlists (refactored)"
+}

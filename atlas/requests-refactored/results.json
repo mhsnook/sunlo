@@ -1,7 +1,7 @@
 {
 	"feature": "requests-refactored",
-	"title": "Phrase requests, refactored: closed when removed, ghost comments",
-	"model": "f90370674436aacf019c7cc1031c32dbcf983df1",
+	"title": "Phrase requests, refactored: closed when removed, comments stay removed, links restored",
+	"model": "fc097b679f57857d324fdccab9bf64e754380f1d",
 	"states": {
 		"total": 972,
 		"ok": 78,
@@ -35,20 +35,20 @@
 	],
 	"database": {
 		"attempts": 4416,
-		"matchSpec": 3984,
+		"matchSpec": 3966,
 		"unnamedActions": 11,
-		"columnWrites": 47,
-		"probes": 5,
+		"columnWrites": 44,
+		"probes": 9,
 		"races": 2
 	},
 	"findings": [
 		{
 			"kind": "disagreement",
-			"title": "The database allows what the spec forbids: AttachB, UpvoteA, UpvoteB, CommentB, CommentPhraseB, RestoreCommentB"
+			"title": "The database allows what the spec forbids: AttachB, RestoreLinkB, UpvoteA, UpvoteB, CommentB, CommentPhraseB"
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "RestoreLinkB: A detached phrase stays detached; attaching it again makes a new link."
+			"title": "RestoreCommentB: A removed comment stays removed."
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -64,7 +64,7 @@
 		},
 		{
 			"kind": "undeclared write",
-			"title": "phrase_request: created_at on insert/update, deleted on insert, message_id on insert/update, lang on update, upvote_count on update"
+			"title": "phrase_request: created_at on insert/update, message_id on insert/update, lang on update, upvote_count on update"
 		},
 		{
 			"kind": "undeclared write",
@@ -72,11 +72,11 @@
 		},
 		{
 			"kind": "undeclared write",
-			"title": "request_comment: parent_comment_id on insert/update, created_at on insert/update, upvote_count on insert/update, deleted on insert, id on update, request_id on update, the whole row on delete"
+			"title": "request_comment: parent_comment_id on insert/update, created_at on insert/update, upvote_count on insert/update, id on update, request_id on update, the whole row on delete"
 		},
 		{
 			"kind": "undeclared write",
-			"title": "comment_phrase_link: created_at on insert, deleted on insert, the whole row on delete"
+			"title": "comment_phrase_link: created_at on insert, the whole row on delete"
 		},
 		{
 			"kind": "probe",
@@ -93,6 +93,22 @@
 		{
 			"kind": "probe",
 			"title": "Attach more than four phrases"
+		},
+		{
+			"kind": "probe",
+			"title": "Rewrite id or created_at"
+		},
+		{
+			"kind": "probe",
+			"title": "Stamp a new row in the future"
+		},
+		{
+			"kind": "probe",
+			"title": "Point a comment at an archived phrase"
+		},
+		{
+			"kind": "probe",
+			"title": "Link the same phrase twice"
 		}
 	],
 	"held": [
