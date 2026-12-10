@@ -1,0 +1,49 @@
+{
+	"module": "DecksRefactored",
+	"title": "Sunlo decks, refactored: a deck's language is fixed, every way to add a card restores an archived deck",
+	"label": "decks (refactored)",
+	"source": "The intended design, from the owner's answers of 7 and 9 December (8, 9, 10, 13, 27, 29, 30) and the Ideal items of docs/state-machines.md section 5, checked against what Sunlo's database does with the language counts of #932",
+	"init": {
+		"deck": "none",
+		"card": "none",
+		"counted": "no"
+	},
+	"dims": [
+		{
+			"name": "deck",
+			"values": ["none", "active", "archived"],
+			"about": "A's user_deck row for the language, and its archived flag"
+		},
+		{
+			"name": "card",
+			"values": ["none", "some"],
+			"about": "does A have any user_card row in that language"
+		},
+		{
+			"name": "counted",
+			"values": ["no", "yes"],
+			"about": "does language.learners for the language count A: the stored count minus the other people who have an active deck in it"
+		}
+	],
+	"constraints": [
+		{
+			"name": "CardNeedsDeck",
+			"sql": "user_card_lang_uid_fkey: (uid, lang) references user_deck (uid, lang)",
+			"says": "A card needs the deck of its language."
+		}
+	],
+	"invariants": [
+		{
+			"name": "CountsActiveDecks",
+			"says": "language.learners counts only active decks (section 5, Ideal; answer 10)."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "deck",
+		"y": "card",
+		"z": "counted"
+	},
+	"note": "This is the intended design, with the adapter of the current one, so every disagreement below is a place where today's database differs from it. It expects the language counts of #932: language.learners and language.phrases_to_learn kept by triggers in place of the meta_language view. A deck's language is fixed (answer 9): the database refuses a change of user_deck.lang. Every way to add a card restores an archived deck first (section 5, Ideal), so the inline phrase creator goes through ensureDeck like the others. An archived deck is not reviewed (answer 8): the review page shows a wall that offers to restore it, and the database keeps accepting reviews, so the probe of a review in an archived deck is not here. The rules the database holds here: one deck per person and language; a deck's language is fixed; nobody but the triggers writes or recounts a language's counts (answer 10); no update changes id or created_at, and created_at is never later than server time (answers 13 and 29, probes); and nothing is hard-deleted (docs/database.md). An insert may create a deck that is already archived (answer 30), so archived is declared on insert. The coach's deck stage may go back to building or ready (answer 27); it is derived in the page from cards and reviews, so it is not a variable here. The create-or-restore logic living in one place (section 5, Ideal) is about code, and has no state. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime.",
+	"replaces": "decks"
+}

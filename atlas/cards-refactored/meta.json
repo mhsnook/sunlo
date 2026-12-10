@@ -1,0 +1,57 @@
+{
+	"module": "CardsRefactored",
+	"title": "Sunlo card status, refactored: the heart as the main control, burying with a reason, no new card of an archived phrase",
+	"label": "cards (refactored)",
+	"replaces": "cards",
+	"source": "The intended design, from the owner's answers of 7 and 9 December (6, 7, 11, 13, 29) and the Ideal items of docs/state-machines.md section 4, checked against what Sunlo's database does today",
+	"init": {
+		"ph": "none",
+		"fwd": "none",
+		"rev": "none"
+	},
+	"dims": [
+		{
+			"name": "ph",
+			"values": ["none", "both", "onlyrev", "bothArchived", "onlyrevArchived"],
+			"about": "the phrase row, whether its only_reverse flag is set, and whether an admin archived it"
+		},
+		{
+			"name": "fwd",
+			"values": ["none", "active", "learned", "skipped", "null"],
+			"about": "A's forward user_card of the phrase and its status; skipped is a buried card, null is a null status column"
+		},
+		{
+			"name": "rev",
+			"values": ["none", "active", "learned", "skipped", "null"],
+			"about": "A's reverse user_card of the phrase and its status"
+		}
+	],
+	"constraints": [
+		{
+			"name": "CardNeedsPhrase",
+			"sql": "user_card_phrase_id_fkey",
+			"says": "A card needs its phrase."
+		}
+	],
+	"invariants": [
+		{
+			"name": "DefinedStatus",
+			"says": "Every card has a defined status (section 4, Ideal)."
+		},
+		{
+			"name": "SameStatus",
+			"says": "The two directions of a phrase share one status (section 4, Ideal). The app keeps it: every status write goes to both cards, and a missing direction is added with the other card's status."
+		},
+		{
+			"name": "DirectionMatchesPhrase",
+			"says": "An only_reverse phrase has no forward card (section 4, Ideal)."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "fwd",
+		"y": "rev",
+		"z": "ph"
+	},
+	"note": "This is the intended design, with the adapter of the current one, so every disagreement below is a place where today's database differs from it. The heart is the main control (answer 7): it adds a phrase's cards, and turns a buried or learned card active. Burying is a separate, rarer action that asks for a reason; skipped is the stored status of a buried card, and the reason is not modelled because no guard reads it. No screen sets learned any more, so learned is reached only by cards that hold it today. These are app changes; the database keeps accepting any status from the card's owner. The rules the database holds here: no new card of an archived phrase (answer 11); a card's language is its phrase's (answer 6, probes); no update changes id or created_at, and created_at is never later than server time (answers 13 and 29, probes); an admin cannot change only_reverse (answer 13); a card's direction is fixed and an only_reverse phrase has no forward card (section 4, Ideal); a status is never null (section 4, Ideal); and nothing is hard-deleted (docs/database.md). Writing one card's status apart from the other is left to the app, as is writing learned, so neither is tried here. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+}

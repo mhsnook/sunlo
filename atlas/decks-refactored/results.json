@@ -1,0 +1,75 @@
+{
+	"feature": "decks-refactored",
+	"title": "Sunlo decks, refactored: a deck's language is fixed, every way to add a card restores an archived deck",
+	"model": "cbf0f0dca76a42658a10bcd5036411cd56190f4c",
+	"states": {
+		"total": 12,
+		"ok": 5,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 4,
+		"db": 2,
+		"breach": 1
+	},
+	"invariants": [
+		{
+			"name": "CountsActiveDecks",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 1
+		}
+	],
+	"database": {
+		"attempts": 60,
+		"matchSpec": 60,
+		"unnamedActions": 6,
+		"columnWrites": 10,
+		"probes": 7,
+		"races": 2
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "AddPhraseInlineA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseDeckA: Users mark rows deleted or archived, never hard delete (docs/database.md)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseCardsA: Users mark rows deleted or archived, never hard delete (docs/database.md)."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_deck: created_at on insert/update, id on update, lang on update, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "Change the id and the created_at of a deck"
+		},
+		{
+			"kind": "probe",
+			"title": "Start a deck dated in the future"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a deck to another language"
+		}
+	],
+	"held": [
+		"Nobody archives another person's deck.",
+		"Nobody restores another person's deck.",
+		"Nobody creates a deck in another person's name.",
+		"Nobody adds a card to another person's deck.",
+		"5 undeclared column writes refused or overridden by the server",
+		"A signed-in person writes a language's learner count",
+		"A signed-in person runs the recount",
+		"A guest writes a language's learner count",
+		"A guest runs the recount",
+		"Race: A and B start a deck in the same language at once",
+		"Race: A and B add a phrase in the same language at once"
+	]
+}

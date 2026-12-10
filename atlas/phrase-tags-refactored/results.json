@@ -1,0 +1,85 @@
+{
+	"feature": "phrase-tags-refactored",
+	"title": "Sunlo phrase tags, refactored: only an admin removes or restores a link, one row per pair, tags in the phrase's language",
+	"model": "7083fd7489476c31bbd49bc64bdce16e396fd3aa",
+	"states": {
+		"total": 48,
+		"ok": 10,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 8,
+		"nopath": 0,
+		"db": 22,
+		"breach": 8
+	},
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		},
+		{
+			"name": "OneRowPerPair",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 8
+		}
+	],
+	"database": {
+		"attempts": 182,
+		"matchSpec": 173,
+		"unnamedActions": 6,
+		"columnWrites": 12,
+		"probes": 4,
+		"races": 2
+	},
+	"findings": [
+		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: AddA, AddB"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseAdmin: Nothing is hard-deleted (section 9; docs/database.md). The admin delete policy on phrase_tag remains."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RemoveOwnA: Only an admin removes a phrase's tag link."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RestoreOwnA: Only an admin restores a phrase's tag link."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase_tag: created_at on insert"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "tag: created_at on insert"
+		},
+		{
+			"kind": "probe",
+			"title": "Add a tag and a link dated in the future"
+		},
+		{
+			"kind": "probe",
+			"title": "Tag an archived phrase"
+		},
+		{
+			"kind": "probe",
+			"title": "Tag a phrase with a tag of another language"
+		}
+	],
+	"held": [
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"Nobody tags a phrase in another person's name.",
+		"Only an admin removes a phrase's tag link.",
+		"10 undeclared column writes refused or overridden by the server",
+		"Change the id and the created_at of a tag link",
+		"Race: A and B add the same existing tag to the phrase at once",
+		"Race: A and B create a tag with the same name at once"
+	]
+}
