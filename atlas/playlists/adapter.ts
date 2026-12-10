@@ -1,4 +1,4 @@
-import type { Adapter, Actor, State } from 'state-atlas'
+import type { Adapter, Actor, State, TableProbe } from 'state-atlas'
 
 const DATABASE =
 	process.env.ATLAS_DB ?? 'postgresql://postgres@127.0.0.1:54399/sunlo'
@@ -39,6 +39,140 @@ const UNVOTE = `update phrase_playlist_upvote set deleted = true where playlist_
 
 const flag = (deleted: boolean | undefined, yes: string, no: string) =>
 	deleted === undefined ? 'none' : deleted ? yes : no
+
+/** Two tabs send the same upvote statement at once. `vote` and `unvote` are what the client sends. */
+export const upvoteRaces =
+	(vote: string, unvote: string): NonNullable<Adapter['races']> =>
+	async (connect, { become, attempt, say }) => {
+		const admin = await connect()
+		const early = await connect()
+		const late = await connect()
+		const clean = () =>
+			admin.query(`delete from phrase_playlist where id = $1`, [PL])
+		// The early tab's statement runs and waits uncommitted; the late tab sends the same one.
+		const overlap = async (
+			title: string,
+			startOn: boolean | null,
+			sql: string,
+			params: Array<unknown>
+		) => {
+			await clean()
+			await admin.query(
+				`insert into phrase_playlist (id, uid, title, lang) values ($1, $2, $3, $4)`,
+				[PL, A, TITLE, LANG]
+			)
+			if (startOn !== null)
+				await admin.query(
+					`insert into phrase_playlist_upvote (playlist_id, uid, deleted) values ($1, $2, $3)`,
+					[PL, B, !startOn]
+				)
+			await early.query('begin')
+			await become(early, memberB)
+			const o1 = await attempt(early, sql, params)
+			await late.query('begin')
+			await become(late, memberB)
+			let settled = false
+			const pending = attempt(late, sql, params).finally(() => (settled = true))
+			await new Promise((r) => setTimeout(r, 300))
+			const waited = !settled
+			if (waited) await early.query('commit')
+			const o2 = await pending
+			await late.query('commit')
+			if (!waited) await early.query('commit')
+			const row = (
+				await admin.query(
+					`select upvote_count, (select count(*)::int from phrase_playlist_upvote where playlist_id = $1 and not deleted) as real from phrase_playlist where id = $1`,
+					[PL]
+				)
+			).rows[0]
+			const voteRow = (
+				await admin.query(
+					`select deleted from phrase_playlist_upvote where playlist_id = $1 and uid = $2`,
+					[PL, B]
+				)
+			).rows[0]
+			const upB = !voteRow ? 'none' : voteRow.deleted ? 'off' : 'on'
+			return {
+				title,
+				order: waited
+					? "the early tab sends the statement; the late tab's waits for it; the early tab commits; the late tab commits"
+					: 'the early tab sends the statement; the late tab sends it and commits; the early tab commits',
+				outcomes: { 'early tab': say(o1), 'late tab': say(o2) },
+				after: live({
+					upA: 'none',
+					upB,
+					count: row.upvote_count === row.real ? 'right' : 'wrong',
+				}),
+				held: row.upvote_count === row.real,
+				consequence: `upvote_count is ${row.upvote_count} and ${row.real} upvote rows are on.`,
+			}
+		}
+		try {
+			return [
+				await overlap(
+					'Two tabs upvote for the first time at once',
+					null,
+					vote,
+					[PL, B]
+				),
+				await overlap('Two tabs un-upvote at once', true, unvote, [PL]),
+			]
+		} finally {
+			await clean()
+		}
+	}
+
+/** The column probes. `sent` adds columns that every insert is meant to send. */
+export const tables = (
+	sent: Record<string, unknown> = {}
+): Array<TableProbe> => [
+	{
+		table: 'phrase_playlist',
+		actor: memberA,
+		insert: {
+			from: live({ pl: 'none', upA: 'none' }),
+			row: { ...sent, id: PL, title: TITLE, lang: LANG },
+		},
+		update: {
+			from: live(),
+			where: { id: PL },
+			declared: ['title', 'description', 'href', 'cover_image_path', 'deleted'],
+		},
+	},
+	{
+		table: 'playlist_phrase_link',
+		actor: memberA,
+		insert: {
+			from: live(),
+			row: {
+				...sent,
+				id: LINK,
+				playlist_id: PL,
+				phrase_id: PHRASE,
+				order: 1,
+				href: null,
+			},
+		},
+		update: {
+			from: live({ link: 'liveA' }),
+			where: { id: LINK },
+			declared: ['deleted', 'href', 'order'],
+		},
+	},
+	{
+		table: 'phrase_playlist_upvote',
+		actor: memberB,
+		insert: {
+			from: live(),
+			row: { ...sent, playlist_id: PL, uid: B, deleted: false },
+		},
+		update: {
+			from: live({ upB: 'on' }),
+			where: { playlist_id: PL, uid: B },
+			declared: ['deleted'],
+		},
+	},
+]
 
 export default {
 	database: DATABASE,
@@ -242,59 +376,7 @@ export default {
 		},
 	},
 
-	tables: [
-		{
-			table: 'phrase_playlist',
-			actor: memberA,
-			insert: {
-				from: live({ pl: 'none', upA: 'none' }),
-				row: { id: PL, title: TITLE, lang: LANG },
-			},
-			update: {
-				from: live(),
-				where: { id: PL },
-				declared: [
-					'title',
-					'description',
-					'href',
-					'cover_image_path',
-					'deleted',
-				],
-			},
-		},
-		{
-			table: 'playlist_phrase_link',
-			actor: memberA,
-			insert: {
-				from: live(),
-				row: {
-					id: LINK,
-					playlist_id: PL,
-					phrase_id: PHRASE,
-					order: 1,
-					href: null,
-				},
-			},
-			update: {
-				from: live({ link: 'liveA' }),
-				where: { id: LINK },
-				declared: ['deleted', 'href', 'order'],
-			},
-		},
-		{
-			table: 'phrase_playlist_upvote',
-			actor: memberB,
-			insert: {
-				from: live(),
-				row: { playlist_id: PL, uid: B, deleted: false },
-			},
-			update: {
-				from: live({ upB: 'on' }),
-				where: { playlist_id: PL, uid: B },
-				declared: ['deleted'],
-			},
-		},
-	],
+	tables: tables(),
 
 	probes: [
 		{
@@ -342,83 +424,5 @@ export default {
 		},
 	],
 
-	async races(connect, { become, attempt, say }) {
-		const admin = await connect()
-		const early = await connect()
-		const late = await connect()
-		const clean = () =>
-			admin.query(`delete from phrase_playlist where id = $1`, [PL])
-		// The early tab's statement runs and waits uncommitted; the late tab sends the same one.
-		const overlap = async (
-			title: string,
-			startOn: boolean | null,
-			sql: string,
-			params: Array<unknown>
-		) => {
-			await clean()
-			await admin.query(
-				`insert into phrase_playlist (id, uid, title, lang) values ($1, $2, $3, $4)`,
-				[PL, A, TITLE, LANG]
-			)
-			if (startOn !== null)
-				await admin.query(
-					`insert into phrase_playlist_upvote (playlist_id, uid, deleted) values ($1, $2, $3)`,
-					[PL, B, !startOn]
-				)
-			await early.query('begin')
-			await become(early, memberB)
-			const o1 = await attempt(early, sql, params)
-			await late.query('begin')
-			await become(late, memberB)
-			let settled = false
-			const pending = attempt(late, sql, params).finally(() => (settled = true))
-			await new Promise((r) => setTimeout(r, 300))
-			const waited = !settled
-			if (waited) await early.query('commit')
-			const o2 = await pending
-			await late.query('commit')
-			if (!waited) await early.query('commit')
-			const row = (
-				await admin.query(
-					`select upvote_count, (select count(*)::int from phrase_playlist_upvote where playlist_id = $1 and not deleted) as real from phrase_playlist where id = $1`,
-					[PL]
-				)
-			).rows[0]
-			const upB = (
-				await admin.query(
-					`select deleted from phrase_playlist_upvote where playlist_id = $1 and uid = $2`,
-					[PL, B]
-				)
-			).rows[0].deleted
-				? 'off'
-				: 'on'
-			return {
-				title,
-				order: waited
-					? "the early tab sends the statement; the late tab's waits for it; the early tab commits; the late tab commits"
-					: 'the early tab sends the statement; the late tab sends it and commits; the early tab commits',
-				outcomes: { 'early tab': say(o1), 'late tab': say(o2) },
-				after: live({
-					upA: 'none',
-					upB,
-					count: row.upvote_count === row.real ? 'right' : 'wrong',
-				}),
-				held: row.upvote_count === row.real,
-				consequence: `upvote_count is ${row.upvote_count} and ${row.real} upvote rows are on.`,
-			}
-		}
-		try {
-			return [
-				await overlap(
-					'Two tabs upvote for the first time at once',
-					null,
-					UPSERT_VOTE,
-					[PL, B]
-				),
-				await overlap('Two tabs un-upvote at once', true, UNVOTE, [PL]),
-			]
-		} finally {
-			await clean()
-		}
-	},
+	races: upvoteRaces(UPSERT_VOTE, UNVOTE),
 } satisfies Adapter

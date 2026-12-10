@@ -1,7 +1,7 @@
 {
 	"module": "RequestsRefactored",
-	"title": "Phrase requests, refactored: closed when removed, ghost comments",
-	"source": "The intended design, checked against what Sunlo's database does today",
+	"title": "Phrase requests, refactored: closed when removed, comments stay removed, links and upvotes deleted",
+	"source": "The owner's answers on #914 (7 and 9 Dec) and the unchecked Ideal items of docs/state-machines.md §8 and §9, checked against what Sunlo's database does today",
 	"init": {
 		"req": "none",
 		"upA": "none",
@@ -19,12 +19,12 @@
 		},
 		{
 			"name": "upA",
-			"values": ["none", "on", "off"],
-			"about": "A's phrase_request_upvote row; un-upvoting sets its deleted flag"
+			"values": ["none", "on"],
+			"about": "A's phrase_request_upvote row; taking the upvote back deletes it"
 		},
 		{
 			"name": "upB",
-			"values": ["none", "on", "off"],
+			"values": ["none", "on"],
 			"about": "B's phrase_request_upvote row"
 		},
 		{
@@ -39,8 +39,8 @@
 		},
 		{
 			"name": "link",
-			"values": ["none", "live", "deleted"],
-			"about": "the comment_phrase_link row attaching a phrase to B's comment"
+			"values": ["none", "live"],
+			"about": "the comment_phrase_link row attaching a phrase to B's comment; removing it deletes the row"
 		},
 		{
 			"name": "kindB",
@@ -73,11 +73,11 @@
 	"invariants": [
 		{
 			"name": "CountIsRight",
-			"says": "The number shown on a request is the number of people upvoting it."
+			"says": "The number shown on a request is the number of people upvoting it. The count is stored on the request on purpose: other people's upvote rows are private, and people see them only as this number."
 		},
 		{
 			"name": "LinksDieWithComment",
-			"says": "A removed comment shows no phrases."
+			"says": "A removed comment has no phrase links: removing a comment deletes them, and a removed comment takes no new ones."
 		},
 		{
 			"name": "GuestsStaySilent",
@@ -91,7 +91,7 @@
 		"z": "req",
 		"w": "count"
 	},
-	"note": "This is the intended design, with the same adapter as the current one, so every disagreement below is a place where today's database differs from the design. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
+	"note": "This is the intended design, with the same database as the current one, so every disagreement is a place where today's database differs from the design. Answers 17 and 21 on #914 settle the comment and link rules, and 11, 13 and 29 are the probes that apply to every table. A removed request or comment is frozen: it takes no new upvotes, comments or phrases. Removing a phrase link or taking back an upvote deletes the row, as the owner decided on 10 Dec: neither carries metadata worth keeping. This is a deliberate exception to the soft-delete convention in docs/database.md, and it replaces answer 22 for these rows: adding either again is an ordinary insert, under the same rules as any new row. upvote_count stays as a stored copy of the upvote rows, kept by trigger, because other people's upvote rows are private and are seen only as this count. A row the database has marked deleted reads as absent, as the app shows it. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
 	"replaces": "requests",
 	"label": "requests (refactored)"
 }
