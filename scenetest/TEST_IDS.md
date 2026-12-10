@@ -300,6 +300,7 @@ natural wrapper element to label.
 | `add-reply-inline`              | data-name   | Comment subthread    | Inline prompt to open the reply dialog (select via `comment-item {id} add-reply-inline`)           |
 | `comment-context-menu-trigger`  | data-testid | Comment              | Context menu button                                                                                |
 | `copy-link-menu-item`           | data-testid | Context menu         | Copy link option                                                                                   |
+| `send-to-friend-button`         | data-testid | Request page         | Opens the share-with-friends picker for this request                                               |
 
 ## Playlists
 
@@ -378,6 +379,23 @@ button first to open it.
 | `confirm-decline-friend-request-button` | data-testid | Decline dialog      | Declines the invite       |
 | `friends-status-button`                 | data-testid | Friends             | Opens the unfriend dialog |
 | `unfriend-button`                       | data-testid | Unfriend dialog     | Ends the friendship       |
+
+A row of the friend search overlay (`components/profile-with-relationship.tsx`)
+shows the same status with icon buttons. It reuses `add-friend-button`,
+`requested-status-button` and `cancel-friend-request-button`, so scope them by
+the row: `friend-search-results {uid} add-friend-button`.
+
+## Friend search
+
+The overlay that the navbar search button, or `?search=true`, opens on a
+`/friends` route (`components/friend-search-overlay.tsx`).
+
+| Selector                      | Attribute   | Component/Location | Description                                  |
+| ----------------------------- | ----------- | ------------------ | -------------------------------------------- |
+| `friend-search-overlay`       | data-testid | Search dialog      | The dialog container                         |
+| `friend-search-input`         | data-testid | Search dialog      | Username search input                        |
+| `friend-search-results`       | data-testid | Search dialog      | Result list, shown once a query is typed     |
+| `friend-search-results {uid}` | data-key    | Result list        | One profile row with its relationship button |
 
 ## Share-with-friends picker
 
@@ -548,12 +566,33 @@ LanguagesKnownField (used on /profile and /getting-started).
 | `onboarding-nudge-dismiss` | data-testid | `components/navs/onboarding-nudge.tsx`          | Dismisses the nudge, clearing the `needs-onboarding` flag     |
 | `update-profile-form`      | data-testid | `routes/_user/profile/-update-profile-form.tsx` | Form on /profile (scope `username-input` / `submit-button`)   |
 
+## Login credentials (`/profile`)
+
+| Selector               | Attribute   | Component/Location                         | Description                                                      |
+| ---------------------- | ----------- | ------------------------------------------ | ---------------------------------------------------------------- |
+| `change-email-link`    | data-testid | `routes/_user/profile/-user-auth-card.tsx` | Link to /profile/change-email                                    |
+| `change-password-link` | data-testid | same                                       | Link to /profile/change-password (holds a `password-reset-form`) |
+| `change-email-form`    | data-testid | `routes/_user/profile/change-email.tsx`    | New-address form (scope `email-input` / `submit-button`)         |
+| `change-email-pending` | data-testid | same                                       | Names the new address, once the confirmation link is sent        |
+
 ## Chat previews
 
 | Selector                            | Attribute   | Component/Location                          | Description                                   |
 | ----------------------------------- | ----------- | ------------------------------------------- | --------------------------------------------- |
 | `chat-request-preview`              | data-testid | `routes/_user/friends/-request-preview.tsx` | Link wrapping a shared request bubble in chat |
 | `chat-request-preview {request_id}` | data-key    | same                                        | Individual preview keyed by request id        |
+| `chat-card-preview`                 | data-testid | `routes/_user/friends/-card-preview.tsx`    | Link wrapping a recommended phrase in chat    |
+| `chat-card-preview {phrase_id}`     | data-key    | same                                        | Individual preview keyed by phrase id         |
+
+## Chat recommend dialog
+
+Opened by `chat-share-trigger` (`routes/_user/friends/chats.$friendUid.recommend.tsx`).
+
+| Selector                      | Attribute   | Component/Location | Description                                       |
+| ----------------------------- | ----------- | ------------------ | ------------------------------------------------- |
+| `chat-recommend-overlay`      | data-testid | Recommend dialog   | The dialog container                              |
+| `chat-recommend-search-input` | data-testid | Recommend dialog   | Search input for phrases, playlists and requests  |
+| `send-{type}-{id}`            | data-testid | Result list        | Sends that result (`send-phrase-{id}` for a card) |
 
 ## Inline phrase creator (comment dialog, chat recommend)
 

@@ -63,7 +63,7 @@ function ChangeEmailPage() {
 				{changeMutation.isSuccess ? (
 					<Callout Icon={SuccessCheckmarkTrans}>
 						<p>Step 1 complete:</p>
-						<p>
+						<p data-testid="change-email-pending">
 							You've requested to change your email to{' '}
 							<strong>{changeMutation.data?.email}</strong>.
 						</p>

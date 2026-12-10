@@ -129,5 +129,15 @@ export default defineTeam({
 			password: 'password',
 			key: '2e4e5f6a-7b8c-4d0e-a1f2-b3c4d5e6f7a8',
 		},
+
+		// Not seeded, and no warmup: a scene creates this user in `setup:` and
+		// deletes it in `cleanup:` (profile-credentials.spec.md).
+		'disposable-user': {
+			email: 'sunloapp+t2-disposable@gmail.com',
+			password: 'password',
+			key: '2e5f6a7b-8c9d-4e1f-a2b3-c4d5e6f7a8b9',
+			newEmail: 'sunloapp+t2-disposable-new@gmail.com',
+			newPassword: 'a-password-for-one-scene',
+		},
 	},
 })

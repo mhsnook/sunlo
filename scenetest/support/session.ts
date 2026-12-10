@@ -8,9 +8,10 @@ import type { Page } from 'playwright'
  * and starts each of that actor's scenes from the stored state, so a scene
  * opens its first page already signed in.
  *
- * Every scene of one actor shares that one session. A scene that ends the
- * session (sign out, change password) must use a signed-out role and the
- * `login` macro, which makes a session of its own.
+ * Every scene of one actor shares that one session. A scene that signs out
+ * must use a signed-out role and the `login` macro, which makes a session of
+ * its own. A password change ends every other session of the user, so that
+ * scene needs a user of its own (`disposable-user`).
  */
 export async function signedIn(page: Page, actor: ActorConfig) {
 	const supabaseUrl = process.env.VITE_SUPABASE_URL ?? 'http://127.0.0.1:54321'

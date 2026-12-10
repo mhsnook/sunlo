@@ -1,5 +1,6 @@
-# learner creates a new phrase request
+# learner creates a new phrase request and sends it to a friend
 
+cleanup: supabase.from('chat_message').delete().eq('sender_uid', '[learner.key]').eq('recipient_uid', '[friend.key]').eq('message_type', 'request').gte('created_at', '[testStart]')
 cleanup: supabase.from('phrase_request').delete().eq('requester_uid', '[learner.key]').eq('lang', '[team.lang_partial]').gte('created_at', '[testStart]')
 
 learner:
@@ -12,6 +13,11 @@ learner:
 - up
 - seeToast toast-success
 - see request-detail-page
+- click send-to-friend-button
+- click friend-picker friend-row [friend.key]
+- click friend-picker send-to-friends-button
+- seeToast toast-success
+- notSee friend-picker
 
 # learner edits their request
 
