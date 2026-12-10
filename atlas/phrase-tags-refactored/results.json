@@ -1,7 +1,7 @@
 {
 	"feature": "phrase-tags-refactored",
-	"title": "Sunlo phrase tags, refactored: only an admin removes or restores a link, one row per pair, tags in the phrase's language",
-	"model": "7083fd7489476c31bbd49bc64bdce16e396fd3aa",
+	"title": "Sunlo phrase tags, refactored: only an admin removes a link, adding a tag again brings its link back, tags in the phrase's language",
+	"model": "aa7f6c140b4ec4bd23d7fb29b4265282cc2f4672",
 	"states": {
 		"total": 48,
 		"ok": 10,
@@ -38,7 +38,7 @@
 	"findings": [
 		{
 			"kind": "disagreement",
-			"title": "The database allows what the spec forbids: AddA, AddB"
+			"title": "The database and the spec disagree on the result: AddA, AddB"
 		},
 		{
 			"kind": "unnamed action accepted",

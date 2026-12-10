@@ -1,44 +1,38 @@
 {
 	"feature": "cards-refactored",
-	"title": "Sunlo card status, refactored: the heart as the main control, burying with a reason, no new card of an archived phrase",
-	"model": "26843efd3d71882a26f9db573bfedc36e9681635",
+	"title": "Sunlo card status, refactored: one status per person and phrase, the heart as the main control, un-hearting by reviews",
+	"model": "9a277d2ec83e14997ed5f58e9fd4d576a50e467d",
 	"states": {
-		"total": 125,
-		"ok": 13,
+		"total": 240,
+		"ok": 21,
 		"bad": 0,
-		"untested": 0,
+		"untested": 8,
 		"tested": 0,
 		"dbwall": 0,
-		"nopath": 44,
-		"db": 24,
-		"breach": 44
+		"nopath": 0,
+		"db": 131,
+		"breach": 80
 	},
 	"invariants": [
 		{
 			"name": "DefinedStatus",
 			"holds": true,
 			"reliesOn": "no action being able to break it",
-			"brokenOnDatabase": 20
-		},
-		{
-			"name": "SameStatus",
-			"holds": true,
-			"reliesOn": "the database",
-			"brokenOnDatabase": 16
+			"brokenOnDatabase": 24
 		},
 		{
 			"name": "DirectionMatchesPhrase",
 			"holds": true,
 			"reliesOn": "the database",
-			"brokenOnDatabase": 20
+			"brokenOnDatabase": 36
 		}
 	],
 	"database": {
-		"attempts": 608,
-		"matchSpec": 588,
-		"unnamedActions": 7,
-		"columnWrites": 8,
-		"probes": 5,
+		"attempts": 911,
+		"matchSpec": 867,
+		"unnamedActions": 8,
+		"columnWrites": 7,
+		"probes": 6,
 		"races": 0
 	},
 	"findings": [
@@ -48,7 +42,7 @@
 		},
 		{
 			"kind": "app-only wall",
-			"title": "AddA, BuryA, HeartA: stopped only by the app"
+			"title": "UnheartLearnedA, UnheartSkipA, ReviewA, UnheartDeleteA, HeartA: stopped only by the app"
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -64,7 +58,7 @@
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "EraseCardsA: Users mark rows deleted or archived, never hard delete (docs/database.md)."
+			"title": "SetForwardOnlyA: A person holds one status for a phrase, not one per card."
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -72,7 +66,7 @@
 		},
 		{
 			"kind": "undeclared write",
-			"title": "user_card: id on update, phrase_id on update, created_at on update, the whole row on delete"
+			"title": "user_card: id on update, phrase_id on update, created_at on update"
 		},
 		{
 			"kind": "probe",
@@ -89,11 +83,16 @@
 		{
 			"kind": "probe",
 			"title": "Move a card to another language than its phrase"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a card to another phrase"
 		}
 	],
 	"held": [
 		"Nobody changes another person's card.",
 		"Nobody adds a card in another person's name.",
+		"A card with reviews is never deleted.",
 		"4 undeclared column writes refused or overridden by the server",
 		"Flip the direction of a card that has reviews"
 	]
