@@ -6,13 +6,15 @@
 //
 //   node scenetest/support/run-teams.mjs [options] [files...]
 //
-//   --serve           If the app is not running, build it (`pnpm build:test`)
+//   --serve           If the app is not running, build it (`pnpm build:scenes`)
 //                     and serve the build for the run.
+//   --no-build        With --serve, serve the build that dist/ already holds.
 //   --shard <i>/<n>   Run only the i-th of n equal shares of the files, for a
 //                     CI matrix where each job has its own database.
 //   --workers <n>     Use at most n teams.
 //   --report <dir>    Where the merged report goes (scenetest/.reports).
 //   --merge <dir>     Run nothing: merge every report under <dir> into one.
+//   --expect <n>      With --merge, fail unless <dir> holds n reports.
 //
 // With no files it runs every spec under scenetest/scenes.
 
@@ -31,9 +33,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const SCENES_DIR = 'scenetest/scenes'
 const APP_URL = 'http://localhost:5173'
-const SCENETEST_CLI = fileURLToPath(
-	new URL('./cli.js', import.meta.resolve('@scenetest/scenes'))
-)
+// Resolved on first use, so `--merge` runs in a checkout with no node_modules.
+const scenetestCli = () =>
+	fileURLToPath(new URL('./cli.js', import.meta.resolve('@scenetest/scenes')))
 
 /** A spec file's scenes, counted from its source without loading it. */
 export function countScenes(file, source) {
@@ -106,26 +108,76 @@ export function mergeReports(reports, { timestamp, duration }) {
 	}
 }
 
+/**
+ * Stands in for the report of a scenetest process that wrote none, so the
+ * merged report shows a failure where a reader looks for one.
+ */
+export function missingReport(label, files) {
+	return {
+		scenes: [
+			{
+				name: `${label}: scenetest wrote no report`,
+				file: files[0] ?? '',
+				status: 'failed',
+				error:
+					'The scenetest process ended before it wrote a report. Its output is in the log.',
+				assertions: [],
+				warnings: [],
+				consoleErrors: [],
+				timeline: [],
+				duration: 0,
+			},
+		],
+		summary: {
+			scenes: 1,
+			completed: 0,
+			failed: 1,
+			assertions: { total: 0, passed: 0, failed: 0 },
+			warnings: 0,
+			consoleErrors: 0,
+		},
+	}
+}
+
+function wholeNumber(flag, value) {
+	const number = Number(value)
+	if (!(Number.isInteger(number) && number >= 1))
+		throw new Error(`${flag} takes a whole number, 1 or more`)
+	return number
+}
+
 export function parseArgs(argv) {
 	const options = {
 		report: 'scenetest/.reports',
 		workers: Infinity,
 		serve: false,
+		build: true,
 		shard: null,
 		merge: null,
+		expect: null,
 		files: [],
 	}
 	for (let i = 0; i < argv.length; i++) {
 		if (argv[i] === '--report') options.report = argv[++i]
-		else if (argv[i] === '--workers') options.workers = Number(argv[++i])
+		else if (argv[i] === '--workers')
+			options.workers = wholeNumber('--workers', argv[++i])
 		else if (argv[i] === '--serve') options.serve = true
+		else if (argv[i] === '--no-build') options.build = false
 		else if (argv[i] === '--merge') options.merge = argv[++i]
+		else if (argv[i] === '--expect')
+			options.expect = wholeNumber('--expect', argv[++i])
 		else if (argv[i] === '--shard') {
-			const [index, count] = argv[++i].split('/').map(Number)
-			if (!(index >= 1 && index <= count))
+			const [index, total] = String(argv[++i])
+				.split('/')
+				.map((part) => wholeNumber('--shard <i>/<n>', part))
+			if (!(index <= total))
 				throw new Error('--shard takes <i>/<n> with 1 <= i <= n')
-			options.shard = { index, count }
-		} else options.files.push(argv[i])
+			options.shard = { index, count: total }
+		} else if (argv[i].startsWith('-'))
+			throw new Error(
+				`unknown option ${argv[i]}; for scenetest's own options, run \`pnpm scene\``
+			)
+		else options.files.push(argv[i])
 	}
 	return options
 }
@@ -158,48 +210,52 @@ const appIsUp = () =>
 		() => false
 	)
 
+let builtAppServer = null
+
+function stopBuiltApp() {
+	if (!builtAppServer) return
+	try {
+		// The server leads its own process group, which holds vite and workerd.
+		process.kill(-builtAppServer.pid, 'SIGTERM')
+	} catch {
+		// already gone
+	}
+	builtAppServer = null
+}
+
 /**
- * Builds the app, serves the build, and resolves with a function that stops
- * the server. A built page loads in about half the time of a dev-server page
- * and takes far less CPU, which is what lets two teams share a 4-core runner.
+ * Builds the app and serves the build. A built page loads in about half the
+ * time of a dev-server page and takes far less CPU, which is what lets two
+ * teams share a 4-core runner.
  */
-async function serveBuiltApp(logFile) {
-	execFileSync('pnpm', ['build:test'], { stdio: 'inherit' })
+async function serveBuiltApp(logFile, { build }) {
+	if (build) execFileSync('pnpm', ['build:scenes'], { stdio: 'inherit' })
 	const log = openSync(logFile, 'w')
-	// Its own process group, so stopping it also stops vite and workerd.
-	const server = spawn('pnpm', ['preview:test'], {
+	builtAppServer = spawn('pnpm', ['preview:scenes'], {
 		stdio: ['ignore', log, log],
 		detached: true,
 	})
-	const stop = () => {
-		try {
-			process.kill(-server.pid, 'SIGTERM')
-		} catch {
-			// already gone
-		}
-	}
 	const deadline = Date.now() + 60_000
 	// Sequential by design: each try waits for the one before it.
 	/* oxlint-disable no-await-in-loop */
-	while (Date.now() < deadline && server.exitCode === null) {
-		if (await appIsUp()) return stop
+	while (Date.now() < deadline && builtAppServer.exitCode === null) {
+		if (await appIsUp()) return
 		await new Promise((resolve) => setTimeout(resolve, 250))
 	}
 	/* oxlint-enable no-await-in-loop */
-	stop()
 	throw new Error(`the built app did not start; see ${logFile}`)
 }
 
 /**
- * Runs one scenetest process and resolves with its report, or null when it
- * wrote none.
+ * Runs one scenetest process and resolves with its report, or with a failed
+ * report in its place when it wrote none.
  */
 function runScenetest({ label, team, files, reportDir }) {
 	return new Promise((resolve) => {
 		const child = spawn(
 			process.execPath,
 			[
-				SCENETEST_CLI,
+				scenetestCli(),
 				'--no-panel',
 				'--team',
 				team,
@@ -225,15 +281,15 @@ function runScenetest({ label, team, files, reportDir }) {
 		child.stderr.on('data', (chunk) => print(String(chunk)))
 		child.on('close', () => {
 			if (unfinishedLine) console.log(`[${label}] ${unfinishedLine}`)
-			resolve(newestReport(reportDir))
+			resolve(newestReport(reportDir) ?? missingReport(label, files))
 		})
 	})
 }
 
-function writeMerged(reports, options, start) {
+function writeMerged(reports, options, duration) {
 	const merged = mergeReports(reports, {
 		timestamp: new Date().toISOString(),
-		duration: Date.now() - start,
+		duration,
 	})
 	const reportPath = path.join(
 		options.report,
@@ -251,54 +307,57 @@ function writeMerged(reports, options, start) {
 	return merged
 }
 
-async function main() {
-	const options = parseArgs(process.argv.slice(2))
+function mergeShards(options) {
+	const reports = reportsUnder(options.merge)
+	if (reports.length === 0)
+		throw new Error(`no report-*.json under ${options.merge}`)
+	if (options.expect !== null && reports.length !== options.expect)
+		throw new Error(
+			`expected ${options.expect} reports under ${options.merge}, found ${reports.length}`
+		)
+	// Shards run at the same time, so the longest one is the wall-clock time.
+	const longest = Math.max(...reports.map((report) => report.duration ?? 0))
+	return writeMerged(reports, options, longest)
+}
+
+const isPreparation = ({ file }) => path.basename(file).startsWith('00-')
+
+async function runTeams(options) {
 	const start = Date.now()
-
-	if (options.merge) {
-		const merged = writeMerged(reportsUnder(options.merge), options, start)
-		process.exit(reportFailed(merged) ? 1 : 0)
-	}
-
 	const { teams } = JSON.parse(
-		execFileSync(process.execPath, [SCENETEST_CLI, 'teams', '--json'], {
+		execFileSync(process.execPath, [scenetestCli(), 'teams', '--json'], {
 			encoding: 'utf8',
 		})
 	)
-	const weigh = (file) => ({
+	// Reads every file now, so a wrong path fails before the build starts.
+	const weighed = (
+		options.files.length > 0 ? options.files : discoverScenes()
+	).map((file) => ({
 		file,
 		weight: countScenes(file, readFileSync(file, 'utf8')),
-	})
-	let files = options.files.length > 0 ? options.files : discoverScenes()
+	}))
 
 	mkdirSync(options.report, { recursive: true })
-	const stopServer =
-		options.serve && !(await appIsUp())
-			? await serveBuiltApp(path.join(options.report, 'preview.log'))
-			: null
-	process.on('SIGINT', () => {
-		stopServer?.()
-		process.exit(130)
-	})
+	const servesBuild = options.serve && !(await appIsUp())
+	if (servesBuild)
+		await serveBuiltApp(path.join(options.report, 'preview.log'), options)
 
 	// A `00-` file prepares a dev server for every team (00-warmup compiles
 	// Vite's module graph), so it runs alone before the others start. A build
 	// that this script serves needs no preparing.
-	const firstFiles = stopServer
+	const firstFiles = servesBuild
 		? []
-		: files.filter((file) => path.basename(file).startsWith('00-'))
-	files = files.filter((file) => !path.basename(file).startsWith('00-'))
-	if (options.shard)
-		files = shardFiles(
-			files.map(weigh),
-			options.shard.index,
-			options.shard.count
-		)
-	const workerCount = Math.max(
-		1,
-		Math.min(teams.length, options.workers, files.length)
-	)
-	const fileLists = partition(files.map(weigh), workerCount)
+		: weighed.filter(isPreparation).map(({ file }) => file)
+	let rest = weighed.filter((entry) => !isPreparation(entry))
+	if (options.shard) {
+		const { index, count } = options.shard
+		const mine = new Set(shardFiles(rest, index, count))
+		rest = rest.filter(({ file }) => mine.has(file))
+	}
+	// scenetest runs every scene when it gets no file, so a team with an empty
+	// list must not start.
+	const workerCount = Math.min(teams.length, options.workers, rest.length)
+	const fileLists = workerCount > 0 ? partition(rest, workerCount) : []
 
 	const teamsDir = path.join(options.report, 'teams')
 	rmSync(teamsDir, { recursive: true, force: true })
@@ -324,19 +383,29 @@ async function main() {
 			)
 		))
 	)
-	stopServer?.()
-
-	const missing = reports.filter((report) => report === null).length
-	const merged = writeMerged(
-		reports.filter((report) => report !== null),
-		options,
-		start
-	)
 	rmSync(teamsDir, { recursive: true, force: true })
-	if (missing > 0)
-		console.error(`${missing} scenetest process(es) wrote no report.`)
-	process.exit(missing > 0 || reportFailed(merged) ? 1 : 0)
+	return writeMerged(reports, options, Date.now() - start)
+}
+
+async function main() {
+	for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
+		process.on(signal, () => {
+			stopBuiltApp()
+			process.exit(1)
+		})
+	try {
+		const options = parseArgs(process.argv.slice(2))
+		const merged = options.merge
+			? mergeShards(options)
+			: await runTeams(options)
+		process.exitCode = reportFailed(merged) ? 1 : 0
+	} finally {
+		stopBuiltApp()
+	}
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-	await main()
+	await main().catch((error) => {
+		console.error(`run-teams: ${error.message}`)
+		process.exitCode = 1
+	})

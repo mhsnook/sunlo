@@ -18,7 +18,7 @@ pnpm scene:ci
 
 Scene specs located in `/scenetest/scenes/` directory (`.spec.md` files). Requires the dev server (`pnpm dev`) and Supabase to be running locally. Config is in `scenetest/config.ts`.
 
-`pnpm scene:ci` runs `scenetest/support/run-teams.mjs`. If no app answers on port 5173, it builds the app in test mode (`pnpm build:test`, which keeps the inline checks) and serves the build for the run. If an app already answers there, it uses that app. See [Running scenes in parallel](#running-scenes-in-parallel).
+`pnpm scene:ci` runs `scenetest/support/run-teams.mjs`. If no app answers on port 5173, it builds the app in test mode (`pnpm build:scenes`, which keeps the inline checks) and serves the build for the run. If an app already answers there, it uses that app. See [Running scenes in parallel](#running-scenes-in-parallel).
 
 **Strong default: Markdown scenes + inline runtime checks.** Three authoring surfaces exist under `scenetest/scenes/` (see [reference](https://scenetest.msnook.xyz/reference/concurrent-and-classic.md)), but reach for them in this order:
 
@@ -78,6 +78,7 @@ learner:
 - `friend` — secondary user for multi-actor flows
 - `learner2`, `learner3` — additional test users
 - `signed-out-learner`, `signed-out-new-user` — the same users as `learner` and `new-user`, but the browser starts signed out
+- `disposable-user` — not seeded: a scene creates this user in `setup:` and deletes it in `cleanup:`
 
 **An actor with an account starts signed in.** Each of these actors has `warmup: signedIn` (`scenetest/support/session.ts`). Once per run, the warmup gets a session from Supabase and saves it, and every later scene starts with that session in the browser. So a scene starts with `openTo`, not with `login`.
 
@@ -85,7 +86,8 @@ Use a `signed-out-` role and the `login` macro when the scene does one of these 
 
 - It tests the login form or a redirect to `/login`.
 - It signs out. The scene then ends a session of its own, not the session that the other scenes of the run share.
-- It changes the password or the email address.
+
+Use `disposable-user` when the scene changes the password or the email address (`profile-credentials.spec.md`). A password change ends every other session of that user, so a `signed-out-` role does not protect the session that the other scenes share.
 
 A value that differs between teams goes in the team's `tags` and reaches the scene as `[team.<tag>]`. A scene that names a language, a phrase id or a user directly passes for one team and fails for the other.
 
@@ -106,13 +108,17 @@ The script gives each team whole files, and merges the reports into one `report-
 | Option            | Purpose                                                           |
 | ----------------- | ----------------------------------------------------------------- |
 | `--serve`         | If no app answers on port 5173, build the app and serve the build |
+| `--no-build`      | With `--serve`, serve the build that `dist/` already holds        |
 | `--workers <n>`   | Use at most n teams                                               |
 | `--shard <i>/<n>` | Run the i-th of n shares of the files, for a CI matrix            |
 | `--merge <dir>`   | Run nothing, and merge every report under the directory into one  |
+| `--expect <n>`    | With `--merge`, fail unless the directory holds n reports         |
 
 Every scene has to pass for both teams, because the script decides which team runs a file. To check one team, run `pnpm scene --team "Sunlo Team 2 (FR/ES/EU)" <file>`.
 
 A served build is a production React build, so React does not render each component twice as the dev server's StrictMode does. An inline check in a render body runs about half as often there.
+
+`serverCheck()` works only against the dev server. The check posts to `/__scenetest/run`, a route that the scenetest Vite plugin adds to the dev server and not to `vite preview`. No `serverCheck()` exists in `src/` today. If you add one, run the scenes against the dev server (`pnpm dev:local`, then `pnpm scene:ci`) until the plugin serves that route in preview.
 
 ## Scene Navigation
 

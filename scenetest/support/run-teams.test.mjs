@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
 	countScenes,
 	mergeReports,
+	missingReport,
 	parseArgs,
 	partition,
 	reportFailed,
@@ -95,6 +96,7 @@ describe('parseArgs', () => {
 		])
 		expect(options).toMatchObject({
 			serve: true,
+			build: true,
 			shard: { index: 2, count: 3 },
 			workers: 1,
 			report: 'out',
@@ -102,10 +104,24 @@ describe('parseArgs', () => {
 		})
 	})
 
+	it('skips the build when asked', () => {
+		expect(parseArgs(['--serve', '--no-build']).build).toBe(false)
+	})
+
 	it('refuses a shard outside its count', () => {
 		expect(() => parseArgs(['--shard', '4/3'])).toThrow('--shard')
 		expect(() => parseArgs(['--shard', '0/3'])).toThrow('--shard')
 		expect(() => parseArgs(['--shard', 'two'])).toThrow('--shard')
+		expect(() => parseArgs(['--shard', '1.5/2'])).toThrow('--shard')
+	})
+
+	it('refuses a worker count that is not a whole number', () => {
+		expect(() => parseArgs(['--workers', 'abc'])).toThrow('--workers')
+		expect(() => parseArgs(['--workers', '0'])).toThrow('--workers')
+	})
+
+	it('refuses an option it does not know, so it is not read as a file', () => {
+		expect(() => parseArgs(['--headed'])).toThrow('--headed')
 	})
 })
 
@@ -137,6 +153,20 @@ describe('mergeReports', () => {
 			assertions: { total: 8, passed: 8, failed: 0 },
 			warnings: 2,
 			consoleErrors: 2,
+		})
+	})
+})
+
+describe('missingReport', () => {
+	it('fails the merged report it joins', () => {
+		const merged = mergeReports(
+			[report(), missingReport('team 2', ['a.spec.md'])],
+			{ timestamp: '2026-01-01T00:00:00.000Z', duration: 1 }
+		)
+		expect(reportFailed(merged)).toBe(true)
+		expect(merged.scenes.at(-1)).toMatchObject({
+			status: 'failed',
+			file: 'a.spec.md',
 		})
 	})
 })

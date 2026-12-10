@@ -9,10 +9,10 @@ set -euo pipefail
 
 # `supabase start` is idempotent (a no-op against an already-running stack).
 # Exclude the services scenes never touch, matching CI, to keep boot fast.
-supabase start -x studio,imgproxy,logflare,vector,supavisor,edge-runtime,inbucket,storage-api,postgres-meta
+supabase start -x studio,imgproxy,logflare,vector,supavisor,edge-runtime,inbucket,postgres-meta
 
 # Write a .env at the repo root so both consumers pick up the same credentials:
-#   - Vite, at build time (`pnpm build:test`), inlines the VITE_* values.
+#   - Vite, at build time (`pnpm build:scenes`), inlines the VITE_* values.
 #   - scenetest/config.ts, at run time, reads them via `dotenv/config` for the
 #     server-side Supabase client (cleanup/setup directives).
 # Keys are read back from the running stack rather than hard-coded so they
