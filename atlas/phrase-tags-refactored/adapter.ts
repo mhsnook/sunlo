@@ -14,6 +14,12 @@ const MOVED = 'a71a5000-0000-4000-8000-000000000710'
 const NEW_TAG = 'a71a5000-0000-4000-8000-000000000711'
 
 const memberA: Actor = { name: 'A', sub: A }
+const B = '2e4e5f6a-7b8c-4d0e-a1f2-b3c4d5e6f7a8'
+const asB = (st: State): Actor => ({
+	name: 'B',
+	sub: B,
+	anonymous: st.kindB === 'guest',
+})
 const admin: Actor = { name: 'admin', sub: ADMIN }
 
 const at = (over: State = {}): State => ({
@@ -140,7 +146,7 @@ const rules: Array<Probe> = [
 	},
 ]
 
-const { RemoveOwnA, RemoveForA, AddForA } = current.offSpec!
+const { RemoveForA, AddForA } = current.offSpec!
 const [links, tags] = current.tables!
 
 export default {
@@ -165,22 +171,25 @@ export default {
 			as: () => admin,
 			run: (db) => db(DELETE_LINK, [PHRASE, TAG]),
 		},
+		RemoveOwnA: {
+			as: () => memberA,
+			run: (db) => db(DELETE_LINK, [PHRASE, TAG]),
+		},
+		RemoveOwnB: {
+			as: asB,
+			run: (db) => db(DELETE_LINK, [PHRASE, TAG]),
+		},
 	},
 	offSpec: {
-		// Today's tagger policy lets the person who added a link mark it deleted.
-		RemoveOwnA: {
-			...RemoveOwnA,
-			intent: "Only an admin removes a phrase's tag link.",
-			scope: (st) => st.link === 'A',
-		},
+		// Today's tagger policy lets B update A's link only if B is an admin.
 		RemoveForA: {
 			...RemoveForA,
-			intent: "Only an admin removes a phrase's tag link.",
+			intent: 'Only an admin or the person who added a link removes it.',
 			scope: (st) => st.link === 'A',
 		},
-		EraseOwnA: {
-			intent: "Only an admin removes a phrase's tag link.",
-			as: () => memberA,
+		EraseForA: {
+			intent: 'Only an admin or the person who added a link removes it.',
+			as: asB,
 			scope: (st) => st.link === 'A',
 			run: (db) => db(DELETE_LINK, [PHRASE, TAG]),
 		},
