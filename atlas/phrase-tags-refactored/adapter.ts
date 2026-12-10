@@ -8,10 +8,6 @@ const PHRASE = 'a417afc8-6c80-4589-a314-55ac756b28f1'
 const NAME = 'state atlas tag'
 const TAG = 'a71a5000-0000-4000-8000-000000000701'
 const LIVE = 'a71a5000-0000-4000-8000-000000000703'
-const GONE = {
-	A: 'a71a5000-0000-4000-8000-000000000704',
-	B: 'a71a5000-0000-4000-8000-000000000705',
-}
 const NEW_LINK = 'a71a5000-0000-4000-8000-000000000706'
 const OTHER_TAG = 'a71a5000-0000-4000-8000-000000000708'
 const MOVED = 'a71a5000-0000-4000-8000-000000000710'
@@ -22,15 +18,22 @@ const admin: Actor = { name: 'admin', sub: ADMIN }
 
 const at = (over: State = {}): State => ({
 	tag: 'made',
-	live: 'none',
-	goneA: 'no',
-	goneB: 'no',
+	link: 'none',
 	kindB: 'member',
 	...over,
 })
 
 const INSERT_TAG = `insert into tag (id, name, lang, added_by) values ($1, $2, $3, $4)`
 const INSERT_LINK = `insert into phrase_tag (id, phrase_id, tag_id, added_by) values ($1, $2, $3, $4)`
+const DELETE_LINK = `delete from phrase_tag where phrase_id = $1 and tag_id = $2`
+
+// The current adapter's states, which also say who has a removed link.
+const today = (st: State): State => ({
+	...st,
+	live: st.link,
+	goneA: 'no',
+	goneB: 'no',
+})
 
 const rowOf = async (db: AdminDb, table: string, id: string) =>
 	(
@@ -44,7 +47,7 @@ const rules: Array<Probe> = [
 	{
 		name: 'Change the id and the created_at of a tag link',
 		intent: 'No update changes id or created_at.',
-		from: at({ live: 'A' }),
+		from: at({ link: 'A' }),
 		consequence: "A's tag link has a new id or a new created_at.",
 		async run(step: Step, db: AdminDb) {
 			const before = await rowOf(db, 'phrase_tag', LIVE)
@@ -137,51 +140,70 @@ const rules: Array<Probe> = [
 	},
 ]
 
-const { RemoveOwnA, RestoreOwnA, RemoveForA, ...kept } = current.offSpec!
-const [links, ...others] = current.tables!
+const { RemoveOwnA, RemoveForA, AddForA } = current.offSpec!
+const [links, tags] = current.tables!
 
 export default {
 	...current,
+	stage: (db, st) => current.stage(db, today(st)),
+	// A row marked deleted reads as absent, as the app shows it.
+	async read(db, before) {
+		const st = await current.read(db, today(before))
+		return { tag: st.tag, link: st.live, kindB: before.kindB }
+	},
 	actions: {
-		...current.actions,
+		AddNewTagA: current.actions.AddNewTagA,
+		AddNewTagB: current.actions.AddNewTagB,
+		AddA: current.actions.AddA,
+		AddB: current.actions.AddB,
 		// Only the tag row matters here: its link to the other phrase is not modelled.
 		AddNewTagElsewhereA: {
 			as: () => memberA,
 			run: (db) => db(INSERT_TAG, [TAG, NAME, 'kok', A]),
 		},
-		RestoreAdmin: {
+		RemoveAdmin: {
 			as: () => admin,
-			run: (db, st) =>
-				db(`update phrase_tag set deleted = false where id = $1`, [
-					st.goneA === 'yes' ? GONE.A : GONE.B,
-				]),
+			run: (db) => db(DELETE_LINK, [PHRASE, TAG]),
 		},
 	},
 	offSpec: {
-		...kept,
+		// Today's tagger policy lets the person who added a link mark it deleted.
 		RemoveOwnA: {
 			...RemoveOwnA,
 			intent: "Only an admin removes a phrase's tag link.",
+			scope: (st) => st.link === 'A',
 		},
 		RemoveForA: {
 			...RemoveForA,
 			intent: "Only an admin removes a phrase's tag link.",
+			scope: (st) => st.link === 'A',
 		},
-		RestoreOwnA: {
-			...RestoreOwnA,
-			intent: "Only an admin restores a phrase's tag link.",
+		EraseOwnA: {
+			intent: "Only an admin removes a phrase's tag link.",
+			as: () => memberA,
+			scope: (st) => st.link === 'A',
+			run: (db) => db(DELETE_LINK, [PHRASE, TAG]),
 		},
+		AddForA,
 	},
 	tables: [
 		{
 			...links,
-			// An insert may create a link that is already removed: that harms nobody.
-			insert: {
-				...links.insert!,
-				row: { ...links.insert!.row, deleted: false },
-			},
+			insert: { ...links.insert!, from: at() },
+			// The app never updates a link.
+			update: { ...links.update!, from: at({ link: 'A' }), declared: [] },
 		},
-		...others,
+		{ ...tags, insert: { ...tags.insert!, from: at({ tag: 'none' }) } },
 	],
 	probes: rules,
+	async races(connect, tools) {
+		const out = await current.races!(connect, tools)
+		for (const race of out)
+			race.after = {
+				tag: race.after.tag,
+				link: race.after.live,
+				kindB: race.after.kindB,
+			}
+		return out
+	},
 } satisfies Adapter
