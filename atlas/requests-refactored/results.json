@@ -1,24 +1,24 @@
 {
 	"feature": "requests-refactored",
-	"title": "Phrase requests, refactored: closed when removed, comments stay removed, links restored",
-	"model": "fc097b679f57857d324fdccab9bf64e754380f1d",
+	"title": "Phrase requests, refactored: closed when removed, comments stay removed, links deleted",
+	"model": "47c073a4ec04d98e61acf9cd8c255b23ec8bdfe9",
 	"states": {
-		"total": 972,
-		"ok": 78,
+		"total": 648,
+		"ok": 54,
 		"bad": 0,
 		"untested": 0,
 		"tested": 0,
-		"dbwall": 80,
-		"nopath": 252,
-		"db": 466,
-		"breach": 96
+		"dbwall": 56,
+		"nopath": 180,
+		"db": 286,
+		"breach": 72
 	},
 	"invariants": [
 		{
 			"name": "CountIsRight",
 			"holds": true,
 			"reliesOn": "no action being able to break it",
-			"brokenOnDatabase": 84
+			"brokenOnDatabase": 60
 		},
 		{
 			"name": "LinksDieWithComment",
@@ -34,17 +34,17 @@
 		}
 	],
 	"database": {
-		"attempts": 4416,
-		"matchSpec": 3966,
+		"attempts": 2902,
+		"matchSpec": 2632,
 		"unnamedActions": 11,
-		"columnWrites": 44,
+		"columnWrites": 45,
 		"probes": 9,
 		"races": 2
 	},
 	"findings": [
 		{
 			"kind": "disagreement",
-			"title": "The database allows what the spec forbids: AttachB, RestoreLinkB, UpvoteA, UpvoteB, CommentB, CommentPhraseB"
+			"title": "The database allows what the spec forbids: AttachB, UpvoteA, UpvoteB, CommentB, CommentPhraseB"
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -56,11 +56,11 @@
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "EraseLinkB: A phrase link is only ever flagged as removed, never erased."
+			"title": "EraseUpvoteB: An upvote is only ever switched off, never erased."
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "EraseUpvoteB: An upvote is only ever switched off, never erased."
+			"title": "FlagLinkB: Nobody updates a link: removing one deletes it."
 		},
 		{
 			"kind": "undeclared write",
@@ -76,7 +76,7 @@
 		},
 		{
 			"kind": "undeclared write",
-			"title": "comment_phrase_link: created_at on insert, the whole row on delete"
+			"title": "comment_phrase_link: created_at on insert, deleted on insert/update"
 		},
 		{
 			"kind": "probe",

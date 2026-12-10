@@ -3,9 +3,11 @@
 // This is the intended design, from the owner's answers of 7, 9 and 10 Dec
 // on #914. Every guard is the database's to enforce. A removed request is
 // closed to everyone, its owner included: no new upvotes, comments or
-// phrases. A removed comment stays removed, keeps its replies, and its
-// phrase links stay removed. A removed phrase link comes back by being
-// restored, not added again as a new row.
+// phrases. A removed comment stays removed and keeps its replies.
+//
+// Removing a phrase link deletes it: a link carries no metadata worth
+// keeping, so there is no removed state and nothing to restore. Linking the
+// phrase again is an ordinary insert, under the same rules as any new link.
 module RequestsRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".
 	const Off: Set[str]
@@ -16,7 +18,7 @@ module RequestsRefactored {
 		upB: str, // "none", "on" or "off"
 		count: str, // "right" or "wrong"
 		com: str, // "none", "live" or "deleted"
-		link: str, // "none", "live" or "deleted"
+		link: str, // "none" or "live": removing a link deletes it
 		kindB: str, // "guest" or "member"
 	}
 	var s: State
@@ -120,23 +122,15 @@ module RequestsRefactored {
 		commit({ ...s, link: "live" }),
 	}
 
-	// Adding a phrase whose link was removed restores that link.
-	action RestoreLinkB = all {
-		s.link == "deleted",
-		Db(s.req != "deleted"), // A removed request takes no new phrases.
-		Db(s.com != "deleted"), // A removed comment takes no new phrases.
-		s' = { ...s, link: "live" },
-	}
-
 	action DetachB = all {
 		s.link == "live",
-		s' = { ...s, link: "deleted" },
+		s' = { ...s, link: "none" },
 	}
 
-	// The cascade trigger flags the comment's links in the same statement.
+	// The cascade trigger deletes the comment's links in the same statement.
 	action DeleteCommentB = all {
 		s.com == "live",
-		s' = { ...s, com: "deleted", link: if (s.link == "live") "deleted" else s.link },
+		s' = { ...s, com: "deleted", link: "none" },
 	}
 
 	action Next = any {
@@ -150,7 +144,6 @@ module RequestsRefactored {
 		CommentB,
 		CommentPhraseB,
 		AttachB,
-		RestoreLinkB,
 		DetachB,
 		DeleteCommentB,
 	}
@@ -161,7 +154,7 @@ module RequestsRefactored {
 	val CountIsRight = s.count == "right"
 
 	// A removed comment shows no phrases.
-	val LinksDieWithComment = s.com == "deleted" implies s.link != "live"
+	val LinksDieWithComment = s.com == "deleted" implies s.link == "none"
 
 	// A guest has never voted or commented.
 	val GuestsStaySilent = s.kindB == "guest" implies (s.upB == "none" and s.com == "none")

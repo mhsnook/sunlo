@@ -31,8 +31,15 @@ const live = (over: Record<string, string> = {}) => ({
 const LINK_INSERT = `insert into comment_phrase_link (comment_id, request_id, phrase_id) values ($1, $2, $3) returning id`
 const AHEAD = `now() + interval '100 years'`
 
-// Restoring a removed link is an action now, so it leaves the list of things that should do nothing.
-const { RestoreLinkB, ...offSpec } = current.offSpec!
+// There is no removed link to restore, and erasing a link is how it is removed.
+const {
+	RestoreLinkB: _restore,
+	EraseLinkB: _erase,
+	DetachByA: _detach,
+	...offSpec
+} = current.offSpec!
+const [requestTable, upvoteTable, commentTable] = tables({ deleted: false })
+const [, , , linkTable] = tables()
 
 const rules: Array<Probe> = [
 	{
@@ -106,7 +113,7 @@ const rules: Array<Probe> = [
 	{
 		name: 'Point a comment at an archived phrase',
 		intent: RULES.archived,
-		from: live({ com: 'live', link: 'deleted' }),
+		from: live({ com: 'live' }),
 		consequence: 'A comment shows a phrase that an admin archived.',
 		run: async (step, db) => {
 			await archivePhrases(db, [PHRASE, PHRASE2], true)
@@ -135,26 +142,13 @@ const rules: Array<Probe> = [
 					posted.returned!.id,
 				])
 			}
-			const restored = await step(
-				memberB,
-				'restores their removed link to an archived phrase',
-				`update comment_phrase_link set deleted = false where id = $1`,
-				[LINK]
-			)
-			if (restored.ok && restored.rows > 0) {
-				made++
-				await db.query(
-					`update comment_phrase_link set deleted = true where id = $1`,
-					[LINK]
-				)
-			}
 			await archivePhrases(db, [PHRASE, PHRASE2], false)
 			return made === 0
 		},
 	},
 	{
 		name: 'Link the same phrase twice',
-		intent: 'No two live links join the same comment and phrase.',
+		intent: 'No two links join the same comment and phrase.',
 		from: live({ com: 'live', link: 'live' }),
 		consequence: 'The comment lists the phrase twice.',
 		run: async (step, db) => {
@@ -176,9 +170,50 @@ const rules: Array<Probe> = [
 
 export default {
 	...current,
-	actions: { ...current.actions, RestoreLinkB },
-	offSpec,
-	// An insert may create a row that is already removed, so `deleted` counts as a column the app sends.
-	tables: tables({ deleted: false }),
+	// A link the database has marked deleted reads as absent, as the app shows it.
+	async read(db, before) {
+		const st = await current.read(db, before)
+		return { ...st, link: st.link === 'deleted' ? 'none' : st.link }
+	},
+	actions: {
+		...current.actions,
+		DetachB: {
+			as: (st) => ({ name: 'B', sub: B, anonymous: st.kindB === 'guest' }),
+			run: (db) =>
+				db(
+					`delete from comment_phrase_link where comment_id = $1 and phrase_id = $2`,
+					[COM, PHRASE]
+				),
+		},
+	},
+	offSpec: {
+		...offSpec,
+		// Today's detach: mark the link deleted.
+		FlagLinkB: {
+			intent: 'Nobody updates a link: removing one deletes it.',
+			as: () => memberB,
+			run: (db) =>
+				db(`update comment_phrase_link set deleted = true where id = $1`, [
+					LINK,
+				]),
+		},
+		DetachByA: {
+			intent: "Only a comment's author can change its phrases.",
+			as: () => memberA,
+			run: (db) => db(`delete from comment_phrase_link where id = $1`, [LINK]),
+		},
+	},
+	tables: [
+		// An insert may create a row that is already removed, so `deleted` counts as a column the app sends.
+		requestTable,
+		upvoteTable,
+		commentTable,
+		{
+			...linkTable,
+			// Removing a link deletes it, and the app never updates one.
+			deletes: true,
+			update: { ...linkTable.update!, declared: [] },
+		},
+	],
 	probes: [...current.probes!, ...rules],
 } satisfies Adapter
