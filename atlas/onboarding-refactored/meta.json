@@ -1,0 +1,36 @@
+{
+	"module": "OnboardingRefactored",
+	"title": "Profile onboarding, refactored: the flag is a nudge, the profile row is the server's",
+	"label": "onboarding (refactored)",
+	"source": "The intended design, checked against what Sunlo's database does today",
+	"replaces": "onboarding",
+	"init": {
+		"profile": "needs",
+		"kindA": "guest"
+	},
+	"dims": [
+		{
+			"name": "profile",
+			"values": ["none", "needs", "done"],
+			"about": "A's user_profile row, and whether flags['needs-onboarding'] is true"
+		},
+		{
+			"name": "kindA",
+			"values": ["guest", "member"],
+			"about": "is A an anonymous visitor or a signed-up member"
+		}
+	],
+	"constraints": [],
+	"invariants": [
+		{
+			"name": "ProfileStays",
+			"says": "Only handle_new_user creates a profile, and nothing deletes one. Migration 20260520120000 says the client only ever updates the row; docs/database.md says users never hard delete."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "profile",
+		"y": "kindA"
+	},
+	"note": "How it should work. The flag is a nudge (answer 25): an account that has not finished onboarding uses the rest of the app, so no policy reads it, and the guards on FinishA and DismissA are those of today. A user may set the flag back to true (answer 26), so ReflagA is an action with no guard. A guest cannot choose a username or a photo, by any path. Today guard_anonymous_profile fires on update only, and the policy on user_profile covers every command, so a guest can delete the row and insert it again with both; the probe stays and is now a database rule. Deleting a profile cascades to other people's rows, and only handle_new_user creates one, so EraseProfileA and RecreateProfileA stay off-spec and ProfileStays names the rule. Rules every redesign states the same way: no update changes id or created_at (answer 13); created_at is never later than server time (answer 29), and updated_at too on this table, a guess at 'most'. Probes try both on user_profile; the column probe also reports created_at. No row here references a phrase, so the archived-phrase rule (answer 11) does not arise. Not modelled: 'Getting started navigates once' is client-only; the intros live in localStorage. Left out, as in onboarding: the profile's other columns, the username chosen at sign-up. Run against a local Postgres 16 with Sunlo's schema and seeds."
+}

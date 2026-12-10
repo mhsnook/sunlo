@@ -1,0 +1,116 @@
+{
+	"feature": "review-session-refactored",
+	"title": "Review session, refactored: one device at a time, a stage on every milestone, a wall for an archived deck",
+	"model": "34ad77d3d9e2e575b6b5fbc7c116f5b4d43d76b9",
+	"states": {
+		"total": 2016,
+		"ok": 34,
+		"bad": 0,
+		"untested": 216,
+		"tested": 12,
+		"dbwall": 0,
+		"nopath": 12,
+		"db": 1434,
+		"breach": 308
+	},
+	"invariants": [
+		{
+			"name": "StartsWithStart",
+			"holds": true,
+			"reliesOn": "an untested app guard",
+			"brokenOnDatabase": 272
+		},
+		{
+			"name": "StageNeverBack",
+			"holds": true,
+			"reliesOn": "an untested app guard",
+			"brokenOnDatabase": 368
+		},
+		{
+			"name": "NoReviewAfterDone",
+			"holds": true,
+			"reliesOn": "an untested app guard",
+			"brokenOnDatabase": 64
+		},
+		{
+			"name": "CompletesWhenDone",
+			"holds": true,
+			"reliesOn": "an untested app guard",
+			"brokenOnDatabase": 64
+		},
+		{
+			"name": "ManifestWrittenOnce",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 284
+		}
+	],
+	"database": {
+		"attempts": 9312,
+		"matchSpec": 9312,
+		"unnamedActions": 9,
+		"columnWrites": 13,
+		"probes": 6,
+		"races": 1
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "StartA, ReReviewGoodA, ScoreGoodA, ReReviewAgainA, ScoreAgainA, BeginA, GoBackA, SkipGoBackA, AgainRoundA, FinishA, SkipAgainRoundA, LogStartA, CorrectToAgainA, CorrectToGoodA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RewriteManifestA: The manifest is written once (section 2)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "MoveSessionA: The session row is written once: docs/database.md lists user_review_session as an append-only table, and section 2 says the row is meant to be written once."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "NullStageA: A new milestone carries a stage (answer 4)."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_card_review: id on update, created_at on update, day_session on update"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_review_session: day_session on update, created_at on update"
+		},
+		{
+			"kind": "probe",
+			"title": "A device whose clock is behind completes the session"
+		},
+		{
+			"kind": "probe",
+			"title": "A milestone stamped in the future"
+		},
+		{
+			"kind": "probe",
+			"title": "A review stamped in the future"
+		},
+		{
+			"kind": "probe",
+			"title": "Review a card whose phrase is archived"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a session to another language"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a review to another language"
+		}
+	],
+	"held": [
+		"Users mark rows deleted or archived, never hard delete (docs/database.md); the milestone log is append-only (section 2).",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"Nobody starts a session in another person's name.",
+		"Nobody moves another person's session to a new stage.",
+		"Nobody changes another person's review.",
+		"8 undeclared column writes refused or overridden by the server",
+		"Race: A presses Start on two devices at once"
+	]
+}
