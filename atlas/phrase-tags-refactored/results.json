@@ -1,7 +1,7 @@
 {
 	"feature": "phrase-tags-refactored",
-	"title": "Sunlo phrase tags, refactored: only an admin removes a link, and removing deletes it; tags in the phrase's language",
-	"model": "d98efee21476d133bcd58590a8f123d377e70c52",
+	"title": "Sunlo phrase tags, refactored: an admin or the tagger removes a link, and removing deletes it; tags in the phrase's language",
+	"model": "a5d5736cdb97f40c9355b3f712530db878dd0f72",
 	"states": {
 		"total": 12,
 		"ok": 7,
@@ -22,17 +22,17 @@
 		}
 	],
 	"database": {
-		"attempts": 48,
-		"matchSpec": 48,
-		"unnamedActions": 4,
+		"attempts": 64,
+		"matchSpec": 60,
+		"unnamedActions": 3,
 		"columnWrites": 14,
 		"probes": 4,
 		"races": 2
 	},
 	"findings": [
 		{
-			"kind": "unnamed action accepted",
-			"title": "RemoveOwnA: Only an admin removes a phrase's tag link."
+			"kind": "disagreement",
+			"title": "The database forbids what the spec allows: RemoveOwnA, RemoveOwnB"
 		},
 		{
 			"kind": "undeclared write",
@@ -56,8 +56,8 @@
 		}
 	],
 	"held": [
-		"Only an admin removes a phrase's tag link.",
-		"Only an admin removes a phrase's tag link.",
+		"Only an admin or the person who added a link removes it.",
+		"Only an admin or the person who added a link removes it.",
 		"Nobody tags a phrase in another person's name.",
 		"10 undeclared column writes refused or overridden by the server",
 		"Change the id and the created_at of a tag link",

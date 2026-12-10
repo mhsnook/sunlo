@@ -1,46 +1,35 @@
 {
 	"feature": "message-tags-refactored",
-	"title": "Message tags, refactored: one link row per pair, restored rather than re-added",
-	"model": "30732a7e3e4aab015f28d0e02531ad6f4f542b26",
+	"title": "Message tags, refactored: removing a link deletes it",
+	"model": "bd5bf41dcad1ae81eced69bbe055e1f2c8846759",
 	"states": {
-		"total": 12,
-		"ok": 7,
+		"total": 6,
+		"ok": 5,
 		"bad": 0,
-		"untested": 2,
+		"untested": 0,
 		"tested": 0,
 		"dbwall": 0,
 		"nopath": 0,
-		"db": 3,
+		"db": 1,
 		"breach": 0
 	},
-	"invariants": [
-		{
-			"name": "OneRowPerPair",
-			"holds": true,
-			"reliesOn": "an untested app guard",
-			"brokenOnDatabase": 2
-		}
-	],
+	"invariants": [],
 	"database": {
-		"attempts": 54,
-		"matchSpec": 51,
+		"attempts": 25,
+		"matchSpec": 24,
 		"unnamedActions": 7,
-		"columnWrites": 9,
-		"probes": 3,
+		"columnWrites": 10,
+		"probes": 2,
 		"races": 0
 	},
 	"findings": [
 		{
 			"kind": "disagreement",
-			"title": "The database allows what the spec forbids: AttachAdmin, RestoreLinkAdmin"
-		},
-		{
-			"kind": "app-only wall",
-			"title": "AttachAdmin: stopped only by the app"
+			"title": "The database allows what the spec forbids: AttachAdmin"
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "EraseLinkAdmin: Nothing is hard-deleted (section 9; docs/database.md). The admin delete policy on message_tag_link remains."
+			"title": "FlagLinkAdmin: Nobody updates a link: removing one deletes it."
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -52,7 +41,7 @@
 		},
 		{
 			"kind": "undeclared write",
-			"title": "message_tag_link: created_at on insert, the whole row on delete"
+			"title": "message_tag_link: created_at on insert, deleted on insert/update"
 		},
 		{
 			"kind": "probe",
@@ -67,9 +56,8 @@
 		"Only an admin creates a message tag.",
 		"Only an admin archives a message tag.",
 		"Only an admin tags a message.",
-		"Only an admin untags a message.",
-		"A link update changes only deleted (guard_message_tag_link_update, section 9).",
-		"3 undeclared column writes refused or overridden by the server",
-		"Restore a removed link while another is live"
+		"Only an admin removes a tag link.",
+		"Nobody updates a link: removing one deletes it.",
+		"3 undeclared column writes refused or overridden by the server"
 	]
 }
