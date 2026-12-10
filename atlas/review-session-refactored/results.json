@@ -1,66 +1,48 @@
 {
 	"feature": "review-session-refactored",
-	"title": "Review session, refactored: a forward-only stage on the session row, one review per card, closed when the deck is archived",
-	"model": "d0edda763be21ad0a958f3ccf6a58dd59f528b15",
+	"title": "Review session, refactored: a forward-only stage on the session row, one review per card, the archived-deck wall in one place",
+	"model": "a30b369b8fec8e4f226c8d6b02c83a2168dadfd3",
 	"states": {
-		"total": 1008,
-		"ok": 20,
+		"total": 672,
+		"ok": 30,
 		"bad": 0,
-		"untested": 50,
+		"untested": 52,
 		"tested": 4,
 		"dbwall": 0,
 		"nopath": 0,
-		"db": 670,
-		"breach": 264
+		"db": 502,
+		"breach": 84
 	},
 	"invariants": [
 		{
 			"name": "StageNeverBack",
 			"holds": true,
 			"reliesOn": "the database",
-			"brokenOnDatabase": 168
+			"brokenOnDatabase": 84
 		},
 		{
 			"name": "NoReviewAfterDone",
 			"holds": true,
-			"reliesOn": "the database",
-			"brokenOnDatabase": 48
-		},
-		{
-			"name": "ManifestWrittenOnce",
-			"holds": true,
-			"reliesOn": "no action being able to break it",
-			"brokenOnDatabase": 168
+			"reliesOn": "an untested app guard",
+			"brokenOnDatabase": 24
 		}
 	],
 	"database": {
-		"attempts": 4830,
-		"matchSpec": 3566,
-		"unnamedActions": 9,
-		"columnWrites": 13,
+		"attempts": 2550,
+		"matchSpec": 2086,
+		"unnamedActions": 7,
+		"columnWrites": 11,
 		"probes": 6,
 		"races": 1
 	},
 	"findings": [
 		{
 			"kind": "disagreement",
-			"title": "The database allows what the spec forbids: ReReviewAgainA, ScoreAgainA, ScoreGoodA, BeginA, GoBackA, SkipGoBackA, ReReviewGoodA, AgainRoundA"
-		},
-		{
-			"kind": "disagreement",
-			"title": "The database and the spec disagree on the result: ArchiveDeckA"
+			"title": "The database allows what the spec forbids: ScoreAgainA, ScoreGoodA, BeginA, GoBackA, SkipGoBackA, AgainRoundA"
 		},
 		{
 			"kind": "app-only wall",
-			"title": "StartA, ReReviewGoodA, ScoreGoodA, ScoreAgainA, GoBackA, SkipGoBackA, AgainRoundA, FinishA, SkipAgainRoundA, CorrectToAgainA, CorrectToGoodA: stopped only by the app"
-		},
-		{
-			"kind": "unnamed action accepted",
-			"title": "RewriteManifestA: The manifest is written once (section 2)."
-		},
-		{
-			"kind": "unnamed action accepted",
-			"title": "MoveSessionA: A session’s person, language and day are fixed: only its stage changes."
+			"title": "StartA, ReReviewGoodA, ScoreGoodA, ScoreAgainA, GoBackA, SkipGoBackA, AgainRoundA, FinishA, SkipAgainRoundA, ReReviewAgainA, CorrectToAgainA, CorrectToGoodA, BeginA: stopped only by the app"
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -68,11 +50,11 @@
 		},
 		{
 			"kind": "undeclared write",
-			"title": "user_card_review: id on update, created_at on update, day_session on update"
+			"title": "user_card_review: id on update, created_at on update"
 		},
 		{
 			"kind": "undeclared write",
-			"title": "user_review_session: day_session on update, created_at on update"
+			"title": "user_review_session: created_at on update"
 		},
 		{
 			"kind": "probe",

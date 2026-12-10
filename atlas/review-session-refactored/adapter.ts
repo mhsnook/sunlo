@@ -162,7 +162,7 @@ export default {
 			// there whenever a review exists. Without a review it is left out, so
 			// the probe that moves the session itself to 2126-01-01 is not refused
 			// by the primary key.
-			if (st.rev !== 'none' || st.cleared === 'yes')
+			if (st.rev !== 'none' || st.cleared === 'yes' || st.late === 'yes')
 				await db.query(
 					`insert into user_review_session (lang, uid, day_session, manifest) values ($1, $2, '2126-01-01', '[]')`,
 					[LANG, A]
@@ -170,13 +170,7 @@ export default {
 			if (st.manifest === 'none') return
 			await db.query(
 				`insert into user_review_session (lang, uid, day_session, created_at, manifest) values ($1, $2, $3, $4, $5)`,
-				[
-					LANG,
-					A,
-					DAY,
-					STAGED_AT(0),
-					JSON.stringify(st.manifest === 'set' ? MANIFEST : OTHER_MANIFEST),
-				]
+				[LANG, A, DAY, STAGED_AT(0), JSON.stringify(MANIFEST)]
 			)
 			for (const [i, m] of logFor(st).entries())
 				await db.query(MILESTONE, [
@@ -188,9 +182,10 @@ export default {
 					m.event,
 					m.stage,
 				])
-			// The card's review: a late one is newer than every milestone;
-			// otherwise it comes before them all. An again-round tap that
-			// cleared the card comes after the review.
+			// The card's review comes before every milestone, and a tap after
+			// it. Where the state is late, the review, or else the tap, is
+			// newer than every milestone instead.
+			const lateTap = st.late === 'yes' && st.rev === 'none'
 			if (st.rev !== 'none')
 				await db.query(REVIEW, [
 					STAGED_REVIEW,
@@ -203,14 +198,14 @@ export default {
 					1,
 					...scoring(st.rev === 'again' ? 1 : 3),
 				])
-			if (st.cleared === 'yes')
+			if (st.cleared === 'yes' || lateTap)
 				await db.query(REVIEW, [
 					id(904),
-					`${DAY}T09:30:00Z`,
+					lateTap ? STAGED_AT(31) : `${DAY}T09:30:00Z`,
 					A,
 					PHRASE,
 					LANG,
-					3,
+					st.cleared === 'yes' ? 3 : 1,
 					DAY,
 					3,
 					null,
@@ -256,11 +251,7 @@ export default {
 		const tap = reviews.find((r) => r.stage >= 3)
 		return {
 			...before,
-			manifest: !session
-				? 'none'
-				: JSON.stringify(session.manifest) === JSON.stringify(MANIFEST)
-					? 'set'
-					: 'changed',
+			manifest: session ? 'set' : 'none',
 			deck: deck?.archived ? 'archived' : 'active',
 			stage: !session ? 'none' : `s${known?.stage ?? 0}`,
 			rev: !review ? 'none' : review.score === 1 ? 'again' : 'good',
@@ -282,7 +273,6 @@ export default {
 			as: asA,
 			run: (db) => db(START, [LANG, DAY, A, ACT_AT, JSON.stringify(MANIFEST)]),
 		},
-		// Today's statement only: nothing closes the session yet.
 		ArchiveDeckA: {
 			as: asA,
 			run: (db) =>
@@ -339,25 +329,6 @@ export default {
 	},
 
 	offSpec: {
-		RewriteManifestA: {
-			intent: 'The manifest is written once (section 2).',
-			as: asA,
-			run: (db) =>
-				db(
-					`update user_review_session set manifest = $4 where uid = $1 and lang = $2 and day_session = $3`,
-					[A, LANG, DAY, JSON.stringify(OTHER_MANIFEST)]
-				),
-		},
-		MoveSessionA: {
-			intent:
-				'A session’s person, language and day are fixed: only its stage changes.',
-			as: asA,
-			run: (db) =>
-				db(
-					`update user_review_session set day_session = '2026-11-29' where uid = $1 and lang = $2 and day_session = $3`,
-					[A, LANG, DAY]
-				),
-		},
 		NullStageA: {
 			intent:
 				'The stage is a column on the session row and is never null (answer 4). Today a null milestone breaks the order.',
@@ -458,8 +429,8 @@ export default {
 			update: {
 				from: at({ rev: 'good' }),
 				where: { id: STAGED_REVIEW },
-				// The owner may correct a review, and change its stage or card
-				// (answer 3). No update changes id or created_at (answer 13).
+				// Every column but id and created_at is the app's to change
+				// (answers 3 and 13).
 				declared: [
 					'score',
 					'difficulty',
@@ -467,6 +438,7 @@ export default {
 					'stage',
 					'phrase_id',
 					'direction',
+					'day_session',
 				],
 			},
 		},
@@ -486,10 +458,12 @@ export default {
 					manifest: JSON.stringify(MANIFEST),
 				},
 			},
+			// The manifest and the day are the app's to change; id and
+			// created_at never change (answer 13).
 			update: {
 				from: at(),
 				where: { uid: A, lang: LANG, day_session: DAY },
-				declared: [],
+				declared: ['manifest', 'day_session'],
 			},
 		},
 	],
@@ -615,8 +589,7 @@ export default {
 		},
 		{
 			name: 'Move a review to another language',
-			intent:
-				'A review’s language is its card’s, never written on its own. The owner may change a review’s stage or card (answer 3), and its language follows the card.',
+			intent: 'A review’s language is its card’s, never written on its own.',
 			from: at({ rev: 'good' }),
 			consequence:
 				'A Konkani card’s review now sits in A’s Marathi session for the day. The Konkani card reads as unreviewed and the Marathi session counts a review of a card it never showed.',
@@ -699,14 +672,7 @@ export default {
 						? 'the first insert runs; the second waits on the primary key; the first commits; the second fails'
 						: 'the first insert runs; the second runs and finishes; the first commits',
 					outcomes: { first: say(o1), second: say(o2) },
-					after: at({
-						stage: 's0',
-						manifest:
-							rows.length === 1 &&
-							JSON.stringify(rows[0].manifest) === JSON.stringify(MANIFEST)
-								? 'set'
-								: 'changed',
-					}),
+					after: at({ stage: 's0', manifest: rows.length ? 'set' : 'none' }),
 					held: accepted === 1 && rows.length === 1,
 					consequence: `${rows.length} session row(s) for the day. The device whose insert failed throws from onSettled with no toast (section 2).`,
 				},

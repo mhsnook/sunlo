@@ -1,7 +1,7 @@
 {
 	"feature": "comment-upvotes-refactored",
 	"title": "Comment upvotes, refactored: an upvote is there or not, the author’s is implicit, closed with the request",
-	"model": "8da90b15948ef38f8b6856c031aeccef246b6a35",
+	"model": "08f1c8aac09fa30ef01d68579d819962af72758e",
 	"states": {
 		"total": 48,
 		"ok": 16,
@@ -29,7 +29,7 @@
 	],
 	"database": {
 		"attempts": 148,
-		"matchSpec": 140,
+		"matchSpec": 142,
 		"unnamedActions": 8,
 		"columnWrites": 8,
 		"probes": 2,
@@ -39,10 +39,6 @@
 		{
 			"kind": "disagreement",
 			"title": "The database allows what the spec forbids: CommentB, UpvoteA"
-		},
-		{
-			"kind": "disagreement",
-			"title": "The database and the spec disagree on the result: CommentB"
 		},
 		{
 			"kind": "app-only wall",

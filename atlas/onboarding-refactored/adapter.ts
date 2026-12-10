@@ -50,8 +50,7 @@ export default {
 		},
 		{
 			name: 'A profile updated in the future',
-			intent:
-				'updated_at is never later than server time (answer 29, which caps updated_at on most tables).',
+			intent: 'updated_at is never later than server time (answer 29).',
 			from: { profile: 'needs', kindA: 'member' },
 			consequence:
 				'The profile reads as changed a day from now, and any later edit on a true clock reads as older than it.',

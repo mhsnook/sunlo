@@ -1,10 +1,11 @@
 // Sunlo comment upvotes, as they should work: B's phrase request, B's
 // comment on it, A's upvote on B's comment, and whether the comment's
-// upvote_count matches its upvotes.
+// upvote_count is right: the other people's upvotes plus the author's one.
 //
 // An upvote is there or not: unvoting deletes the row. The author's upvote
-// is implicit: no row is written for it, and the author does not vote on
-// their own comment. upvote_count is kept beside the rows because other
+// is implicit: it counts, but no row is written for it, and the author does
+// not vote or unvote their own comment, so a new comment's count is 1.
+// upvote_count is kept beside the rows because other
 // people's upvotes are private and show only as a count.
 //
 // A removed request takes no new comments or upvotes. A removed comment
@@ -20,7 +21,7 @@ module CommentUpvotesRefactored {
 		req: str, // "live" or "deleted"
 		com: str, // "none", "live" or "removed"
 		upA: str, // "none" or "on": A's upvote row
-		count: str, // "right" while upvote_count matches the upvote rows, else "wrong"
+		count: str, // "right" while upvote_count is the other people's upvote rows plus one, else "wrong"
 		kindA: str, // "guest" or "member"
 	}
 	var s: State
@@ -110,7 +111,8 @@ module CommentUpvotesRefactored {
 
 	// ---- What we want to be true ----
 
-	// upvote_count stays in step with the upvote rows (section 9).
+	// upvote_count is the other people's upvotes plus the author's implicit
+	// one (section 9).
 	val CountIsRight = s.count == "right"
 
 	// A guest has never upvoted (docs/database.md: anonymous users write their

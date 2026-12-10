@@ -10,9 +10,13 @@
 // round are kept apart from it and do not change its score. A review takes
 // its language from its card and a session from its deck.
 //
-// Archiving the deck closes today's session, so the wall that offers to
-// reactivate an archived deck guards Start only. The session moves between
-// devices one at a time, so the model is one device.
+// The review page shows a wall for an archived deck, offering to reactivate
+// it; after reactivating, the session carries on where it was. The wall is
+// one guard, reviewPage, that every action on the page calls. The session
+// moves between devices one at a time, so the model is one device.
+//
+// The database holds the keys, the forward-only stage and the rows' parents.
+// Everything else here is the app's.
 //
 // Db guards are enforced by Postgres. Tested guards are in the app and
 // checked by a scene. Untested guards are in the app's screens.
@@ -21,7 +25,7 @@ module ReviewSessionRefactored {
 	const Off: Set[str]
 
 	type State = {
-		manifest: str, // "none", "set", or "changed" once rewritten
+		manifest: str, // "none" or "set"
 		deck: str, // "active" or "archived"
 		stage: str, // "none" with no session, or "s0" to "s5"
 		rev: str, // "none", "good" or "again": the card's review
@@ -43,7 +47,9 @@ module ReviewSessionRefactored {
 
 	pure val scoring = Set("s1", "s2")
 	pure val underway = Set("s1", "s2", "s3", "s4")
-	pure val open = Set("s0", "s1", "s2", "s3", "s4")
+
+	// The wall: every action on the review page calls this.
+	pure def reviewPage(t: State): bool = Untested(t.deck == "active") // The review page shows a wall for an archived deck, offering to reactivate it.
 
 	// The card still waits in the again round.
 	pure def due(t: State): bool = t.rev == "again" and t.cleared == "no"
@@ -75,9 +81,9 @@ module ReviewSessionRefactored {
 		t.manifest == "none" implies (t.rev == "none" and t.cleared == "no")
 	val ReviewNeedsSession = reviewNeedsSession(s)
 
-	// Not a database rule: what the variables can describe. A late review is
-	// newer than a completion, and is the card's review.
-	pure def shape(t: State): bool = t.late == "yes" implies (t.stage == "s5" and t.rev != "none")
+	// Not a database rule: what the variables can describe. A late review or
+	// tap is newer than a completion.
+	pure def shape(t: State): bool = t.late == "yes" implies t.stage == "s5"
 	val Shape = shape(s)
 
 	pure def dbOk(t: State): bool = and {
@@ -109,11 +115,10 @@ module ReviewSessionRefactored {
 		late: "no",
 	}
 
-	// Archiving the deck closes today's open session.
+	// The decks page. Nothing in the session reacts to it.
 	action ArchiveDeckA = all {
 		s.deck == "active",
-		s' = if (open.contains(s.stage)) { ...setStage(s, "s5"), deck: "archived" }
-		else { ...s, deck: "archived" },
+		s' = { ...s, deck: "archived" },
 	}
 
 	action ReactivateDeckA = all {
@@ -124,13 +129,14 @@ module ReviewSessionRefactored {
 	// The Start button inserts the session row at stage 0, and the preview of
 	// new cards opens.
 	action StartA = all {
-		Untested(s.deck == "active"), // The review page shows a wall for an archived deck, offering to reactivate it.
+		reviewPage(s),
 		Db(s.manifest == "none"), // The primary key allows one session per person, language and day.
 		s' = { ...s, manifest: "set", stage: "s0" },
 	}
 
 	// The preview's button starts the first pass.
 	action BeginA = all {
+		reviewPage(s),
 		Db(rank(s.stage) <= 1), // The stage only moves forward.
 		Untested(s.stage == "s0"), // The preview's start button shows only at stage 0.
 		commit(setStage(s, "s1")),
@@ -138,15 +144,15 @@ module ReviewSessionRefactored {
 
 	// The card's review, in stage 1 or 2.
 	action ScoreGoodA = all {
+		reviewPage(s),
 		Db(s.rev == "none"), // A unique key allows one review per card per session.
-		Db(s.stage != "s5"), // A completed session takes no new reviews.
 		Untested(scoring.contains(s.stage)), // Reviews are posted in stages 1 and 2.
 		commit(written({ ...s, rev: "good" })),
 	}
 
 	action ScoreAgainA = all {
+		reviewPage(s),
 		Db(s.rev == "none"), // A unique key allows one review per card per session.
-		Db(s.stage != "s5"), // A completed session takes no new reviews.
 		Untested(scoring.contains(s.stage)), // Reviews are posted in stages 1 and 2.
 		commit(written({ ...s, rev: "again" })),
 	}
@@ -155,12 +161,14 @@ module ReviewSessionRefactored {
 	// values with the original review's timing.
 	action CorrectToGoodA = all {
 		s.rev == "again",
+		reviewPage(s),
 		Untested(s.stage == "s1"), // The previous-card button shows only in stage 1.
 		s' = { ...s, rev: "good" },
 	}
 
 	action CorrectToAgainA = all {
 		s.rev == "good",
+		reviewPage(s),
 		Untested(s.stage == "s1"), // The previous-card button shows only in stage 1.
 		s' = { ...s, rev: "again" },
 	}
@@ -168,22 +176,23 @@ module ReviewSessionRefactored {
 	// A tap in the again round. Good clears the card; Again shows it again.
 	// Neither changes its review.
 	action ReReviewGoodA = all {
-		Db(s.stage != "s5"), // A completed session takes no new reviews.
+		reviewPage(s),
 		Untested(due(s)), // The again round shows only cards still due.
 		Untested(s.stage == "s4"), // The again round is stage 4.
 		commit(written({ ...s, cleared: "yes" })),
 	}
 
 	action ReReviewAgainA = all {
-		Db(s.stage != "s5"), // A completed session takes no new reviews.
+		reviewPage(s),
 		Untested(due(s)), // The again round shows only cards still due.
 		Untested(s.stage == "s4"), // The again round is stage 4.
-		commit(written(s)),
+		commit(written({ ...s, cleared: "no" })),
 	}
 
 	// The complete screen, variant a: "Review skipped cards". It shows at the
 	// end of stage 1 or 2 while a card is unreviewed.
 	action GoBackA = all {
+		reviewPage(s),
 		Db(rank(s.stage) <= 2), // The stage only moves forward.
 		Untested(s.rev == "none" and scoring.contains(s.stage)), // Variant a shows with unreviewed cards in stages 1 and 2.
 		commit(setStage(s, "s2")),
@@ -191,6 +200,7 @@ module ReviewSessionRefactored {
 
 	// Variant a: "Skip step 2".
 	action SkipGoBackA = all {
+		reviewPage(s),
 		Db(rank(s.stage) <= 3), // The stage only moves forward.
 		Untested(s.rev == "none" and scoring.contains(s.stage)), // Variant a shows with unreviewed cards in stages 1 and 2.
 		commit(setStage(s, "s3")),
@@ -198,6 +208,7 @@ module ReviewSessionRefactored {
 
 	// Variant b: "Review cards".
 	action AgainRoundA = all {
+		reviewPage(s),
 		Db(rank(s.stage) <= 4), // The stage only moves forward.
 		Tested(due(s)), // Variant b shows only with cards due again (reviews.spec.ts, learner completes stage 1 then clears the again-cards round).
 		Untested(underway.contains(s.stage)), // Variant b shows only from stage 1 to stage 4.
@@ -206,6 +217,7 @@ module ReviewSessionRefactored {
 
 	// Variant b: "Skip step 3", or "Skip for today" in the again round.
 	action SkipAgainRoundA = all {
+		reviewPage(s),
 		Tested(due(s)), // Variant b shows only with cards due again (reviews.spec.ts, learner completes stage 1 then clears the again-cards round).
 		Untested(underway.contains(s.stage)), // Both buttons show only from stage 1 to stage 4.
 		commit(setStage(s, "s5")),
@@ -214,6 +226,7 @@ module ReviewSessionRefactored {
 	// The complete screen's effect completes the session when it shows
 	// variant c.
 	action FinishA = all {
+		reviewPage(s),
 		Tested(not(due(s))), // With cards due again the screen shows variant b, not c (reviews.spec.ts, learner completes stage 1 then clears the again-cards round).
 		Untested(underway.contains(s.stage) and not(s.rev == "none" and scoring.contains(s.stage))), // Variant c from stage 1 to stage 4, when variant a does not apply.
 		commit(setStage(s, "s5")),
@@ -242,9 +255,7 @@ module ReviewSessionRefactored {
 	// The stage never goes backwards.
 	val StageNeverBack = s.order == "ok"
 
-	// No review is written into a completed session.
+	// No review is written into a completed session. The app holds this.
 	val NoReviewAfterDone = s.late == "no"
 
-	// The manifest is written once.
-	val ManifestWrittenOnce = s.manifest != "changed"
 }

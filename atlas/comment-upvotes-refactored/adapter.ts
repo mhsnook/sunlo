@@ -41,9 +41,20 @@ const [votes] = current.tables!
 
 export default {
 	...current,
-	stage: (db, st) => current.stage(db, today(st)),
+	// The current adapter stages the count from the rows; the author's
+	// implicit upvote adds one.
+	async stage(db, st) {
+		await current.stage(db, today(st))
+		if (st.com !== 'none')
+			await db.withoutTriggers(() =>
+				db.query(
+					`update request_comment set upvote_count = upvote_count + 1 where id = $1`,
+					[COM]
+				)
+			)
+	},
 	// A row marked deleted reads as absent, as the app shows it. The count is
-	// right when it equals the upvotes of people other than the author.
+	// right when it is the other people's upvotes plus one for the author.
 	async read(db, before) {
 		const req = (
 			await db.query(`select deleted from phrase_request where id = $1`, [REQ])
@@ -74,7 +85,7 @@ export default {
 			com: c.deleted ? 'removed' : 'live',
 			upA: rows.some((r) => r.uid === A) ? 'on' : 'none',
 			count:
-				c.upvote_count === rows.filter((r) => r.uid !== B).length
+				c.upvote_count === rows.filter((r) => r.uid !== B).length + 1
 					? 'right'
 					: 'wrong',
 		}

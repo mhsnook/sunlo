@@ -1,6 +1,6 @@
 {
 	"module": "ReviewSessionRefactored",
-	"title": "Review session, refactored: a forward-only stage on the session row, one review per card, closed when the deck is archived",
+	"title": "Review session, refactored: a forward-only stage on the session row, one review per card, the archived-deck wall in one place",
 	"label": "review session (refactored)",
 	"source": "The intended design, checked against what Sunlo's database does today",
 	"replaces": "review-session",
@@ -16,8 +16,8 @@
 	"dims": [
 		{
 			"name": "manifest",
-			"values": ["none", "set", "changed"],
-			"about": "A's user_review_session row for the day and language, and whether its manifest is still the one Start wrote"
+			"values": ["none", "set"],
+			"about": "A's user_review_session row for the day and language"
 		},
 		{
 			"name": "deck",
@@ -64,7 +64,7 @@
 		{
 			"name": "Shape",
 			"sql": "none: what the variables can describe",
-			"says": "A late review needs a review and a completed session. Not a database rule."
+			"says": "A late review or tap needs a completed session. Not a database rule."
 		}
 	],
 	"invariants": [
@@ -74,11 +74,7 @@
 		},
 		{
 			"name": "NoReviewAfterDone",
-			"says": "No review is written into a completed session. A clause of the same Ideal item."
-		},
-		{
-			"name": "ManifestWrittenOnce",
-			"says": "The manifest is written once. Unchecked Ideal item, section 2."
+			"says": "No review is written into a completed session. A clause of the same Ideal item; the app holds it."
 		}
 	],
 	"guards": {},
@@ -88,5 +84,5 @@
 		"z": "deck",
 		"w": "order"
 	},
-	"note": "How it should work. The stage is a column on the session row (owner, on the list of cleaner shapes): Start writes it at 0, the preview of new cards, and a trigger lets it only move forward. Milestones stay as a log of when each stage began, and nothing reads the stage from them. That removes the inferred stage, the null stage (answer 4 holds by the column) and the client clock from deciding the current stage. The column does not exist yet, so the adapter sends today's milestone inserts and reads the newest milestone with a stage, or 0 for a session with none. A card has one review per session, kept unique by the database and corrected in place (answer 3); a correction recalculates FSRS with the original timing. Again-round taps are kept apart, in a table of their own or a count, and do not change the score. Today a tap is a review row at stage 3, which the adapter reads as the tap. A review takes its language from its card, and a session from its deck, so neither is written on its own. Archiving a deck closes today's open session: its stage goes to 5. The wall that offers to reactivate an archived deck therefore guards Start only (answer 8). Who closes it is a guess: a trigger on user_deck, which keeps a value right without refusing anything. Today nothing does. A completed session takes no new reviews or taps, as the database's rule. The session moves between devices one at a time (answer 5), so the model is one device. Variant a also shows at the end of stage 2 while a card is unreviewed, so the effect does not complete a session with a card left; that was the invariant CompletesWhenDone, which needed the log's history and now rests on the Untested guards of GoBackA and FinishA. Rules every redesign states the same way: no update changes id or created_at (answer 13); created_at is never later than server time (answer 29); no new row references an archived phrase (answer 11). The column probes cover id and created_at; probes stamp a milestone and a review a day ahead, and review the card of an archived phrase. Left out, as in review-session: FSRS columns, other cards, the user_card upsert, guests. Run against a local Postgres 16 with Sunlo's schema and seeds."
+	"note": "How it should work. The database holds only what the owner named and what keeps the data itself right: one session per person, language and day (the primary key); one review row per card per session (a unique key); the stage, a column on the session row that only moves forward; each row's parent; a review's language taken from its card and a session's from its deck; and the rules every redesign states the same way: no update changes id or created_at (answer 13), created_at is never later than server time (answer 29), no new row references an archived phrase (answer 11). Everything else is the app's. The stage column: Start writes it at 0, the preview of new cards. Milestones stay as a log of when each stage began, and nothing reads the stage from them, so the null stage and the client clock no longer decide the current stage. The column does not exist yet, so the adapter sends today's milestone inserts and reads the newest milestone with a stage, or 0 for a session with none. A card has one review per session, corrected in place (answer 3), with FSRS recalculated from the original timing. Again-round taps are kept apart, in a table of their own or a count, and do not change the score; today a tap is a review row at stage 3, which the adapter reads as the tap. A review's stage, card and day, and a session's manifest and day, are the app's to change, so the column probes declare them. The archived-deck wall (answer 8) is the app's, and nothing in the database reacts to archiving: after the deck is reactivated, the session carries on where it was. The wall is written once, as reviewPage, and every action on the review page calls it. The screen guards are the app's: the preview's button at stage 0, reviews in stages 1 and 2, corrections in stage 1, the again round in stage 4 with cards still due, a completed session taking no new reviews or taps, and the three variants of the complete screen, with variant a also at the end of stage 2 while a card is unreviewed. The session moves between devices one at a time (answer 5), so the model is one device. Left out, as in review-session: FSRS columns, other cards, the user_card upsert, guests. Run against a local Postgres 16 with Sunlo's schema and seeds."
 }
