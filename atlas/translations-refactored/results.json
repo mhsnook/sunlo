@@ -1,0 +1,63 @@
+{
+	"feature": "translations-refactored",
+	"title": "Sunlo translations, refactored: nothing new on an archived phrase, and an admin's archive sticks",
+	"model": "2f63e48e6ef1ab08220d64a5dbbabbae3222a452",
+	"states": {
+		"total": 48,
+		"ok": 32,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 16,
+		"nopath": 0,
+		"db": 0,
+		"breach": 0
+	},
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		}
+	],
+	"database": {
+		"attempts": 412,
+		"matchSpec": 378,
+		"unnamedActions": 5,
+		"columnWrites": 10,
+		"probes": 2,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: UnarchiveA, AddA, AddB"
+		},
+		{
+			"kind": "disagreement",
+			"title": "The database and the spec disagree on the result: AdminArchiveA"
+		},
+		{
+			"kind": "app-only wall",
+			"title": "ArchiveB, UnarchiveB, ArchiveA, UnarchiveA: stopped only by the app"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase_translation: created_at on insert/update, updated_at on insert, id on update, phrase_id on update, lang on update"
+		},
+		{
+			"kind": "probe",
+			"title": "An admin's archive sticks"
+		}
+	],
+	"held": [
+		"Only the owner or an admin archives a translation.",
+		"Only the owner or an admin restores a translation.",
+		"A translation is archived, never erased.",
+		"A translation is archived, never erased.",
+		"Nobody adds a translation in another person's name.",
+		"4 undeclared column writes refused or overridden by the server",
+		"Add the text of an archived translation again"
+	]
+}

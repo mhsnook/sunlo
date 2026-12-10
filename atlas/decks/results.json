@@ -1,42 +1,38 @@
 {
 	"feature": "decks",
-	"title": "Sunlo decks: one deck, whether it holds cards, and whether meta_language counts it",
-	"model": "b71a0ae35e233aa6101778a7c97a684e2e2284bc",
+	"title": "Sunlo decks: one deck, whether it holds cards, and whether the language's learner count counts it",
+	"model": "03a4cd82a57289e15d72599129c17f03960001be",
 	"states": {
 		"total": 12,
-		"ok": 3,
-		"bad": 2,
+		"ok": 5,
+		"bad": 0,
 		"untested": 0,
 		"tested": 0,
 		"dbwall": 0,
-		"nopath": 0,
+		"nopath": 4,
 		"db": 2,
-		"breach": 5
+		"breach": 1
 	},
 	"invariants": [
 		{
 			"name": "CountsActiveDecks",
-			"holds": false,
-			"reliesOn": null,
-			"brokenOnDatabase": 5
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 1
 		}
 	],
 	"database": {
-		"attempts": 70,
-		"matchSpec": 70,
-		"unnamedActions": 7,
+		"attempts": 60,
+		"matchSpec": 60,
+		"unnamedActions": 6,
 		"columnWrites": 11,
-		"probes": 2,
-		"races": 1
+		"probes": 7,
+		"races": 2
 	},
 	"findings": [
 		{
 			"kind": "app-only wall",
 			"title": "AddPhraseInlineA: stopped only by the app"
-		},
-		{
-			"kind": "unnamed action accepted",
-			"title": "RefreshAsGuestB: Open question: refresh_meta_language is security definer and granted to anon and authenticated, so any visitor can refresh the view; the app never calls it. docs/database.md asks for an is_anonymous check in a security definer function that writes public content."
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -57,10 +53,6 @@
 		{
 			"kind": "probe",
 			"title": "Review a card in an archived deck"
-		},
-		{
-			"kind": "race",
-			"title": "A and B start a deck in the same language at once"
 		}
 	],
 	"held": [
@@ -68,6 +60,13 @@
 		"Nobody restores another person's deck.",
 		"Nobody creates a deck in another person's name.",
 		"Nobody adds a card to another person's deck.",
-		"5 undeclared column writes refused or overridden by the server"
+		"5 undeclared column writes refused or overridden by the server",
+		"A signed-in person writes a language's learner count",
+		"A signed-in person runs the recount",
+		"A guest writes a language's learner count",
+		"A guest runs the recount",
+		"A adds a phrase, and the language's phrase count follows",
+		"Race: A and B start a deck in the same language at once",
+		"Race: A and B add a phrase in the same language at once"
 	]
 }

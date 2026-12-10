@@ -1,0 +1,75 @@
+{
+	"feature": "comment-upvotes-refactored",
+	"title": "Comment upvotes, refactored: closed with the request, no thumb on a removed comment",
+	"model": "8ede7ac1f8c11d458b0319b1c1c917da7f4759d9",
+	"states": {
+		"total": 360,
+		"ok": 68,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 32,
+		"nopath": 128,
+		"db": 68,
+		"breach": 64
+	},
+	"invariants": [
+		{
+			"name": "CountIsRight",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 64
+		},
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		}
+	],
+	"database": {
+		"attempts": 2052,
+		"matchSpec": 1904,
+		"unnamedActions": 6,
+		"columnWrites": 7,
+		"probes": 2,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: CommentB, ReplyB, UpvoteA, RevoteB, RevoteA"
+		},
+		{
+			"kind": "app-only wall",
+			"title": "UpvoteA, RevoteB, RevoteA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseVoteA: Nothing is hard-deleted (section 9; docs/database.md). The delete policy on comment_upvote remains (section 20 lists the three upvote tables)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "SetCountB: upvote_count stays in step (section 9). An owner update changes only the columns it means to (section 8)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RestoreCommentB: A removed comment stays removed (answer 17)."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "comment_upvote: created_at on insert, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "An upvote stamped in the future"
+		}
+	],
+	"held": [
+		"Nobody upvotes in another person's name.",
+		"Nobody changes another person's upvote.",
+		"An upvote update changes only deleted (checked Ideal item, section 9: guard_soft_delete_only).",
+		"5 undeclared column writes refused or overridden by the server",
+		"Change the time of an upvote"
+	]
+}
