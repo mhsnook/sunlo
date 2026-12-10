@@ -42,17 +42,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node .github/ci/should-run-scenetest.mjs >> "$GITHUB_OUTPUT"
 
-  scenetest:
+  # One job per shard, each with its own Supabase, so no shard sees another's
+  # rows. Inside a shard, scenetest/support/run-teams.mjs runs the two teams at
+  # the same time against a build of the app that it serves itself.
+  scenes:
+    name: scenes (${{ matrix.shard }}/3)
     # Playwright 1.58 cannot install Chromium on ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
     needs: changes
     if: needs.changes.outputs.scenetest == 'run'
-    permissions:
-      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # The count is also in this job's name, in its `--shard` argument and
+        # in the scenetest job's `--expect`.
+        shard: [1, 2, 3]
 
     steps:
       - uses: actions/checkout@v4
+
+      # Loads the cached images and starts the stack while the steps below
+      # install and cache. The supabase-images workflow fills that cache from
+      # main.
+      - name: Start Supabase in the background
+        uses: ./.github/actions/start-supabase
+        with:
+          background: 'true'
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -86,32 +102,71 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
 
-      # Installs the CLI and starts the stack from cached images when it can.
-      # The supabase-images workflow fills that cache from main.
-      - name: Start Supabase
-        uses: ./.github/actions/start-supabase
+      # Builds while Supabase is still starting. The local stack's anon key is
+      # the same on every machine, and .env.example holds it.
+      - name: Build the app
+        run: |
+          anon_key=$(sed -n 's/^VITE_SUPABASE_ANON_KEY="\(.*\)"$/\1/p' .env.example)
+          {
+            echo "VITE_SUPABASE_URL=http://127.0.0.1:54321"
+            echo "VITE_SUPABASE_ANON_KEY=$anon_key"
+          } >> "$GITHUB_ENV"
+          VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=$anon_key pnpm build:scenes
+
+      - name: Wait for Supabase
+        run: bash .github/actions/start-supabase/wait.sh
 
       - name: Set up environment variables
         run: |
           status=$(supabase status -o json)
-          {
-            echo "VITE_SUPABASE_URL=http://127.0.0.1:54321"
-            echo "VITE_SUPABASE_ANON_KEY=$(jq -r '.ANON_KEY' <<<"$status")"
-            echo "SUPABASE_SERVICE_ROLE_KEY=$(jq -r '.SERVICE_ROLE_KEY' <<<"$status")"
-          } >> "$GITHUB_ENV"
+          if [ "$(jq -r '.ANON_KEY' <<<"$status")" != "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::error::The app was built with the anon key in .env.example, and the running stack has another one."
+            exit 1
+          fi
+          echo "SUPABASE_SERVICE_ROLE_KEY=$(jq -r '.SERVICE_ROLE_KEY' <<<"$status")" >> "$GITHUB_ENV"
 
-      - name: Start dev server
-        run: pnpm dev:local &
-
-      - name: Wait for dev server
-        run: npx wait-on http://localhost:5173 --timeout 60000
-
+      # No app runs on port 5173, so scene:ci serves the build.
       - name: Run scenetest specs
-        id: scene
-        continue-on-error: true
         run: |
           rm -rf scenetest/.reports
-          pnpm scene:ci
+          pnpm scene:ci --no-build --shard ${{ matrix.shard }}/3
+
+      - name: Upload the shard's report
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: scenetest-shard-${{ matrix.shard }}
+          path: scenetest/.reports/
+          # .reports is a dot-directory, and upload-artifact skips hidden
+          # files by default, which uploaded nothing.
+          include-hidden-files: true
+          retention-days: 7
+
+  # Joins the shard reports into one, and reports the result under the check
+  # name that branch protection knows.
+  scenetest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [changes, scenes]
+    # `!cancelled()` lets this job run when a shard failed, so a red run still
+    # gets its comment and its merged report.
+    if: ${{ !cancelled() && needs.changes.outputs.scenetest == 'run' }}
+    permissions:
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the shard reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: scenetest-shard-*
+          path: scenetest/.shards
+
+      - name: Merge the shard reports
+        id: scene
+        continue-on-error: true
+        run: node scenetest/support/run-teams.mjs --merge scenetest/.shards --expect 3 --report scenetest/.reports
 
       # A push run posts no PR comment, so the log is its only record of
       # which assertion failed.
@@ -238,7 +293,7 @@ jobs:
           retention-days: 30
 
       - name: Fail job if scenetest failed
-        if: steps.scene.outcome == 'failure'
+        if: steps.scene.outcome == 'failure' || needs.scenes.result != 'success'
         run: |
           echo "❌ scenetest reported failures — see PR comment"
           exit 1
