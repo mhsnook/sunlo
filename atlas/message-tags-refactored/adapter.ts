@@ -1,55 +1,99 @@
-import type { Actor, Adapter } from 'state-atlas'
+import type { Actor, Adapter, State } from 'state-atlas'
 import current from '../message-tags/adapter.ts'
 
 const ADMIN = 'a0a0a0a0-1d1d-4a0a-8a0a-a0a0a0a0a0a0'
 const MESSAGE = 'a71a5000-0000-4000-8000-000000000933'
 const SLUG = 'state-atlas'
-const GONE = 'a71a5000-0000-4000-8000-000000000931'
+const LIVE = 'a71a5000-0000-4000-8000-000000000930'
 const NEW_LINK = 'a71a5000-0000-4000-8000-000000000932'
 const admin: Actor = { name: 'admin', sub: ADMIN }
 
-// The same database and the same statements as the current design, with
-// one new statement: restoring a removed link. Linking an archived tag is
-// an action here that the spec refuses, so its probe is dropped.
-const [, restoreWhileLive] = current.probes ?? []
+const at = (over: State = {}): State => ({ tag: 'live', link: 'no', ...over })
 
-// An insert may create a row that is already archived or removed (answer
-// 30), so the insert rows name those flags.
-const [tagTable, linkTable] = current.tables ?? []
-const tables = [
-	{
-		...tagTable,
-		insert: {
-			from: tagTable.insert?.from ?? {},
-			row: { ...tagTable.insert?.row, archived: false },
-		},
-	},
-	{
-		...linkTable,
-		insert: {
-			from: linkTable.insert?.from ?? {},
-			row: { ...linkTable.insert?.row, deleted: false },
-		},
-	},
-]
+// The current adapter's states, which also say whether a removed link exists.
+const today = (st: State): State => ({
+	tag: st.tag,
+	live: st.link,
+	gone: 'no',
+})
+
+// The same database and statements as the current design, except that
+// removing a link deletes it. Linking an archived tag is an action here
+// that the spec refuses, so its probe is dropped.
+const {
+	CreateTagB,
+	ArchiveTagB,
+	AttachB,
+	DetachB,
+	EraseTagAdmin,
+	MoveLinkAdmin,
+} = current.offSpec!
+const [tagTable, linkTable] = current.tables!
 
 export default {
 	...current,
-	tables,
+	stage: (db, st) => current.stage(db, today(st)),
+	// A row marked deleted reads as absent, as the app shows it.
+	async read(db, before) {
+		const st = await current.read(db, today(before))
+		return { tag: st.tag, link: st.live }
+	},
 	actions: {
-		...current.actions,
-		RestoreLinkAdmin: {
+		CreateTagAdmin: current.actions.CreateTagAdmin,
+		ArchiveTagAdmin: current.actions.ArchiveTagAdmin,
+		RestoreTagAdmin: current.actions.RestoreTagAdmin,
+		AttachAdmin: current.actions.AttachAdmin,
+		DetachAdmin: {
 			as: () => admin,
 			run: (db) =>
-				db(`update message_tag_link set deleted = false where id = $1`, [GONE]),
+				db(
+					`delete from message_tag_link where message_id = $1 and tag_slug = $2`,
+					[MESSAGE, SLUG]
+				),
 		},
 	},
+	offSpec: {
+		CreateTagB,
+		ArchiveTagB,
+		AttachB,
+		DetachB: { ...DetachB, intent: 'Only an admin removes a tag link.' },
+		// Today's detach: mark the link deleted.
+		FlagLinkAdmin: {
+			intent: 'Nobody updates a link: removing one deletes it.',
+			as: () => admin,
+			run: (db) =>
+				db(`update message_tag_link set deleted = true where id = $1`, [LIVE]),
+		},
+		EraseTagAdmin,
+		MoveLinkAdmin: {
+			...MoveLinkAdmin,
+			intent: 'Nobody updates a link: removing one deletes it.',
+		},
+	},
+	tables: [
+		{
+			...tagTable,
+			// An insert may create a tag that is already archived (answer 30).
+			insert: {
+				from: at({ tag: 'none' }),
+				row: { ...tagTable.insert?.row, archived: false },
+			},
+			update: { ...tagTable.update!, from: at() },
+		},
+		{
+			...linkTable,
+			insert: { ...linkTable.insert!, from: at() },
+			// Removing a link deletes it.
+			deletes: true,
+			// The app never updates a link.
+			update: { ...linkTable.update!, from: at({ link: 'yes' }), declared: [] },
+		},
+	],
 	probes: [
-		restoreWhileLive,
 		{
 			name: 'A link stamped in the future',
 			intent: 'created_at is never later than server time (answer 29).',
-			from: { tag: 'live', live: 'no', gone: 'no' },
+			from: at(),
 			consequence:
 				'The link sorts as the newest on the message for a day, ahead of every link written after it.',
 			async run(step, db) {
@@ -71,7 +115,7 @@ export default {
 		{
 			name: 'Change when a tag was created',
 			intent: 'No update changes id or created_at (answer 13).',
-			from: { tag: 'live', live: 'no', gone: 'no' },
+			from: at(),
 			consequence: 'The tag reads as a year older than it is.',
 			async run(step) {
 				const out = await step(
