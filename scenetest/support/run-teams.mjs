@@ -146,6 +146,12 @@ function wholeNumber(flag, value) {
 	return number
 }
 
+function directory(flag, value) {
+	if (!value || value.startsWith('-'))
+		throw new Error(`${flag} takes a directory`)
+	return value
+}
+
 export function parseArgs(argv) {
 	const options = {
 		report: 'scenetest/.reports',
@@ -158,12 +164,14 @@ export function parseArgs(argv) {
 		files: [],
 	}
 	for (let i = 0; i < argv.length; i++) {
-		if (argv[i] === '--report') options.report = argv[++i]
+		if (argv[i] === '--report')
+			options.report = directory('--report', argv[++i])
 		else if (argv[i] === '--workers')
 			options.workers = wholeNumber('--workers', argv[++i])
 		else if (argv[i] === '--serve') options.serve = true
 		else if (argv[i] === '--no-build') options.build = false
-		else if (argv[i] === '--merge') options.merge = argv[++i]
+		else if (argv[i] === '--merge')
+			options.merge = directory('--merge', argv[++i])
 		else if (argv[i] === '--expect')
 			options.expect = wholeNumber('--expect', argv[++i])
 		else if (argv[i] === '--shard') {
@@ -179,6 +187,8 @@ export function parseArgs(argv) {
 			)
 		else options.files.push(argv[i])
 	}
+	if (options.expect !== null && options.merge === null)
+		throw new Error('--expect goes with --merge')
 	return options
 }
 
@@ -250,6 +260,8 @@ async function serveBuiltApp(logFile, { build }) {
  * Runs one scenetest process and resolves with its report, or with a failed
  * report in its place when it wrote none.
  */
+const scenetestProcesses = new Set()
+
 function runScenetest({ label, team, files, reportDir }) {
 	return new Promise((resolve) => {
 		const child = spawn(
@@ -279,7 +291,9 @@ function runScenetest({ label, team, files, reportDir }) {
 		}
 		child.stdout.on('data', (chunk) => print(String(chunk)))
 		child.stderr.on('data', (chunk) => print(String(chunk)))
+		scenetestProcesses.add(child)
 		child.on('close', () => {
+			scenetestProcesses.delete(child)
 			if (unfinishedLine) console.log(`[${label}] ${unfinishedLine}`)
 			resolve(newestReport(reportDir) ?? missingReport(label, files))
 		})
@@ -384,14 +398,20 @@ async function runTeams(options) {
 		))
 	)
 	rmSync(teamsDir, { recursive: true, force: true })
+	// A shard can hold no file. Any other run with nothing in it is a mistake,
+	// and must not pass.
+	if (reports.length === 0 && !options.shard)
+		throw new Error('no scene ran: check the files and the teams')
 	return writeMerged(reports, options, Date.now() - start)
 }
 
 async function main() {
-	for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
+	const signalNumbers = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 }
+	for (const [signal, number] of Object.entries(signalNumbers))
 		process.on(signal, () => {
+			for (const child of scenetestProcesses) child.kill('SIGKILL')
 			stopBuiltApp()
-			process.exit(1)
+			process.exit(128 + number)
 		})
 	try {
 		const options = parseArgs(process.argv.slice(2))

@@ -104,6 +104,16 @@ describe('parseArgs', () => {
 		})
 	})
 
+	it('refuses --merge or --report with no directory after it', () => {
+		expect(() => parseArgs(['--merge'])).toThrow('--merge')
+		expect(() => parseArgs(['--merge', '--expect', '3'])).toThrow('--merge')
+		expect(() => parseArgs(['--report'])).toThrow('--report')
+	})
+
+	it('refuses --expect without --merge', () => {
+		expect(() => parseArgs(['--expect', '3'])).toThrow('--expect')
+	})
+
 	it('skips the build when asked', () => {
 		expect(parseArgs(['--serve', '--no-build']).build).toBe(false)
 	})

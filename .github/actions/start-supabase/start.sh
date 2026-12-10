@@ -9,4 +9,7 @@
 	fi
 	supabase start -x "$SUPABASE_EXCLUDE"
 )
-echo $? > "$RUNNER_TEMP/supabase-start.exit"
+status=$?
+# Written under another name and moved, so wait.sh never reads an empty file.
+echo "$status" > "$RUNNER_TEMP/supabase-start.exit.part"
+mv "$RUNNER_TEMP/supabase-start.exit.part" "$RUNNER_TEMP/supabase-start.exit"

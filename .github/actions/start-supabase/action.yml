@@ -14,6 +14,7 @@ inputs:
       Load the images and start the stack without waiting, so the job's next
       steps run at the same time. The job must run
       `bash .github/actions/start-supabase/wait.sh` before it uses the stack.
+      A background start saves no cache.
     default: 'false'
 
 runs:
@@ -73,7 +74,7 @@ runs:
       run: nohup bash "$GITHUB_ACTION_PATH/start.sh" > "$RUNNER_TEMP/supabase-start.log" 2>&1 &
 
     - name: Save images for the cache
-      if: inputs.save-cache == 'true' && steps.restore.outputs.cache-hit != 'true'
+      if: inputs.save-cache == 'true' && inputs.background != 'true' && steps.restore.outputs.cache-hit != 'true'
       shell: bash
       run: |
         mapfile -t images < <(docker ps --all --format '{{.Image}}' | sort -u)
@@ -85,7 +86,7 @@ runs:
         done
 
     - name: Store images in the cache
-      if: inputs.save-cache == 'true' && steps.restore.outputs.cache-hit != 'true'
+      if: inputs.save-cache == 'true' && inputs.background != 'true' && steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
         path: ${{ runner.temp }}/supabase-images
