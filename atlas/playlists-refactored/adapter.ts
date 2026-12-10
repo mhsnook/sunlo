@@ -1,5 +1,5 @@
 import type { Actor, Adapter, Probe } from 'state-atlas'
-import current, { tables } from '../playlists/adapter.ts'
+import current, { tables, upvoteRaces } from '../playlists/adapter.ts'
 import {
 	RULES,
 	archivePhrases,
@@ -42,7 +42,30 @@ const dropOtherPlaylist = async (db: Parameters<Probe['run']>[1]) => {
 	])
 }
 
-const { LinkB, UnlinkByB, RestoreLinkA, ...offSpec } = current.offSpec!
+const VOTE = `insert into phrase_playlist_upvote (playlist_id, uid) values ($1, $2)`
+const UNVOTE = `delete from phrase_playlist_upvote where playlist_id = $1`
+const UNLINK = `delete from playlist_phrase_link where id = $1`
+
+// Adding a phrase is open to others now; there is no removed link or upvote
+// to restore, and deleting one is how it is removed.
+const {
+	LinkB,
+	UnlinkByB: _unlinkByB,
+	RestoreLinkA: _restore,
+	EraseLinkA: _eraseLink,
+	EraseUpvoteB: _eraseUpvote,
+	UnvoteForA: _unvote,
+	...offSpec
+} = current.offSpec!
+const [playlistTable] = tables({ deleted: false })
+const [, linkTable, upvoteTable] = tables()
+const asB = (st: Record<string, string>): Actor => ({
+	name: 'B',
+	sub: B,
+	anonymous: st.kindB === 'guest',
+})
+const gone = (v: string) =>
+	v === 'off' || v.startsWith('deleted') ? 'none' : v
 
 const rules: Array<Probe> = [
 	{
@@ -129,7 +152,7 @@ const rules: Array<Probe> = [
 	{
 		name: 'Put an archived phrase on a playlist',
 		intent: RULES.archived,
-		from: live({ link: 'deletedA' }),
+		from: live(),
 		consequence: 'A playlist shows a phrase that an admin archived.',
 		async run(step, db) {
 			await archivePhrases(db, [PHRASE, PHRASE2], true)
@@ -147,19 +170,6 @@ const rules: Array<Probe> = [
 						o.returned!.id,
 					])
 				}
-			}
-			const restored = await step(
-				memberA,
-				'restores their removed link to an archived phrase',
-				`update playlist_phrase_link set deleted = false where id = $1`,
-				[LINK]
-			)
-			if (restored.ok && restored.rows > 0) {
-				made++
-				await db.query(
-					`update playlist_phrase_link set deleted = true where id = $1`,
-					[LINK]
-				)
 			}
 			const created = await step(
 				memberA,
@@ -180,22 +190,74 @@ const rules: Array<Probe> = [
 
 export default {
 	...current,
+	// A link or upvote the database has marked deleted reads as absent, as the app shows it.
+	async read(db, before) {
+		const st = await current.read(db, before)
+		return {
+			...st,
+			link: gone(st.link),
+			upA: gone(st.upA),
+			upB: gone(st.upB),
+		}
+	},
 	actions: {
 		...current.actions,
 		LinkB,
-		UnlinkB: UnlinkByB,
-		RestoreLinkA,
-		// What the restore button sends.
-		RestoreLinkB: {
-			as: (st) => ({ name: 'B', sub: B, anonymous: st.kindB === 'guest' }),
+		UnlinkA: { as: () => memberA, run: (db) => db(UNLINK, [LINK]) },
+		UnlinkB: { as: asB, run: (db) => db(UNLINK, [LINK]) },
+		UpvoteA: { as: () => memberA, run: (db) => db(VOTE, [PL, A]) },
+		UpvoteB: { as: asB, run: (db) => db(VOTE, [PL, B]) },
+		UnvoteA: { as: () => memberA, run: (db) => db(UNVOTE, [PL]) },
+		UnvoteB: { as: asB, run: (db) => db(UNVOTE, [PL]) },
+	},
+	offSpec: {
+		...offSpec,
+		// Today's unlink: mark the link deleted.
+		FlagLinkA: {
+			intent: 'Nobody marks a link removed: removing one deletes it.',
+			as: () => memberA,
 			run: (db) =>
-				db(`update playlist_phrase_link set deleted = false where id = $1`, [
+				db(`update playlist_phrase_link set deleted = true where id = $1`, [
 					LINK,
 				]),
 		},
+		// Today's unvote: mark the upvote deleted.
+		FlagUpvoteB: {
+			intent: 'Nobody updates an upvote: taking one back deletes it.',
+			as: () => memberB,
+			run: (db) =>
+				db(
+					`update phrase_playlist_upvote set deleted = true where playlist_id = $1 and uid = $2`,
+					[PL, B]
+				),
+		},
+		UnvoteForA: {
+			intent: "Nobody can change another person's vote.",
+			as: () => memberB,
+			run: (db) =>
+				db(
+					`delete from phrase_playlist_upvote where playlist_id = $1 and uid = $2`,
+					[PL, A]
+				),
+		},
 	},
-	offSpec,
-	// An insert may create a row that is already removed, so `deleted` counts as a column the app sends.
-	tables: tables({ deleted: false }),
+	tables: [
+		// An insert may create a playlist that is already removed, so `deleted` counts as a column the app sends.
+		playlistTable,
+		{
+			...linkTable,
+			// Removing a link deletes it; the app still moves and relabels a live one.
+			deletes: true,
+			update: { ...linkTable.update!, declared: ['href', 'order'] },
+		},
+		{
+			...upvoteTable,
+			insert: { ...upvoteTable.insert!, row: { playlist_id: PL, uid: B } },
+			// Taking an upvote back deletes it, and the app never updates one.
+			deletes: true,
+			update: { ...upvoteTable.update!, declared: [] },
+		},
+	],
+	races: upvoteRaces(VOTE, UNVOTE),
 	probes: [...current.probes!, ...rules],
 } satisfies Adapter

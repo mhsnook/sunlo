@@ -1,6 +1,6 @@
 {
 	"module": "PlaylistsRefactored",
-	"title": "Playlists, refactored: open to others' phrases, closed when removed, links restored",
+	"title": "Playlists, refactored: open to others' phrases, closed when removed, links and upvotes deleted",
 	"source": "The owner's answers on #914 (7 and 9 Dec) and the unchecked Ideal items of docs/state-machines.md, checked against what Sunlo's database does today",
 	"init": {
 		"pl": "none",
@@ -18,17 +18,17 @@
 		},
 		{
 			"name": "link",
-			"values": ["none", "liveA", "deletedA", "liveB", "deletedB"],
-			"about": "the playlist_phrase_link row on A's playlist, and who added it (its uid)"
+			"values": ["none", "liveA", "liveB"],
+			"about": "the playlist_phrase_link row on A's playlist, and who added it (its uid); removing it deletes the row"
 		},
 		{
 			"name": "upA",
-			"values": ["none", "on", "off"],
-			"about": "A's phrase_playlist_upvote row; un-upvoting sets its deleted flag"
+			"values": ["none", "on"],
+			"about": "A's phrase_playlist_upvote row; taking the upvote back deletes it"
 		},
 		{
 			"name": "upB",
-			"values": ["none", "on", "off"],
+			"values": ["none", "on"],
 			"about": "B's phrase_playlist_upvote row"
 		},
 		{
@@ -62,7 +62,7 @@
 	"invariants": [
 		{
 			"name": "CountIsRight",
-			"says": "The number shown on a playlist is the number of people upvoting it."
+			"says": "The number shown on a playlist is the number of people upvoting it. The count is stored on the playlist on purpose: other people's upvote rows are private, and people see them only as this number."
 		},
 		{
 			"name": "GuestsStaySilent",
@@ -76,7 +76,7 @@
 		"z": "upB",
 		"w": "count"
 	},
-	"note": "This is the intended design, with the same database as the current one, so every disagreement is a place where today's database differs from the design. Answers 16, 18, 19 and 20 on #914 settle who adds and removes phrases, what a removed playlist accepts, and that its language is fixed; 11, 13 and 29 are the probes that apply to every table. Restoring a phrase is curation, not moderation, so whoever added a phrase can restore it after the owner removed it. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
+	"note": "This is the intended design, with the same database as the current one, so every disagreement is a place where today's database differs from the design. Answers 16, 18, 19 and 20 on #914 settle who adds and removes phrases, what a removed playlist accepts, and that its language is fixed; 11, 13 and 29 are the probes that apply to every table. Removing a phrase link or taking back an upvote deletes the row, as the owner decided on 10 Dec. A re-added phrase loses its order and href and goes to the end. This is a deliberate exception to the soft-delete convention in docs/database.md, and it replaces answer 22 for these rows: adding either again is an ordinary insert, under the same rules as any new row. upvote_count stays as a stored copy of the upvote rows, kept by trigger, because other people's upvote rows are private and are seen only as this count. A row the database has marked deleted reads as absent, as the app shows it. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
 	"replaces": "playlists",
 	"label": "playlists (refactored)"
 }

@@ -1,24 +1,24 @@
 {
 	"feature": "playlists-refactored",
-	"title": "Playlists, refactored: open to others' phrases, closed when removed, links restored",
-	"model": "d987d923f88f8466f7a2098aae2b89fc5609cb93",
+	"title": "Playlists, refactored: open to others' phrases, closed when removed, links and upvotes deleted",
+	"model": "66a1589b93e2b20167191dd071893be9951381e0",
 	"states": {
-		"total": 540,
-		"ok": 74,
+		"total": 144,
+		"ok": 34,
 		"bad": 0,
 		"untested": 0,
 		"tested": 0,
-		"dbwall": 48,
-		"nopath": 120,
-		"db": 178,
-		"breach": 120
+		"dbwall": 16,
+		"nopath": 24,
+		"db": 46,
+		"breach": 24
 	},
 	"invariants": [
 		{
 			"name": "CountIsRight",
 			"holds": true,
 			"reliesOn": "no action being able to break it",
-			"brokenOnDatabase": 90
+			"brokenOnDatabase": 24
 		},
 		{
 			"name": "GuestsStaySilent",
@@ -28,21 +28,21 @@
 		}
 	],
 	"database": {
-		"attempts": 3410,
-		"matchSpec": 2996,
+		"attempts": 758,
+		"matchSpec": 666,
 		"unnamedActions": 7,
-		"columnWrites": 28,
+		"columnWrites": 30,
 		"probes": 6,
 		"races": 2
 	},
 	"findings": [
 		{
 			"kind": "disagreement",
-			"title": "The database allows what the spec forbids: LinkA, UpvoteA, UpvoteB, LinkB, RestoreLinkA, RestoreLinkB"
+			"title": "The database allows what the spec forbids: LinkA, UpvoteA, UpvoteB, LinkB"
 		},
 		{
 			"kind": "disagreement",
-			"title": "The database forbids what the spec allows: UnlinkA, RestoreLinkA"
+			"title": "The database forbids what the spec allows: UnlinkA"
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -50,11 +50,11 @@
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "EraseLinkA: A phrase link is only ever flagged as removed, never erased."
+			"title": "FlagLinkA: Nobody marks a link removed: removing one deletes it."
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "EraseUpvoteB: An upvote is only ever switched off, never erased."
+			"title": "FlagUpvoteB: Nobody updates an upvote: taking one back deletes it."
 		},
 		{
 			"kind": "undeclared write",
@@ -62,11 +62,11 @@
 		},
 		{
 			"kind": "undeclared write",
-			"title": "playlist_phrase_link: created_at on insert/update, id on update, phrase_id on update, playlist_id on update, the whole row on delete"
+			"title": "playlist_phrase_link: created_at on insert/update, deleted on insert/update, id on update, phrase_id on update, playlist_id on update"
 		},
 		{
 			"kind": "undeclared write",
-			"title": "phrase_playlist_upvote: created_at on insert, the whole row on delete"
+			"title": "phrase_playlist_upvote: created_at on insert, deleted on insert/update"
 		},
 		{
 			"kind": "probe",

@@ -5,17 +5,18 @@
 // closed to everyone, its owner included: no new upvotes, comments or
 // phrases. A removed comment stays removed and keeps its replies.
 //
-// Removing a phrase link deletes it: a link carries no metadata worth
-// keeping, so there is no removed state and nothing to restore. Linking the
-// phrase again is an ordinary insert, under the same rules as any new link.
+// Removing a phrase link or taking back an upvote deletes the row: neither
+// carries metadata worth keeping, so there is no removed state and nothing
+// to restore. Adding either again is an ordinary insert, under the same
+// rules as any new row.
 module RequestsRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".
 	const Off: Set[str]
 
 	type State = {
 		req: str, // "none", "live" or "deleted"
-		upA: str, // "none", "on" or "off"
-		upB: str, // "none", "on" or "off"
+		upA: str, // "none" or "on": taking an upvote back deletes it
+		upB: str, // "none" or "on"
 		count: str, // "right" or "wrong"
 		com: str, // "none", "live" or "deleted"
 		link: str, // "none" or "live": removing a link deletes it
@@ -92,12 +93,12 @@ module RequestsRefactored {
 
 	action UnvoteA = all {
 		s.upA == "on",
-		s' = { ...s, upA: "off" },
+		s' = { ...s, upA: "none" },
 	}
 
 	action UnvoteB = all {
 		s.upB == "on",
-		s' = { ...s, upB: "off" },
+		s' = { ...s, upB: "none" },
 	}
 
 	action CommentB = all {
@@ -150,7 +151,8 @@ module RequestsRefactored {
 
 	// What we want to be true.
 
-	// The number shown on a request is the number of people upvoting it.
+	// The number shown on a request is the number of people upvoting it. The
+	// count is kept on the request because other people's upvote rows are private.
 	val CountIsRight = s.count == "right"
 
 	// A removed comment shows no phrases.

@@ -1,5 +1,5 @@
 import type { Actor, Adapter, Probe } from 'state-atlas'
-import current, { tables } from '../requests/adapter.ts'
+import current, { tables, upvoteRaces } from '../requests/adapter.ts'
 import {
 	RULES,
 	archivePhrases,
@@ -31,15 +31,26 @@ const live = (over: Record<string, string> = {}) => ({
 const LINK_INSERT = `insert into comment_phrase_link (comment_id, request_id, phrase_id) values ($1, $2, $3) returning id`
 const AHEAD = `now() + interval '100 years'`
 
-// There is no removed link to restore, and erasing a link is how it is removed.
+const VOTE = `insert into phrase_request_upvote (request_id, uid) values ($1, $2)`
+const UNVOTE = `delete from phrase_request_upvote where request_id = $1`
+
+// There is no removed link or upvote to restore, and deleting one is how it is removed.
 const {
 	RestoreLinkB: _restore,
-	EraseLinkB: _erase,
+	EraseLinkB: _eraseLink,
+	EraseUpvoteB: _eraseUpvote,
 	DetachByA: _detach,
+	UnvoteForA: _unvote,
 	...offSpec
 } = current.offSpec!
-const [requestTable, upvoteTable, commentTable] = tables({ deleted: false })
-const [, , , linkTable] = tables()
+const [requestTable, , commentTable] = tables({ deleted: false })
+const [, upvoteTable, , linkTable] = tables()
+const asB = (st: Record<string, string>): Actor => ({
+	name: 'B',
+	sub: B,
+	anonymous: st.kindB === 'guest',
+})
+const gone = (v: string) => (v === 'deleted' || v === 'off' ? 'none' : v)
 
 const rules: Array<Probe> = [
 	{
@@ -170,15 +181,24 @@ const rules: Array<Probe> = [
 
 export default {
 	...current,
-	// A link the database has marked deleted reads as absent, as the app shows it.
+	// A link or upvote the database has marked deleted reads as absent, as the app shows it.
 	async read(db, before) {
 		const st = await current.read(db, before)
-		return { ...st, link: st.link === 'deleted' ? 'none' : st.link }
+		return {
+			...st,
+			upA: gone(st.upA),
+			upB: gone(st.upB),
+			link: gone(st.link),
+		}
 	},
 	actions: {
 		...current.actions,
+		UpvoteA: { as: () => memberA, run: (db) => db(VOTE, [REQ, A]) },
+		UpvoteB: { as: asB, run: (db) => db(VOTE, [REQ, B]) },
+		UnvoteA: { as: () => memberA, run: (db) => db(UNVOTE, [REQ]) },
+		UnvoteB: { as: asB, run: (db) => db(UNVOTE, [REQ]) },
 		DetachB: {
-			as: (st) => ({ name: 'B', sub: B, anonymous: st.kindB === 'guest' }),
+			as: asB,
 			run: (db) =>
 				db(
 					`delete from comment_phrase_link where comment_id = $1 and phrase_id = $2`,
@@ -197,6 +217,25 @@ export default {
 					LINK,
 				]),
 		},
+		// Today's unvote: mark the upvote deleted.
+		FlagUpvoteB: {
+			intent: 'Nobody updates an upvote: taking one back deletes it.',
+			as: () => memberB,
+			run: (db) =>
+				db(
+					`update phrase_request_upvote set deleted = true where request_id = $1 and uid = $2`,
+					[REQ, B]
+				),
+		},
+		UnvoteForA: {
+			intent: "Nobody can change another person's vote.",
+			as: () => memberB,
+			run: (db) =>
+				db(
+					`delete from phrase_request_upvote where request_id = $1 and uid = $2`,
+					[REQ, A]
+				),
+		},
 		DetachByA: {
 			intent: "Only a comment's author can change its phrases.",
 			as: () => memberA,
@@ -206,8 +245,14 @@ export default {
 	tables: [
 		// An insert may create a row that is already removed, so `deleted` counts as a column the app sends.
 		requestTable,
-		upvoteTable,
 		commentTable,
+		{
+			...upvoteTable,
+			insert: { ...upvoteTable.insert!, row: { request_id: REQ, uid: B } },
+			// Taking an upvote back deletes it, and the app never updates one.
+			deletes: true,
+			update: { ...upvoteTable.update!, declared: [] },
+		},
 		{
 			...linkTable,
 			// Removing a link deletes it, and the app never updates one.
@@ -215,5 +260,6 @@ export default {
 			update: { ...linkTable.update!, declared: [] },
 		},
 	],
+	races: upvoteRaces(VOTE, UNVOTE),
 	probes: [...current.probes!, ...rules],
 } satisfies Adapter

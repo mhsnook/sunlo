@@ -38,6 +38,83 @@ const UPSERT_VOTE = `insert into phrase_request_upvote (request_id, uid, deleted
 const flag = (deleted: boolean | undefined, yes: string, no: string) =>
 	deleted === undefined ? 'none' : deleted ? yes : no
 
+/** Two tabs send the same upvote statement at once. `vote` and `unvote` are what the client sends. */
+export const upvoteRaces =
+	(vote: string, unvote: string): NonNullable<Adapter['races']> =>
+	async (connect, { become, attempt, say }) => {
+		const admin = await connect()
+		const one = await connect()
+		const two = await connect()
+		const clean = () =>
+			admin.query(`delete from phrase_request where id = $1`, [REQ])
+		// Tab one's statement runs and waits uncommitted; tab two sends the same one; then both commit.
+		const overlap = async (
+			title: string,
+			startOn: boolean | null,
+			sql: string,
+			params: unknown[]
+		) => {
+			await clean()
+			await admin.query(
+				`insert into phrase_request (id, requester_uid, lang, prompt) values ($1, $2, $3, 'How do I say this?')`,
+				[REQ, A, LANG]
+			)
+			if (startOn !== null)
+				await admin.query(
+					`insert into phrase_request_upvote (request_id, uid, deleted) values ($1, $2, $3)`,
+					[REQ, B, !startOn]
+				)
+			await one.query('begin')
+			await become(one, memberB)
+			const o1 = await attempt(one, sql, params)
+			await two.query('begin')
+			await become(two, memberB)
+			const second = attempt(two, sql, params)
+			await new Promise((r) => setTimeout(r, 50))
+			await one.query('commit')
+			const o2 = await second
+			await two.query('commit')
+			const row = (
+				await admin.query(
+					`select upvote_count, (select count(*)::int from phrase_request_upvote where request_id = $1 and not deleted) as real from phrase_request where id = $1`,
+					[REQ]
+				)
+			).rows[0]
+			const voteRow = (
+				await admin.query(
+					`select deleted from phrase_request_upvote where request_id = $1 and uid = $2`,
+					[REQ, B]
+				)
+			).rows[0]
+			const upB = !voteRow ? 'none' : voteRow.deleted ? 'off' : 'on'
+			return {
+				title,
+				order:
+					'tab one sends the statement and has not committed; tab two sends the same statement; tab one commits; tab two commits',
+				outcomes: { 'tab one': say(o1), 'tab two': say(o2) },
+				after: live({
+					upB,
+					count: row.upvote_count === row.real ? 'right' : 'wrong',
+				}),
+				held: row.upvote_count === row.real,
+				consequence: `upvote_count is ${row.upvote_count} and ${row.real} upvote rows are on.`,
+			}
+		}
+		try {
+			return [
+				await overlap(
+					'Two tabs upvote for the first time at once',
+					null,
+					vote,
+					[REQ, B]
+				),
+				await overlap('Two tabs un-upvote at once', true, unvote, [REQ]),
+			]
+		} finally {
+			await clean()
+		}
+	}
+
 /** The column probes. `sent` adds columns that every insert is meant to send. */
 export const tables = (
 	sent: Record<string, unknown> = {}
@@ -470,83 +547,8 @@ export default {
 		},
 	],
 
-	async races(connect, { become, attempt, say }) {
-		const admin = await connect()
-		const one = await connect()
-		const two = await connect()
-		const clean = () =>
-			admin.query(`delete from phrase_request where id = $1`, [REQ])
-		// Tab one's statement runs and waits uncommitted; tab two sends the same one; then both commit.
-		const overlap = async (
-			title: string,
-			startOn: boolean | null,
-			sql: string,
-			params: unknown[]
-		) => {
-			await clean()
-			await admin.query(
-				`insert into phrase_request (id, requester_uid, lang, prompt) values ($1, $2, $3, 'How do I say this?')`,
-				[REQ, A, LANG]
-			)
-			if (startOn !== null)
-				await admin.query(
-					`insert into phrase_request_upvote (request_id, uid, deleted) values ($1, $2, $3)`,
-					[REQ, B, !startOn]
-				)
-			await one.query('begin')
-			await become(one, memberB)
-			const o1 = await attempt(one, sql, params)
-			await two.query('begin')
-			await become(two, memberB)
-			const second = attempt(two, sql, params)
-			await new Promise((r) => setTimeout(r, 50))
-			await one.query('commit')
-			const o2 = await second
-			await two.query('commit')
-			const row = (
-				await admin.query(
-					`select upvote_count, (select count(*)::int from phrase_request_upvote where request_id = $1 and not deleted) as real from phrase_request where id = $1`,
-					[REQ]
-				)
-			).rows[0]
-			const upB = (
-				await admin.query(
-					`select deleted from phrase_request_upvote where request_id = $1 and uid = $2`,
-					[REQ, B]
-				)
-			).rows[0].deleted
-				? 'off'
-				: 'on'
-			return {
-				title,
-				order:
-					'tab one sends the statement and has not committed; tab two sends the same statement; tab one commits; tab two commits',
-				outcomes: { 'tab one': say(o1), 'tab two': say(o2) },
-				after: live({
-					upB,
-					count: row.upvote_count === row.real ? 'right' : 'wrong',
-				}),
-				held: row.upvote_count === row.real,
-				consequence: `upvote_count is ${row.upvote_count} and ${row.real} upvote rows are on.`,
-			}
-		}
-		try {
-			return [
-				await overlap(
-					'Two tabs upvote for the first time at once',
-					null,
-					UPSERT_VOTE,
-					[REQ, B]
-				),
-				await overlap(
-					'Two tabs un-upvote at once',
-					true,
-					`update phrase_request_upvote set deleted = true where request_id = $1`,
-					[REQ]
-				),
-			]
-		} finally {
-			await clean()
-		}
-	},
+	races: upvoteRaces(
+		UPSERT_VOTE,
+		`update phrase_request_upvote set deleted = true where request_id = $1`
+	),
 } satisfies Adapter

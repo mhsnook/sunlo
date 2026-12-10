@@ -3,19 +3,23 @@
 // added to A's playlist.
 // This is the intended design, from the owner's answers of 7, 9 and 10 Dec
 // on #914. Every guard is the database's to enforce. Anyone may add a phrase
-// to a playlist. Its owner may remove or restore any phrase on it, and
-// whoever added a phrase may remove or restore that one. A removed playlist
-// is closed to new phrases and upvotes, and nobody restores it. A removed
-// phrase link comes back by being restored, not added again as a new row.
+// to a playlist. Its owner may remove any phrase on it, and whoever added a
+// phrase may remove that one. A removed playlist is closed to new phrases
+// and upvotes, and nobody restores it.
+//
+// Removing a phrase link or taking back an upvote deletes the row, so a
+// re-added phrase loses its place and its link and goes to the end. There
+// is no removed state and nothing to restore. Adding either again is an
+// ordinary insert, under the same rules as any new row.
 module PlaylistsRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".
 	const Off: Set[str]
 
 	type State = {
 		pl: str, // "none", "live" or "deleted"
-		link: str, // "none", "liveA", "deletedA", "liveB" or "deletedB"
-		upA: str, // "none", "on" or "off"
-		upB: str, // "none", "on" or "off"
+		link: str, // "none", "liveA" or "liveB": removing a link deletes it
+		upA: str, // "none" or "on": taking an upvote back deletes it
+		upB: str, // "none" or "on"
 		count: str, // "right" or "wrong"
 		kindB: str, // "guest" or "member"
 	}
@@ -94,26 +98,12 @@ module PlaylistsRefactored {
 	// The owner removes any phrase on their playlist, whoever added it.
 	action UnlinkA = all {
 		Set("liveA", "liveB").contains(s.link),
-		s' = { ...s, link: if (s.link == "liveA") "deletedA" else "deletedB" },
+		s' = { ...s, link: "none" },
 	}
 
 	action UnlinkB = all {
 		s.link == "liveB",
-		s' = { ...s, link: "deletedB" },
-	}
-
-	// Adding a phrase whose link was removed restores that link.
-	action RestoreLinkA = all {
-		Set("deletedA", "deletedB").contains(s.link),
-		Db(s.pl != "deleted"), // A removed playlist takes no new phrases.
-		s' = { ...s, link: if (s.link == "deletedA") "liveA" else "liveB" },
-	}
-
-	// The person who added a phrase can restore it too, even after the owner removed it.
-	action RestoreLinkB = all {
-		s.link == "deletedB",
-		Db(s.pl != "deleted"), // A removed playlist takes no new phrases.
-		s' = { ...s, link: "liveB" },
+		s' = { ...s, link: "none" },
 	}
 
 	action UpvoteA = all {
@@ -129,12 +119,12 @@ module PlaylistsRefactored {
 
 	action UnvoteA = all {
 		s.upA == "on",
-		s' = { ...s, upA: "off" },
+		s' = { ...s, upA: "none" },
 	}
 
 	action UnvoteB = all {
 		s.upB == "on",
-		s' = { ...s, upB: "off" },
+		s' = { ...s, upB: "none" },
 	}
 
 	action Next = any {
@@ -146,8 +136,6 @@ module PlaylistsRefactored {
 		LinkB,
 		UnlinkA,
 		UnlinkB,
-		RestoreLinkA,
-		RestoreLinkB,
 		UpvoteA,
 		UpvoteB,
 		UnvoteA,
@@ -156,10 +144,11 @@ module PlaylistsRefactored {
 
 	// What we want to be true.
 
-	// The number shown on a playlist is the number of people upvoting it.
+	// The number shown on a playlist is the number of people upvoting it. The
+	// count is kept on the playlist because other people's upvote rows are private.
 	val CountIsRight = s.count == "right"
 
 	// A guest has never voted or added a phrase.
 	val GuestsStaySilent =
-		s.kindB == "guest" implies (s.upB == "none" and not(Set("liveB", "deletedB").contains(s.link)))
+		s.kindB == "guest" implies (s.upB == "none" and s.link != "liveB")
 }
