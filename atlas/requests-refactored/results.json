@@ -36,7 +36,7 @@
 	"database": {
 		"attempts": 1302,
 		"matchSpec": 1202,
-		"unnamedActions": 11,
+		"unnamedActions": 10,
 		"columnWrites": 46,
 		"probes": 9,
 		"races": 2
@@ -112,7 +112,6 @@
 		}
 	],
 	"held": [
-		"A removed request stays removed.",
 		"A request is only ever flagged as removed, never erased.",
 		"Only its owner can remove a request.",
 		"Only its author can remove a comment.",

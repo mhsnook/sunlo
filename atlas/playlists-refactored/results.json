@@ -30,7 +30,7 @@
 	"database": {
 		"attempts": 758,
 		"matchSpec": 666,
-		"unnamedActions": 7,
+		"unnamedActions": 6,
 		"columnWrites": 30,
 		"probes": 6,
 		"races": 2
@@ -94,7 +94,6 @@
 		}
 	],
 	"held": [
-		"A removed playlist stays removed.",
 		"Only its owner can remove a playlist.",
 		"Nobody can vote in another person's name.",
 		"Nobody can change another person's vote.",
