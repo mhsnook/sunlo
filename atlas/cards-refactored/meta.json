@@ -1,13 +1,14 @@
 {
 	"module": "CardsRefactored",
-	"title": "Sunlo card status, refactored: the heart as the main control, un-hearting by reviews, no new card of an archived phrase",
+	"title": "Sunlo card status, refactored: one status per person and phrase, the heart as the main control, un-hearting by reviews",
 	"label": "cards (refactored)",
 	"replaces": "cards",
 	"source": "The intended design, from the owner's answers of 7 and 9 December (6, 7, 11, 13, 29), the answers on PR 935, and the Ideal items of docs/state-machines.md section 4, checked against what Sunlo's database does today",
 	"init": {
 		"ph": "none",
-		"fwd": "none",
-		"rev": "none",
+		"status": "none",
+		"fwd": "no",
+		"rev": "no",
 		"reviewed": "no"
 	},
 	"dims": [
@@ -17,14 +18,19 @@
 			"about": "the phrase row, whether its only_reverse flag is set, and whether an admin archived it"
 		},
 		{
+			"name": "status",
+			"values": ["none", "active", "learned", "skipped", "null", "split"],
+			"about": "A's status for the phrase, held once per person and phrase; none is no status and no cards, null a null status, split two cards with different statuses, which only today's per-card column can hold"
+		},
+		{
 			"name": "fwd",
-			"values": ["none", "active", "learned", "skipped", "null"],
-			"about": "A's forward user_card of the phrase and its status; skipped is a buried card, null is a null status column"
+			"values": ["no", "yes"],
+			"about": "does A hold the forward user_card of the phrase"
 		},
 		{
 			"name": "rev",
-			"values": ["none", "active", "learned", "skipped", "null"],
-			"about": "A's reverse user_card of the phrase and its status"
+			"values": ["no", "yes"],
+			"about": "does A hold the reverse user_card of the phrase"
 		},
 		{
 			"name": "reviewed",
@@ -36,7 +42,17 @@
 		{
 			"name": "CardNeedsPhrase",
 			"sql": "user_card_phrase_id_fkey",
-			"says": "A card needs its phrase."
+			"says": "A status and its cards need their phrase."
+		},
+		{
+			"name": "StatusWithCards",
+			"sql": "new: user_card references the status row; the app adds and removes them together",
+			"says": "A card needs A's status for its phrase, and a status has a card. Today's tables cannot hold a status with no card."
+		},
+		{
+			"name": "OneStatus",
+			"sql": "new: one status row per person and phrase",
+			"says": "A person holds one status for a phrase. Today each card has its own status column, so two cards can disagree."
 		},
 		{
 			"name": "ReviewNeedsCard",
@@ -47,11 +63,7 @@
 	"invariants": [
 		{
 			"name": "DefinedStatus",
-			"says": "Every card has a defined status (section 4, Ideal)."
-		},
-		{
-			"name": "SameStatus",
-			"says": "The two directions of a phrase share one status (section 4, Ideal). The database holds it; how is an open question."
+			"says": "Every status is defined (section 4, Ideal)."
 		},
 		{
 			"name": "DirectionMatchesPhrase",
@@ -60,9 +72,10 @@
 	],
 	"guards": {},
 	"view": {
-		"x": "fwd",
+		"x": "status",
 		"y": "rev",
-		"z": "ph"
+		"z": "ph",
+		"w": "fwd"
 	},
-	"note": "This is the intended design, with the adapter of the current one, so every disagreement below is a place where today's database differs from it. The heart is the main control (answer 7): it adds a phrase's cards, and turns a skipped or learned card active again; a card with review history picks up from its schedule. Un-hearting removes the card from the deck: with no reviews both cards are deleted, and with reviews the app asks, and the learner chooses \"not interested\" (skipped) or \"already know it\" (learned). addPhrasesToDeck brings a skipped card back too, and adds a missing direction with the other card's status. These are app changes. The rules the database holds here: no new card of an archived phrase (answer 11); a card's language is its phrase's (answer 6, probes); no update changes id or created_at, and created_at is never later than server time (answers 13 and 29, probes); a card's phrase and direction never change, and an only_reverse phrase has no forward card; an admin cannot change only_reverse (answer 13); the two cards of a phrase share one status; a status is never null (section 4, Ideal); and a card with reviews is never deleted, which the review foreign key already holds. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+	"note": "This is the intended design, with the adapter of the current one, so every disagreement below is a place where today's database differs from it. A person holds one status for a phrase, not one per card, so its two directions cannot disagree and no rule has to keep them in step. The cards, one per direction, keep only what is theirs: the schedule and the reviews. The adapter stages the one status on each of today's cards, and reads two cards that disagree as split. The heart is the main control (answer 7): it adds a phrase's cards, and turns a skipped or learned phrase active again; a card with review history picks up from its schedule. Un-hearting removes the phrase from the deck: with no reviews its cards are deleted, and with reviews the app asks, and the learner chooses \"not interested\" (skipped) or \"already know it\" (learned). addPhrasesToDeck brings a skipped phrase back too. These are app changes. The rules the database holds here: one status per person and phrase; no new card of an archived phrase (answer 11); a card's language is its phrase's (answer 6, probes); no update changes id or created_at, and created_at is never later than server time (answers 13 and 29, probes); a card's phrase and direction never change, and an only_reverse phrase has no forward card; an admin cannot change only_reverse (answer 13); a status is never null (section 4, Ideal); and a card with reviews is never deleted, which the review foreign key already holds. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
 }

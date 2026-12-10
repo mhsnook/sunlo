@@ -1,41 +1,35 @@
 {
 	"feature": "cards-refactored",
-	"title": "Sunlo card status, refactored: the heart as the main control, un-hearting by reviews, no new card of an archived phrase",
-	"model": "999549cb832283518232912c5447b360a62154b7",
+	"title": "Sunlo card status, refactored: one status per person and phrase, the heart as the main control, un-hearting by reviews",
+	"model": "9a277d2ec83e14997ed5f58e9fd4d576a50e467d",
 	"states": {
-		"total": 250,
+		"total": 240,
 		"ok": 21,
 		"bad": 0,
 		"untested": 8,
 		"tested": 0,
 		"dbwall": 0,
-		"nopath": 32,
-		"db": 53,
-		"breach": 136
+		"nopath": 0,
+		"db": 131,
+		"breach": 80
 	},
 	"invariants": [
 		{
 			"name": "DefinedStatus",
 			"holds": true,
 			"reliesOn": "no action being able to break it",
-			"brokenOnDatabase": 48
-		},
-		{
-			"name": "SameStatus",
-			"holds": true,
-			"reliesOn": "the database",
-			"brokenOnDatabase": 64
+			"brokenOnDatabase": 24
 		},
 		{
 			"name": "DirectionMatchesPhrase",
 			"holds": true,
 			"reliesOn": "the database",
-			"brokenOnDatabase": 64
+			"brokenOnDatabase": 36
 		}
 	],
 	"database": {
-		"attempts": 1775,
-		"matchSpec": 1739,
+		"attempts": 911,
+		"matchSpec": 867,
 		"unnamedActions": 8,
 		"columnWrites": 7,
 		"probes": 6,
@@ -48,7 +42,7 @@
 		},
 		{
 			"kind": "app-only wall",
-			"title": "UnheartLearnedA, UnheartSkipA, ReviewA, AddA, UnheartDeleteA, HeartA: stopped only by the app"
+			"title": "UnheartLearnedA, UnheartSkipA, ReviewA, UnheartDeleteA, HeartA: stopped only by the app"
 		},
 		{
 			"kind": "unnamed action accepted",
@@ -64,7 +58,7 @@
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "SetForwardOnlyA: The two directions of a phrase share one status."
+			"title": "SetForwardOnlyA: A person holds one status for a phrase, not one per card."
 		},
 		{
 			"kind": "unnamed action accepted",

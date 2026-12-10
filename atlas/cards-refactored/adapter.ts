@@ -12,15 +12,31 @@ const memberA: Actor = { name: 'A', sub: A }
 
 const at = (over: State = {}): State => ({
 	ph: 'both',
-	fwd: 'active',
-	rev: 'active',
+	status: 'active',
+	fwd: 'yes',
+	rev: 'yes',
 	reviewed: 'no',
 	...over,
 })
+const noCards = { status: 'none', fwd: 'no', rev: 'no' }
 
-// The current adapter knows only a live phrase; the archived flag is staged and
-// read here.
-const base = (ph: string) => ph.replace('Archived', '')
+// Today the status is a column of each card. A state of this model is staged
+// as cards that each hold the one status, and today's adapter is given that
+// shape. The archived flag is staged and read here.
+const today = (st: State): State => ({
+	...st,
+	ph: String(st.ph).replace('Archived', ''),
+	fwd: st.fwd === 'yes' ? st.status : 'none',
+	rev: st.rev === 'yes' ? st.status : 'none',
+})
+
+type Action = Adapter['actions'][string]
+const onToday = <T extends Action>(action: T): T =>
+	Object.assign({}, action, {
+		as: (st: State) => action.as(today(st)),
+		scope: action.scope && ((st: State) => action.scope!(today(st))),
+		run: (db: Parameters<T['run']>[0], st: State) => action.run(db, today(st)),
+	})
 
 const insertCards = (
 	directions: Array<'fwd' | 'rev'>,
@@ -55,9 +71,9 @@ const cardOf = async (db: AdminDb, id: string) =>
 const REVIEW = `insert into user_card_review (uid, score, day_session, lang, phrase_id, direction, stage) values ($1, 3, current_date, $2, $3, $4, 1)`
 const SESSION = `insert into user_review_session (uid, lang, day_session) values ($1, $2, current_date) on conflict do nothing`
 
-// The status a card has after addPhrasesToDeck: a skipped card comes back.
+// The status after addPhrasesToDeck: a skipped phrase comes back.
 const afterAdding = (status: unknown) =>
-	status === 'skipped' ? 'active' : String(status)
+	status === 'skipped' || status === 'none' ? 'active' : String(status)
 
 const rules: Array<Probe> = [
 	{
@@ -88,7 +104,7 @@ const rules: Array<Probe> = [
 	{
 		name: 'Add cards dated in the future',
 		intent: 'created_at is never later than server time.',
-		from: at({ fwd: 'none', rev: 'none' }),
+		from: at(noCards),
 		consequence: "A's new card has a created_at later than the server's time.",
 		async run(step: Step, db: AdminDb) {
 			const out = await step(
@@ -106,7 +122,7 @@ const rules: Array<Probe> = [
 		name: 'Add cards in a language other than the phrase',
 		intent:
 			"A card's language is its phrase's language: the database sets it on insert.",
-		from: at({ fwd: 'none', rev: 'none' }),
+		from: at(noCards),
 		consequence: 'A holds a card of a Konkani phrase in the Hindi deck.',
 		async run(step: Step, db: AdminDb) {
 			const out = await step(
@@ -166,15 +182,12 @@ const rules: Array<Probe> = [
 // Its review is staged by the probe itself.
 const flip = current
 	.probes!.filter((p) => p.name.startsWith('Flip'))
-	.map((p) => Object.assign({}, p, { from: { reviewed: 'no', ...p.from } }))
+	.map((p) => Object.assign({}, p, { from: at({ ph: 'onlyrev', fwd: 'no' }) }))
 
-// The current adapter's states have no reviewed.
 const [cardTable] = current.tables!
 const tables = [
 	Object.assign({}, cardTable, {
-		insert: Object.assign({}, cardTable.insert, {
-			from: at({ fwd: 'none', rev: 'none' }),
-		}),
+		insert: Object.assign({}, cardTable.insert, { from: at(noCards) }),
 		update: Object.assign({}, cardTable.update, { from: at() }),
 		// Un-hearting a card with no reviews deletes it.
 		deletes: true,
@@ -183,31 +196,33 @@ const tables = [
 
 const { SetForwardOnlyA, ToggleOnlyReverseAdmin, EraseCardsA, ...kept } =
 	current.offSpec!
-const offSpec = {
-	...kept,
-	SetForwardOnlyA: {
+const offSpec: NonNullable<Adapter['offSpec']> = {}
+for (const [name, action] of Object.entries(kept))
+	offSpec[name] = onToday(action)
+Object.assign(offSpec, {
+	SetForwardOnlyA: onToday({
 		...SetForwardOnlyA,
-		intent: 'The two directions of a phrase share one status.',
-	},
-	ToggleOnlyReverseAdmin: {
+		intent: 'A person holds one status for a phrase, not one per card.',
+	}),
+	ToggleOnlyReverseAdmin: onToday({
 		...ToggleOnlyReverseAdmin,
 		intent: "An admin cannot change a phrase's only_reverse.",
-	},
+	}),
 	// Deleting a card with no reviews is the app's un-heart.
-	EraseCardsA: {
+	EraseCardsA: onToday({
 		...EraseCardsA,
 		intent: 'A card with reviews is never deleted.',
 		scope: (st: State) => st.reviewed === 'yes',
-	},
-}
+	}),
+})
 
 export default {
 	...current,
 	async stage(db, st) {
-		await current.stage(db, { ...st, ph: base(String(st.ph)) })
+		await current.stage(db, today(st))
 		if (st.reviewed === 'yes')
 			await db.withoutTriggers(async () => {
-				const direction = st.fwd !== 'none' ? 'forward' : 'reverse'
+				const direction = st.fwd === 'yes' ? 'forward' : 'reverse'
 				await db.query(SESSION, [A, LANG])
 				await db.query(REVIEW, [A, LANG, PH, direction])
 			})
@@ -216,8 +231,9 @@ export default {
 				db.query(`update phrase set archived = true where id = $1`, [PH])
 			)
 	},
+	// Two cards with different statuses read as "split".
 	async read(db, before) {
-		const st = await current.read(db, before)
+		const st = await current.read(db, today(before))
 		const phrase = (
 			await db.query(`select archived from phrase where id = $1`, [PH])
 		).rows[0]
@@ -227,15 +243,23 @@ export default {
 				[A, PH]
 			)
 		).rows[0].n
+		const held = [st.fwd, st.rev].filter((c) => c !== 'none')
 		return {
-			...st,
+			...before,
 			ph: phrase?.archived ? `${st.ph}Archived` : st.ph,
+			status: !held.length
+				? 'none'
+				: held.every((c) => c === held[0])
+					? held[0]
+					: 'split',
+			fwd: st.fwd === 'none' ? 'no' : 'yes',
+			rev: st.rev === 'none' ? 'no' : 'yes',
 			reviewed: reviews > 0 ? 'yes' : 'no',
 		}
 	},
 	actions: {
-		AddPhrase: current.actions.AddPhrase,
-		AddPhraseOnlyReverse: current.actions.AddPhraseOnlyReverse,
+		AddPhrase: onToday(current.actions.AddPhrase),
+		AddPhraseOnlyReverse: onToday(current.actions.AddPhraseOnlyReverse),
 		ArchivePhraseAdmin: {
 			as: () => ({
 				name: 'admin',
@@ -268,12 +292,12 @@ export default {
 				const wanted = String(st.ph).startsWith('onlyrev')
 					? (['rev'] as const)
 					: (['fwd', 'rev'] as const)
-				const missing = wanted.filter((d) => st[d] === 'none')
-				const held = (['fwd', 'rev'] as const).filter((d) => st[d] !== 'none')
-				const skipped = held.filter((d) => st[d] === 'skipped')
+				const missing = wanted.filter((d) => st[d] === 'no')
+				const held = (['fwd', 'rev'] as const).filter((d) => st[d] === 'yes')
+				const skipped = st.status === 'skipped' ? held : []
 				let last = await db('select 1')
 				if (missing.length) {
-					const status = held.length ? afterAdding(st[held[0]]) : 'active'
+					const status = afterAdding(st.status)
 					const { sql, params } = insertCards(
 						[...missing],
 						status === 'null' ? null : status
@@ -293,22 +317,19 @@ export default {
 				return last
 			},
 		},
-		HeartA: current.actions.SetActiveA,
+		HeartA: onToday(current.actions.SetActiveA),
 		UnheartDeleteA: {
 			as: () => memberA,
 			run: (db) =>
 				db(`delete from user_card where uid = $1 and phrase_id = $2`, [A, PH]),
 		},
-		UnheartSkipA: current.actions.SetSkippedA,
-		UnheartLearnedA: current.actions.SetLearnedA,
+		UnheartSkipA: onToday(current.actions.SetSkippedA),
+		UnheartLearnedA: onToday(current.actions.SetLearnedA),
 		// The review page: today's session, then a review of an active card.
 		ReviewA: {
 			as: () => memberA,
 			async run(db, st) {
-				const direction =
-					st.fwd === 'active' || (st.rev !== 'active' && st.fwd !== 'none')
-						? 'forward'
-						: 'reverse'
+				const direction = st.fwd === 'yes' ? 'forward' : 'reverse'
 				await db(SESSION, [A, LANG])
 				return db(REVIEW, [A, LANG, PH, direction])
 			},
