@@ -1,11 +1,14 @@
 import type { Actor, Adapter, Probe, State } from 'state-atlas'
-import current from '../friends/adapter.ts'
+import { friendsAdapter } from '../friends/adapter.ts'
 import {
 	RULES,
 	archivePhrases,
 	futureStamp,
 	rewriteKeys,
 } from '../cross-table-rules.ts'
+
+// Today's actions, probes and races, with every state they start from or end in carrying the message dimension.
+const current = friendsAdapter({ msg: 'none' })
 
 const A = 'd4e5f6a7-b8c9-4d0e-a1f2-b3c4d5e6f7a8'
 const B = '2e4e5f6a-7b8c-4d0e-a1f2-b3c4d5e6f7a8'
@@ -188,17 +191,7 @@ export default {
 	},
 
 	tables: [
-		...current.tables!.map((t) => ({
-			...t,
-			insert: t.insert && {
-				...t.insert,
-				from: { msg: 'none', ...t.insert.from },
-			},
-			update: t.update && {
-				...t.update,
-				from: { msg: 'none', ...t.update.from },
-			},
-		})),
+		...current.tables!,
 		{
 			table: 'chat_message',
 			actor: memberB,
@@ -219,14 +212,5 @@ export default {
 		},
 	],
 
-	races: async (connect, tools) =>
-		(await current.races!(connect, tools)).map((r) => ({
-			...r,
-			after: { msg: 'none', ...r.after },
-		})),
-
-	probes: [
-		...current.probes!.map((p) => ({ ...p, from: { msg: 'none', ...p.from } })),
-		...rules,
-	],
+	probes: [...current.probes!, ...rules],
 } satisfies Adapter

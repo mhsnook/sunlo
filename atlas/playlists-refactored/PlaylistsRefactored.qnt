@@ -1,10 +1,11 @@
 // Sunlo playlists: one playlist by A, one phrase link on it, and the two
 // people's upvotes. A link value names who added it: "liveB" is a link B
 // added to A's playlist.
-// This is the intended design, from the owner's answers of 7 and 9 Dec on
-// #914. Every guard is the database's to enforce. Anyone may add a phrase to
-// a playlist, and its owner may remove any of them. A removed playlist is
-// closed to new phrases and upvotes, and nobody restores it. A removed
+// This is the intended design, from the owner's answers of 7, 9 and 10 Dec
+// on #914. Every guard is the database's to enforce. Anyone may add a phrase
+// to a playlist. Its owner may remove or restore any phrase on it, and
+// whoever added a phrase may remove or restore that one. A removed playlist
+// is closed to new phrases and upvotes, and nobody restores it. A removed
 // phrase link comes back by being restored, not added again as a new row.
 module PlaylistsRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".
@@ -101,12 +102,18 @@ module PlaylistsRefactored {
 		s' = { ...s, link: "deletedB" },
 	}
 
-	// Adding a phrase whose link was removed restores that link. Only the owner
-	// restores one, so the owner's removal of someone else's phrase stands.
+	// Adding a phrase whose link was removed restores that link.
 	action RestoreLinkA = all {
 		Set("deletedA", "deletedB").contains(s.link),
 		Db(s.pl != "deleted"), // A removed playlist takes no new phrases.
 		s' = { ...s, link: if (s.link == "deletedA") "liveA" else "liveB" },
+	}
+
+	// The person who added a phrase can restore it too, even after the owner removed it.
+	action RestoreLinkB = all {
+		s.link == "deletedB",
+		Db(s.pl != "deleted"), // A removed playlist takes no new phrases.
+		s' = { ...s, link: "liveB" },
 	}
 
 	action UpvoteA = all {
@@ -140,6 +147,7 @@ module PlaylistsRefactored {
 		UnlinkA,
 		UnlinkB,
 		RestoreLinkA,
+		RestoreLinkB,
 		UpvoteA,
 		UpvoteB,
 		UnvoteA,

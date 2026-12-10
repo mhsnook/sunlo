@@ -1,5 +1,5 @@
 import type { Actor, Adapter, Probe } from 'state-atlas'
-import current from '../requests/adapter.ts'
+import current, { tables } from '../requests/adapter.ts'
 import {
 	RULES,
 	archivePhrases,
@@ -179,13 +179,6 @@ export default {
 	actions: { ...current.actions, RestoreLinkB },
 	offSpec,
 	// An insert may create a row that is already removed, so `deleted` counts as a column the app sends.
-	tables: current.tables!.map((t) =>
-		t.insert
-			? {
-					...t,
-					insert: { ...t.insert, row: { deleted: false, ...t.insert.row } },
-				}
-			: t
-	),
+	tables: tables({ deleted: false }),
 	probes: [...current.probes!, ...rules],
 } satisfies Adapter

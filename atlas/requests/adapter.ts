@@ -1,4 +1,4 @@
-import type { Adapter, Actor, State } from 'state-atlas'
+import type { Adapter, Actor, State, TableProbe } from 'state-atlas'
 
 const DATABASE =
 	process.env.ATLAS_DB ?? 'postgresql://postgres@127.0.0.1:54399/sunlo'
@@ -37,6 +37,70 @@ const UPSERT_VOTE = `insert into phrase_request_upvote (request_id, uid, deleted
 
 const flag = (deleted: boolean | undefined, yes: string, no: string) =>
 	deleted === undefined ? 'none' : deleted ? yes : no
+
+/** The column probes. `sent` adds columns that every insert is meant to send. */
+export const tables = (
+	sent: Record<string, unknown> = {}
+): Array<TableProbe> => [
+	{
+		table: 'phrase_request',
+		actor: memberA,
+		insert: {
+			from: live({ req: 'none', upA: 'none' }),
+			row: {
+				...sent,
+				id: REQ,
+				prompt: 'How do I say this?',
+				lang: LANG,
+				requester_uid: A,
+			},
+		},
+		update: {
+			from: live(),
+			where: { id: REQ },
+			declared: ['prompt', 'deleted'],
+		},
+	},
+	{
+		table: 'phrase_request_upvote',
+		actor: memberB,
+		insert: {
+			from: live(),
+			row: { ...sent, request_id: REQ, uid: B, deleted: false },
+		},
+		update: {
+			from: live({ upB: 'on' }),
+			where: { request_id: REQ, uid: B },
+			declared: ['deleted'],
+		},
+	},
+	{
+		table: 'request_comment',
+		actor: memberB,
+		insert: {
+			from: live(),
+			row: { ...sent, request_id: REQ, content: 'Like this.' },
+		},
+		update: {
+			from: live({ com: 'live' }),
+			where: { id: COM },
+			declared: ['content', 'deleted'],
+		},
+	},
+	{
+		table: 'comment_phrase_link',
+		actor: memberB,
+		insert: {
+			from: live({ com: 'live' }),
+			row: { ...sent, comment_id: COM, request_id: REQ, phrase_id: PHRASE },
+		},
+		update: {
+			from: live({ com: 'live', link: 'live' }),
+			where: { id: LINK },
+			declared: ['deleted'],
+		},
+	},
+]
 
 export default {
 	database: DATABASE,
@@ -290,62 +354,7 @@ export default {
 		},
 	},
 
-	tables: [
-		{
-			table: 'phrase_request',
-			actor: memberA,
-			insert: {
-				from: live({ req: 'none', upA: 'none' }),
-				row: {
-					id: REQ,
-					prompt: 'How do I say this?',
-					lang: LANG,
-					requester_uid: A,
-				},
-			},
-			update: {
-				from: live(),
-				where: { id: REQ },
-				declared: ['prompt', 'deleted'],
-			},
-		},
-		{
-			table: 'phrase_request_upvote',
-			actor: memberB,
-			insert: {
-				from: live(),
-				row: { request_id: REQ, uid: B, deleted: false },
-			},
-			update: {
-				from: live({ upB: 'on' }),
-				where: { request_id: REQ, uid: B },
-				declared: ['deleted'],
-			},
-		},
-		{
-			table: 'request_comment',
-			actor: memberB,
-			insert: { from: live(), row: { request_id: REQ, content: 'Like this.' } },
-			update: {
-				from: live({ com: 'live' }),
-				where: { id: COM },
-				declared: ['content', 'deleted'],
-			},
-		},
-		{
-			table: 'comment_phrase_link',
-			actor: memberB,
-			insert: {
-				from: live({ com: 'live' }),
-				row: { comment_id: COM, request_id: REQ, phrase_id: PHRASE },
-			},
-			update: {
-				from: live({ com: 'live', link: 'live' }),
-				where: { id: LINK },
-				declared: ['deleted'],
-			},
-		},
-	],
+	tables: tables(),
 
 	probes: [
 		{

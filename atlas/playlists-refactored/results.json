@@ -1,7 +1,7 @@
 {
 	"feature": "playlists-refactored",
 	"title": "Playlists, refactored: open to others' phrases, closed when removed, links restored",
-	"model": "3c40230df1072fb0f015eec64521c314d87294d2",
+	"model": "d987d923f88f8466f7a2098aae2b89fc5609cb93",
 	"states": {
 		"total": 540,
 		"ok": 74,
@@ -28,9 +28,9 @@
 		}
 	],
 	"database": {
-		"attempts": 3048,
-		"matchSpec": 2670,
-		"unnamedActions": 8,
+		"attempts": 3410,
+		"matchSpec": 2996,
+		"unnamedActions": 7,
 		"columnWrites": 28,
 		"probes": 6,
 		"races": 2
@@ -38,7 +38,7 @@
 	"findings": [
 		{
 			"kind": "disagreement",
-			"title": "The database allows what the spec forbids: LinkA, UpvoteA, UpvoteB, LinkB, RestoreLinkA"
+			"title": "The database allows what the spec forbids: LinkA, UpvoteA, UpvoteB, LinkB, RestoreLinkA, RestoreLinkB"
 		},
 		{
 			"kind": "disagreement",
@@ -55,10 +55,6 @@
 		{
 			"kind": "unnamed action accepted",
 			"title": "EraseUpvoteB: An upvote is only ever switched off, never erased."
-		},
-		{
-			"kind": "unnamed action accepted",
-			"title": "RestoreLinkB: Only a playlist's owner restores a removed phrase on it."
 		},
 		{
 			"kind": "undeclared write",

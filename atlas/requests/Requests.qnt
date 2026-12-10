@@ -73,10 +73,8 @@ module Requests {
 		s' = { ...s, req: "deleted" },
 	}
 
-	action UpvoteA = all {
-		Untested(s.req != "deleted"), // The app does not stop this: the select policy still returns a removed request to its owner, and the request page does not check deleted.
-		commit({ ...s, upA: "on" }),
-	}
+	// Nothing stops this: the owner can still open a removed request by its link, and the page shows the upvote button.
+	action UpvoteA = commit({ ...s, upA: "on" })
 
 	action UpvoteB = all {
 		Db(s.kindB == "member"), // Guests cannot add public content.

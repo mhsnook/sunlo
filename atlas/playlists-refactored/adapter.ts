@@ -1,5 +1,5 @@
 import type { Actor, Adapter, Probe } from 'state-atlas'
-import current from '../playlists/adapter.ts'
+import current, { tables } from '../playlists/adapter.ts'
 import {
 	RULES,
 	archivePhrases,
@@ -185,11 +185,8 @@ export default {
 		LinkB,
 		UnlinkB: UnlinkByB,
 		RestoreLinkA,
-	},
-	offSpec: {
-		...offSpec,
+		// What the restore button sends.
 		RestoreLinkB: {
-			intent: "Only a playlist's owner restores a removed phrase on it.",
 			as: (st) => ({ name: 'B', sub: B, anonymous: st.kindB === 'guest' }),
 			run: (db) =>
 				db(`update playlist_phrase_link set deleted = false where id = $1`, [
@@ -197,14 +194,8 @@ export default {
 				]),
 		},
 	},
+	offSpec,
 	// An insert may create a row that is already removed, so `deleted` counts as a column the app sends.
-	tables: current.tables!.map((t) =>
-		t.insert
-			? {
-					...t,
-					insert: { ...t.insert, row: { deleted: false, ...t.insert.row } },
-				}
-			: t
-	),
+	tables: tables({ deleted: false }),
 	probes: [...current.probes!, ...rules],
 } satisfies Adapter

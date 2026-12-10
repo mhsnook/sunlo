@@ -1,9 +1,10 @@
 // Sunlo phrase requests: one request by A, the two people's upvotes on it,
 // one comment on it by B, and one phrase link on that comment.
-// This is the intended design, from the owner's answers of 7 and 9 Dec on
-// #914. Every guard is the database's to enforce. A removed request is
-// closed: no new upvotes, comments or phrases. A removed comment stays
-// removed and keeps its replies. A removed phrase link comes back by being
+// This is the intended design, from the owner's answers of 7, 9 and 10 Dec
+// on #914. Every guard is the database's to enforce. A removed request is
+// closed to everyone, its owner included: no new upvotes, comments or
+// phrases. A removed comment stays removed, keeps its replies, and its
+// phrase links stay removed. A removed phrase link comes back by being
 // restored, not added again as a new row.
 module RequestsRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".

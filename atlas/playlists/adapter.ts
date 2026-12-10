@@ -1,4 +1,4 @@
-import type { Adapter, Actor, State } from 'state-atlas'
+import type { Adapter, Actor, State, TableProbe } from 'state-atlas'
 
 const DATABASE =
 	process.env.ATLAS_DB ?? 'postgresql://postgres@127.0.0.1:54399/sunlo'
@@ -39,6 +39,58 @@ const UNVOTE = `update phrase_playlist_upvote set deleted = true where playlist_
 
 const flag = (deleted: boolean | undefined, yes: string, no: string) =>
 	deleted === undefined ? 'none' : deleted ? yes : no
+
+/** The column probes. `sent` adds columns that every insert is meant to send. */
+export const tables = (
+	sent: Record<string, unknown> = {}
+): Array<TableProbe> => [
+	{
+		table: 'phrase_playlist',
+		actor: memberA,
+		insert: {
+			from: live({ pl: 'none', upA: 'none' }),
+			row: { ...sent, id: PL, title: TITLE, lang: LANG },
+		},
+		update: {
+			from: live(),
+			where: { id: PL },
+			declared: ['title', 'description', 'href', 'cover_image_path', 'deleted'],
+		},
+	},
+	{
+		table: 'playlist_phrase_link',
+		actor: memberA,
+		insert: {
+			from: live(),
+			row: {
+				...sent,
+				id: LINK,
+				playlist_id: PL,
+				phrase_id: PHRASE,
+				order: 1,
+				href: null,
+			},
+		},
+		update: {
+			from: live({ link: 'liveA' }),
+			where: { id: LINK },
+			declared: ['deleted', 'href', 'order'],
+		},
+	},
+	{
+		table: 'phrase_playlist_upvote',
+		actor: memberB,
+		insert: {
+			from: live(),
+			row: { ...sent, playlist_id: PL, uid: B, deleted: false },
+		},
+		update: {
+			from: live({ upB: 'on' }),
+			where: { playlist_id: PL, uid: B },
+			declared: ['deleted'],
+		},
+	},
+]
 
 export default {
 	database: DATABASE,
@@ -242,59 +294,7 @@ export default {
 		},
 	},
 
-	tables: [
-		{
-			table: 'phrase_playlist',
-			actor: memberA,
-			insert: {
-				from: live({ pl: 'none', upA: 'none' }),
-				row: { id: PL, title: TITLE, lang: LANG },
-			},
-			update: {
-				from: live(),
-				where: { id: PL },
-				declared: [
-					'title',
-					'description',
-					'href',
-					'cover_image_path',
-					'deleted',
-				],
-			},
-		},
-		{
-			table: 'playlist_phrase_link',
-			actor: memberA,
-			insert: {
-				from: live(),
-				row: {
-					id: LINK,
-					playlist_id: PL,
-					phrase_id: PHRASE,
-					order: 1,
-					href: null,
-				},
-			},
-			update: {
-				from: live({ link: 'liveA' }),
-				where: { id: LINK },
-				declared: ['deleted', 'href', 'order'],
-			},
-		},
-		{
-			table: 'phrase_playlist_upvote',
-			actor: memberB,
-			insert: {
-				from: live(),
-				row: { playlist_id: PL, uid: B, deleted: false },
-			},
-			update: {
-				from: live({ upB: 'on' }),
-				where: { playlist_id: PL, uid: B },
-				declared: ['deleted'],
-			},
-		},
-	],
+	tables: tables(),
 
 	probes: [
 		{
