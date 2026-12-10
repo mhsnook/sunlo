@@ -1,24 +1,24 @@
 {
 	"feature": "comment-upvotes-refactored",
-	"title": "Comment upvotes, refactored: closed with the request, no thumb on a removed comment",
-	"model": "8ede7ac1f8c11d458b0319b1c1c917da7f4759d9",
+	"title": "Comment upvotes, refactored: an upvote is there or not, the author’s is implicit, closed with the request",
+	"model": "08f1c8aac09fa30ef01d68579d819962af72758e",
 	"states": {
-		"total": 360,
-		"ok": 68,
+		"total": 48,
+		"ok": 16,
 		"bad": 0,
 		"untested": 0,
 		"tested": 0,
-		"dbwall": 32,
-		"nopath": 128,
-		"db": 68,
-		"breach": 64
+		"dbwall": 4,
+		"nopath": 4,
+		"db": 12,
+		"breach": 12
 	},
 	"invariants": [
 		{
 			"name": "CountIsRight",
 			"holds": true,
 			"reliesOn": "no action being able to break it",
-			"brokenOnDatabase": 64
+			"brokenOnDatabase": 12
 		},
 		{
 			"name": "GuestsStaySilent",
@@ -28,37 +28,41 @@
 		}
 	],
 	"database": {
-		"attempts": 2052,
-		"matchSpec": 1904,
-		"unnamedActions": 6,
-		"columnWrites": 7,
+		"attempts": 148,
+		"matchSpec": 142,
+		"unnamedActions": 8,
+		"columnWrites": 8,
 		"probes": 2,
 		"races": 0
 	},
 	"findings": [
 		{
 			"kind": "disagreement",
-			"title": "The database allows what the spec forbids: CommentB, ReplyB, UpvoteA, RevoteB, RevoteA"
+			"title": "The database allows what the spec forbids: CommentB, UpvoteA"
 		},
 		{
 			"kind": "app-only wall",
-			"title": "UpvoteA, RevoteB, RevoteA: stopped only by the app"
+			"title": "UpvoteA: stopped only by the app"
 		},
 		{
 			"kind": "unnamed action accepted",
-			"title": "EraseVoteA: Nothing is hard-deleted (section 9; docs/database.md). The delete policy on comment_upvote remains (section 20 lists the three upvote tables)."
-		},
-		{
-			"kind": "unnamed action accepted",
-			"title": "SetCountB: upvote_count stays in step (section 9). An owner update changes only the columns it means to (section 8)."
+			"title": "SetCountB: upvote_count stays in step (checked Ideal item, section 9). The owner update policy on request_comment pins no columns (sections 8 and 20)."
 		},
 		{
 			"kind": "unnamed action accepted",
 			"title": "RestoreCommentB: A removed comment stays removed (answer 17)."
 		},
 		{
+			"kind": "unnamed action accepted",
+			"title": "VoteOwnB: The author’s upvote is implicit: nobody upvotes their own comment."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "FlagVoteA: Nobody updates an upvote: unvoting deletes it."
+		},
+		{
 			"kind": "undeclared write",
-			"title": "comment_upvote: created_at on insert, the whole row on delete"
+			"title": "comment_upvote: created_at on insert, deleted on insert/update"
 		},
 		{
 			"kind": "probe",
@@ -68,7 +72,8 @@
 	"held": [
 		"Nobody upvotes in another person's name.",
 		"Nobody changes another person's upvote.",
-		"An upvote update changes only deleted (checked Ideal item, section 9: guard_soft_delete_only).",
+		"Nobody removes another person's upvote.",
+		"Nobody updates an upvote: unvoting deletes it.",
 		"5 undeclared column writes refused or overridden by the server",
 		"Change the time of an upvote"
 	]

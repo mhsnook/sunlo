@@ -1,6 +1,6 @@
 {
 	"module": "ReviewSessionRefactored",
-	"title": "Review session, refactored: one device at a time, a stage on every milestone, a wall for an archived deck",
+	"title": "Review session, refactored: a forward-only stage on the session row, one review per card, the archived-deck wall in one place",
 	"label": "review session (refactored)",
 	"source": "The intended design, checked against what Sunlo's database does today",
 	"replaces": "review-session",
@@ -9,16 +9,15 @@
 		"deck": "active",
 		"stage": "none",
 		"rev": "none",
-		"opens": "yes",
+		"cleared": "no",
 		"order": "ok",
-		"swept": "no",
 		"late": "no"
 	},
 	"dims": [
 		{
 			"name": "manifest",
-			"values": ["none", "set", "changed"],
-			"about": "A's user_review_session row for the day and language, and whether its manifest is still the one Start wrote"
+			"values": ["none", "set"],
+			"about": "A's user_review_session row for the day and language"
 		},
 		{
 			"name": "deck",
@@ -28,79 +27,62 @@
 		{
 			"name": "stage",
 			"values": ["none", "s0", "s1", "s2", "s3", "s4", "s5"],
-			"about": "the stage of the newest milestone by created_at; none when there is no milestone, or when the newest is an old row with a null stage"
+			"about": "the session's stage: none with no session. The column does not exist yet, so the adapter reads the newest milestone with a stage, or 0 when there is none"
 		},
 		{
 			"name": "rev",
 			"values": ["none", "good", "again"],
-			"about": "the score of A's newest review of the card that day: none, Again (score 1) or better"
+			"about": "the score of the card's review that day (a row at stage 1 or 2): none, Again (score 1) or better"
 		},
 		{
-			"name": "opens",
-			"values": ["yes", "no"],
-			"about": "does the milestone log, in created_at order, open with session_started (yes when there is no milestone)"
+			"name": "cleared",
+			"values": ["no", "yes"],
+			"about": "did the newest again-round tap (today a row at stage 3) score the card Good"
 		},
 		{
 			"name": "order",
 			"values": ["ok", "back"],
-			"about": "does every milestone carry a stage and the event that matches it (session_completed exactly at stage 5, session_started only at stage 0, or 1 in rows written before the change), with no stage lower than the one before it"
-		},
-		{
-			"name": "swept",
-			"values": ["no", "yes"],
-			"about": "does a stage-5 milestone directly follow a stage-2 one: the session was completed from the go-back pass"
+			"about": "has the stage only moved forward: today, does every milestone carry a stage and the event that matches it, with no stage lower than the one before it"
 		},
 		{
 			"name": "late",
 			"values": ["no", "yes"],
-			"about": "is the newest milestone at stage 5 with a review of the card stamped after it"
+			"about": "is a review or tap newer than the session's completion"
 		}
 	],
 	"constraints": [
 		{
-			"name": "MilestoneNeedsSession",
-			"sql": "user_review_milestone_session_fkey: (uid, lang, day_session) references user_review_session",
-			"says": "A milestone needs its session."
+			"name": "StageNeedsSession",
+			"sql": "the stage column on user_review_session; user_review_milestone_session_fkey",
+			"says": "There is a stage exactly when there is a session, and the stage's history needs the session too."
 		},
 		{
 			"name": "ReviewNeedsSession",
 			"sql": "user_card_review_uid_lang_day_session_fkey: (uid, lang, day_session) references user_review_session",
-			"says": "A review needs its session."
+			"says": "A review or a tap needs its session."
 		},
 		{
-			"name": "LogShape",
+			"name": "Shape",
 			"sql": "none: what the variables can describe",
-			"says": "An empty log opens with nothing and has no completion; with the order intact, a completion after stage 2 is the newest milestone; a late review needs a review and a newest stage-5 milestone. This is not a database rule; DBOk is the only place the spec can say a combination cannot be stored."
+			"says": "A late review or tap needs a completed session. Not a database rule."
 		}
 	],
 	"invariants": [
 		{
-			"name": "StartsWithStart",
-			"says": "The log opens with session_started. A clause of the unchecked Ideal item 'The database keeps milestones in order' (section 2): 'session_completed can come first'. The preview writes session_started at stage 0 and the first pass starts from it, so nothing else comes first."
-		},
-		{
 			"name": "StageNeverBack",
-			"says": "The stage never goes backwards. A clause of the same Ideal item: 'the stage can go backwards'."
+			"says": "The stage never goes backwards. A clause of the Ideal item 'The database keeps milestones in order' (section 2); with the stage a column, a trigger holds it."
 		},
 		{
 			"name": "NoReviewAfterDone",
-			"says": "No review is inserted into a completed session. A clause of the same Ideal item: 'reviews can be inserted into a completed session'."
-		},
-		{
-			"name": "CompletesWhenDone",
-			"says": "A session completes only when no card is left unreviewed or due again. Unchecked Ideal item, section 2. The skips the section 2 diagram draws are by design. Variant a also shows at the end of stage 2 while a card is unreviewed, so the effect no longer completes a session with a card left."
-		},
-		{
-			"name": "ManifestWrittenOnce",
-			"says": "The manifest is written once. Unchecked Ideal item, section 2."
+			"says": "No review is written into a completed session. A clause of the same Ideal item; the app holds it."
 		}
 	],
 	"guards": {},
 	"view": {
 		"x": "stage",
 		"y": "rev",
-		"z": "manifest",
+		"z": "deck",
 		"w": "order"
 	},
-	"note": "How it should work. Stage 0 is a real stage (answer 4): the preview of new cards writes session_started at stage 0 before a card is shown, the app waits for that write, and its start button writes stage 1. There is no inferred stage. A new milestone carries a stage (answer 4), a database rule; rows from before the rule may hold a null and still read as stage none. The session moves between devices one at a time (answer 5), so the model is one device with a true clock, and two devices at once are not modelled or probed. An archived deck is not reviewed (answer 8): the review page shows a wall that offers to reactivate it. That is an app rule, so every review action carries an Untested deck guard. A review can be corrected (answer 3); the correction recalculates FSRS from the original timing. Its owner may also change its stage or card, so those columns are declared. In the again round (stage 4) every tap inserts a stage-3 row, and only the first review of a card that day affects its score. Variant a ('Review skipped cards') shows at the end of stage 1 or 2 while a card is unreviewed. Today stage 2 completes the session with the card unreviewed; this is a guess at the fix, and is listed as a question. Rules every redesign states the same way: no update changes id or created_at (answer 13); created_at is never later than server time (answer 29); no new row references an archived phrase (answer 11). The column probes on user_card_review and user_review_session cover id and created_at; two probes stamp a milestone and a review a day ahead; one archives the modelled phrase and reviews its card. A review's language is read as its phrase's, as a card's is (answer 6); a question. A device whose clock is behind still writes a milestone that sorts behind the newest; capping created_at at server time does not stop it, so the probe stays, and how milestones are ordered is a question. Left out, as in review-session: FSRS columns, other cards, the user_card upsert, guests. Run against a local Postgres 16 with Sunlo's schema and seeds."
+	"note": "How it should work. The database holds only what the owner named and what keeps the data itself right: one session per person, language and day (the primary key); one review row per card per session (a unique key); the stage, a column on the session row that only moves forward; each row's parent; a review's language taken from its card and a session's from its deck; and the rules every redesign states the same way: no update changes id or created_at (answer 13), created_at is never later than server time (answer 29), no new row references an archived phrase (answer 11). Everything else is the app's. The stage column: Start writes it at 0, the preview of new cards. Milestones stay as a log of when each stage began, and nothing reads the stage from them, so the null stage and the client clock no longer decide the current stage. The column does not exist yet, so the adapter sends today's milestone inserts and reads the newest milestone with a stage, or 0 for a session with none. A card has one review per session, corrected in place (answer 3), with FSRS recalculated from the original timing. Again-round taps are kept apart, in a table of their own or a count, and do not change the score; today a tap is a review row at stage 3, which the adapter reads as the tap. A review's stage, card and day, and a session's manifest and day, are the app's to change, so the column probes declare them. The archived-deck wall (answer 8) is the app's, and nothing in the database reacts to archiving: after the deck is reactivated, the session carries on where it was. The wall is written once, as reviewPage, and every action on the review page calls it. The screen guards are the app's: the preview's button at stage 0, reviews in stages 1 and 2, corrections in stage 1, the again round in stage 4 with cards still due, a completed session taking no new reviews or taps, and the three variants of the complete screen, with variant a also at the end of stage 2 while a card is unreviewed. The session moves between devices one at a time (answer 5), so the model is one device. Left out, as in review-session: FSRS columns, other cards, the user_card upsert, guests. Run against a local Postgres 16 with Sunlo's schema and seeds."
 }
