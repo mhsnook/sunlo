@@ -1,11 +1,10 @@
 // Sunlo phrase tags, as they should work: one tag in a language, one phrase by
-// a third person, and the phrase_tag rows that link the two. At most one
-// link of the pair is live, so live names who added it. goneA and goneB say
-// whether A or B has a removed link of the pair. An admin is a fourth person
-// who is always an admin, so the admin has no variable.
-// Only an admin removes a link. Removing is cleanup, not moderation, so anyone
-// may add the tag again; adding it brings back the pair's removed row, with
-// the person who first added it, so a pair has one row at most.
+// a third person, and the phrase_tag row that links the two, if any, with
+// who added it. An admin is a fourth person who is always an admin, so the
+// admin has no variable.
+// Only an admin removes a link, and removing deletes it: a link carries no
+// metadata worth keeping, so there is no removed state and nothing to
+// restore. Adding the tag again is an ordinary insert.
 // Db guards are the database's to enforce. Untested guards are the app's.
 module PhraseTagsRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".
@@ -13,16 +12,13 @@ module PhraseTagsRefactored {
 
 	type State = {
 		tag: str, // "none" or "made"
-		live: str, // "none", "A" or "B"
-		goneA: str, // "no" or "yes"
-		goneB: str, // "no" or "yes"
+		link: str, // "none", "A" or "B"
 		kindB: str, // "guest" or "member"
 	}
 	var s: State
 
 	// phrase_tag_tag_id_fkey: a link needs its tag.
-	pure def linkNeedsTag(t: State): bool =
-		t.tag == "none" implies (t.live == "none" and t.goneA == "no" and t.goneB == "no")
+	pure def linkNeedsTag(t: State): bool = t.tag == "none" implies t.link == "none"
 	val LinkNeedsTag = linkNeedsTag(s)
 
 	pure def dbOk(t: State): bool = linkNeedsTag(t)
@@ -38,7 +34,7 @@ module PhraseTagsRefactored {
 		s' = t,
 	}
 
-	action Init = s' = { tag: "none", live: "none", goneA: "no", goneB: "no", kindB: "guest" }
+	action Init = s' = { tag: "none", link: "none", kindB: "guest" }
 
 	action SignUpB = all {
 		s.kindB == "guest",
@@ -49,13 +45,13 @@ module PhraseTagsRefactored {
 	// then linked. If the tag insert fails, the client sends no link.
 	action AddNewTagA = all {
 		Db(s.tag == "none"), // tag_name_lang_key allows one tag of a name per language.
-		s' = { ...s, tag: "made", live: "A" },
+		s' = { ...s, tag: "made", link: "A" },
 	}
 
 	action AddNewTagB = all {
 		Db(s.kindB == "member"), // Guests cannot add public content.
 		Db(s.tag == "none"), // tag_name_lang_key allows one tag of a name per language.
-		s' = { ...s, tag: "made", live: "B" },
+		s' = { ...s, tag: "made", link: "B" },
 	}
 
 	// A creates the tag on another phrase, so it exists with no link to this one.
@@ -64,48 +60,22 @@ module PhraseTagsRefactored {
 		s' = { ...s, tag: "made" },
 	}
 
-	// The link a person's add leaves: the pair's removed row, back with its
-	// tagger, or else a new row of theirs.
-	pure def added(t: State, who: str): State = {
-		...t,
-		live: if (t.goneA == "yes") "A" else if (t.goneB == "yes") "B" else who,
-		goneA: "no",
-		goneB: "no",
-	}
-
-	// The tags dialog offers an existing tag the phrase has no live link to.
+	// The tags dialog offers an existing tag the phrase has no link to.
 	action AddA = all {
-		Db(s.live == "none"), // phrase_tag_phrase_id_tag_id_live_idx allows one live link per phrase and tag.
-		commit(added(s, "A")),
+		Db(s.link == "none"), // A unique index allows one link per phrase and tag.
+		commit({ ...s, link: "A" }),
 	}
 
 	action AddB = all {
 		Db(s.kindB == "member"), // Guests cannot add public content.
-		Db(s.live == "none"), // phrase_tag_phrase_id_tag_id_live_idx allows one live link per phrase and tag.
-		commit(added(s, "B")),
+		Db(s.link == "none"), // A unique index allows one link per phrase and tag.
+		commit({ ...s, link: "B" }),
 	}
 
-	// The admin phrase page.
+	// The admin phrase page deletes the link.
 	action RemoveAdmin = all {
-		s.live != "none",
-		s' = {
-			...s,
-			live: "none",
-			goneA: if (s.live == "A") "yes" else s.goneA,
-			goneB: if (s.live == "B") "yes" else s.goneB,
-		},
-	}
-
-	// The admin phrase page lists removed tags with a restore button.
-	action RestoreAdmin = all {
-		s.live == "none",
-		s.goneA == "yes" or s.goneB == "yes",
-		s' = {
-			...s,
-			live: if (s.goneA == "yes") "A" else "B",
-			goneA: "no",
-			goneB: if (s.goneA == "yes") s.goneB else "no",
-		},
+		s.link != "none",
+		s' = { ...s, link: "none" },
 	}
 
 	action Next = any {
@@ -116,17 +86,10 @@ module PhraseTagsRefactored {
 		AddA,
 		AddB,
 		RemoveAdmin,
-		RestoreAdmin,
 	}
 
 	// What we want to be true.
 
 	// A guest has never tagged a phrase.
-	val GuestsStaySilent = s.kindB == "guest" implies (s.live != "B" and s.goneB == "no")
-
-	// A phrase and a tag have one link at most, live or removed.
-	val OneRowPerPair = and {
-		s.live != "none" implies (s.goneA == "no" and s.goneB == "no"),
-		not(s.goneA == "yes" and s.goneB == "yes"),
-	}
+	val GuestsStaySilent = s.kindB == "guest" implies s.link != "B"
 }

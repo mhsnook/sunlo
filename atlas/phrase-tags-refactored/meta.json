@@ -1,13 +1,11 @@
 {
 	"module": "PhraseTagsRefactored",
-	"title": "Sunlo phrase tags, refactored: only an admin removes a link, adding a tag again brings its link back, tags in the phrase's language",
+	"title": "Sunlo phrase tags, refactored: only an admin removes a link, and removing deletes it; tags in the phrase's language",
 	"label": "phrase tags (refactored)",
-	"source": "The intended design, from the owner's answers of 7 and 9 December (11, 13, 22, 23, 24, 29, 30), the answers on PR 935, and docs/state-machines.md section 9, checked against what Sunlo's database does today",
+	"source": "The intended design, from the owner's answers of 7 and 9 December (11, 13, 22, 23, 24, 29, 30), the answers on PR 935 and PR 938, and docs/state-machines.md section 9, checked against what Sunlo's database does today",
 	"init": {
 		"tag": "none",
-		"live": "none",
-		"goneA": "no",
-		"goneB": "no",
+		"link": "none",
 		"kindB": "guest"
 	},
 	"dims": [
@@ -17,19 +15,9 @@
 			"about": "the tag row with the model's name in the phrase's language"
 		},
 		{
-			"name": "live",
+			"name": "link",
 			"values": ["none", "A", "B"],
-			"about": "the live phrase_tag row linking the phrase and the tag, and who added it"
-		},
-		{
-			"name": "goneA",
-			"values": ["no", "yes"],
-			"about": "does A have a removed phrase_tag row for the pair"
-		},
-		{
-			"name": "goneB",
-			"values": ["no", "yes"],
-			"about": "does B have a removed phrase_tag row for the pair"
+			"about": "the phrase_tag row linking the phrase and the tag, and who added it; a row marked deleted today reads as none"
 		},
 		{
 			"name": "kindB",
@@ -48,19 +36,14 @@
 		{
 			"name": "GuestsStaySilent",
 			"says": "A guest has never tagged a phrase. docs/database.md: anonymous users \"may write their own user_ tables and nothing else\"."
-		},
-		{
-			"name": "OneRowPerPair",
-			"says": "A phrase and a tag have one link at most, live or removed: adding a tag the pair once had brings back its removed row (answer 22)."
 		}
 	],
 	"guards": {},
 	"view": {
-		"x": "live",
-		"y": "goneA",
-		"z": "goneB",
-		"w": "kindB"
+		"x": "link",
+		"y": "tag",
+		"z": "kindB"
 	},
-	"note": "This is the intended design, with the adapter of the current one, so every disagreement below is a place where today's database differs from it. Only an admin removes or restores a link (answer 23). Removing is cleanup, not moderation, so anyone who can tag may add the tag again; the database brings back the pair's removed row, with the person who first added it, so a pair keeps one row (answer 22). The admin phrase page gets a restore button. The rules the database holds here: only an admin removes or restores a link; adding a tag the pair once had brings back its row; a phrase's tags are in its language (answer 24, probe); no new row references an archived phrase (answer 11, probe); no update changes id or created_at, and created_at is never later than server time (answers 13 and 29, probes); guests cannot tag (docs/database.md); and nothing is hard-deleted (section 9, Ideal). An insert may create a link that is already removed (answer 30), so deleted is declared on insert. The model leaves out the phrase's own state except in the archived-phrase probe, the tag's creator, and the tag table's own rules (no update or delete policy, names compared exactly), which no answer changes. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime.",
+	"note": "This is the intended design, with the adapter of the current one, so every disagreement below is a place where today's database differs from it. Only an admin removes a link (answer 23), and removing deletes the row. This is a deliberate exception to the soft-delete convention of docs/database.md and to guard_soft_delete_only on this table: a link carries no metadata worth keeping. So a link is there or not, there is nothing to restore, and adding a tag again is an ordinary insert; one link per phrase and tag is a plain unique index. The rules the database holds here: only an admin removes a link, and nobody updates one; one link per phrase and tag; a phrase's tags are in its language (answer 24, probe); no new row references an archived phrase (answer 11, probe); no update changes id or created_at, and created_at is never later than server time (answers 13 and 29, probes); and guests cannot tag (docs/database.md). The adapter reads a row marked deleted as absent, as the app shows it. The model leaves out the phrase's own state except in the archived-phrase probe, the tag's creator, and the tag table's own rules (no update or delete policy, names compared exactly), which no answer changes. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime.",
 	"replaces": "phrase-tags"
 }
