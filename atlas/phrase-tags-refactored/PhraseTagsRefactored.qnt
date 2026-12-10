@@ -3,8 +3,9 @@
 // link of the pair is live, so live names who added it. goneA and goneB say
 // whether A or B has a removed link of the pair. An admin is a fourth person
 // who is always an admin, so the admin has no variable.
-// Only an admin removes a link, and only an admin restores one. A removed
-// link is restored, not added again, so a pair has one row at most.
+// Only an admin removes a link. Removing is cleanup, not moderation, so anyone
+// may add the tag again; adding it brings back the pair's removed row, with
+// the person who first added it, so a pair has one row at most.
 // Db guards are the database's to enforce. Untested guards are the app's.
 module PhraseTagsRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".
@@ -63,19 +64,25 @@ module PhraseTagsRefactored {
 		s' = { ...s, tag: "made" },
 	}
 
-	// The tags dialog offers an existing tag only when the phrase has no link
-	// to it, live or removed.
+	// The link a person's add leaves: the pair's removed row, back with its
+	// tagger, or else a new row of theirs.
+	pure def added(t: State, who: str): State = {
+		...t,
+		live: if (t.goneA == "yes") "A" else if (t.goneB == "yes") "B" else who,
+		goneA: "no",
+		goneB: "no",
+	}
+
+	// The tags dialog offers an existing tag the phrase has no live link to.
 	action AddA = all {
 		Db(s.live == "none"), // phrase_tag_phrase_id_tag_id_live_idx allows one live link per phrase and tag.
-		Db(s.goneA == "no" and s.goneB == "no"), // A removed link comes back only when an admin restores it.
-		commit({ ...s, live: "A" }),
+		commit(added(s, "A")),
 	}
 
 	action AddB = all {
 		Db(s.kindB == "member"), // Guests cannot add public content.
 		Db(s.live == "none"), // phrase_tag_phrase_id_tag_id_live_idx allows one live link per phrase and tag.
-		Db(s.goneA == "no" and s.goneB == "no"), // A removed link comes back only when an admin restores it.
-		commit({ ...s, live: "B" }),
+		commit(added(s, "B")),
 	}
 
 	// The admin phrase page.

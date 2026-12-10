@@ -98,6 +98,10 @@ const rules: Array<Probe> = [
 
 const [decks] = current.tables!
 
+// Deleting cards with no reviews is the app's un-heart (cards-refactored).
+const { EraseCardsA, ...offSpec } = current.offSpec!
+void EraseCardsA
+
 // Kept from the current adapter: nobody but the triggers writes or recounts a
 // language's counts.
 const counts = current.probes!.filter(
@@ -108,16 +112,25 @@ export default {
 	...current,
 	actions: {
 		...current.actions,
-		// ensureDeck restores an archived deck, then the phrase and its cards.
+		// ensureDeck creates or restores the deck, then the phrase and its cards.
 		AddPhraseInlineA: {
 			as: () => memberA,
 			async run(db, st) {
-				if (st.deck === 'archived') await db(SET_ARCHIVED, [A, LANG, false])
+				if (st.deck === 'none')
+					await db(`insert into user_deck (lang) values ($1)`, [LANG])
+				else if (st.deck === 'archived')
+					await db(SET_ARCHIVED, [A, LANG, false])
 				await db(ADD_PHRASE, [NEW_PHRASE, LANG, 'State atlas phrase by A', A])
 				return db(ADD_CARDS, [...ADDED, A, NEW_PHRASE, LANG])
 			},
 		},
+		AddPhraseInlineHelpingA: {
+			as: () => memberA,
+			run: (db) =>
+				db(ADD_PHRASE, [NEW_PHRASE, LANG, 'State atlas phrase by A', A]),
+		},
 	},
+	offSpec,
 	tables: [
 		{
 			...decks,

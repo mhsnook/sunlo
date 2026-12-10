@@ -3,8 +3,8 @@
 // language.learners is a column that triggers recount for one language, in
 // the writer's own transaction, when a deck is added, deleted, archived or
 // restored. It counts active decks.
-// A deck belongs to one language for good. Every way to add a card restores
-// an archived deck first. An archived deck is not reviewed: the review page
+// A deck belongs to one language for good. Every way to add a card creates or
+// restores the deck first. An archived deck is not reviewed: the review page
 // offers to restore it, which the app does and the database does not check.
 // Db guards are the database's to enforce. Untested guards are the app's.
 module DecksRefactored {
@@ -72,18 +72,17 @@ module DecksRefactored {
 	// phrase, then the cards. The phrase insert recounts the language.
 	action AddPhraseWithCardA = s' = { deck: "active", card: "some", counted: "yes" }
 
-	// The inline phrase creator, when the learner has a deck: it restores an
-	// archived deck through ensureDeck, then inserts the phrase and its cards.
-	// With no deck it sends the phrase alone. The phrase insert recounts the
-	// language.
-	action AddPhraseInlineA = all {
-		Untested(s.deck != "none"), // The inline creator sends cards only when the learner has a deck.
-		commit({
-			...s,
-			deck: if (s.deck == "none") "none" else "active",
-			card: if (s.deck != "none" or Off.contains("db")) "some" else s.card,
-			counted: if (s.deck == "none") "no" else "yes",
-		}),
+	// The inline phrase creator. A learner with no deck in the language is asked
+	// whether to start one; on yes, and whenever a deck exists, ensureDeck
+	// creates or restores it, then the phrase and its cards are inserted. The
+	// phrase insert recounts the language.
+	action AddPhraseInlineA = s' = { deck: "active", card: "some", counted: "yes" }
+
+	// The inline phrase creator, when a learner with no deck answers "no, I'm
+	// just helping": the phrase alone, and the recount it brings.
+	action AddPhraseInlineHelpingA = all {
+		Untested(s.deck == "none"), // The creator asks only a learner with no deck in the language.
+		s' = { ...s, counted: if (s.deck == "active") "yes" else "no" },
 	}
 
 	action Next = any {
@@ -93,6 +92,7 @@ module DecksRefactored {
 		AddCardA,
 		AddPhraseWithCardA,
 		AddPhraseInlineA,
+		AddPhraseInlineHelpingA,
 	}
 
 	// What we want to be true.

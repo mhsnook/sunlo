@@ -1,7 +1,7 @@
 {
 	"feature": "decks-refactored",
-	"title": "Sunlo decks, refactored: a deck's language is fixed, every way to add a card restores an archived deck",
-	"model": "cbf0f0dca76a42658a10bcd5036411cd56190f4c",
+	"title": "Sunlo decks, refactored: a deck's language is fixed, every way to add a card creates or restores the deck",
+	"model": "23e6fb362c0f61d8f3cae5df98743cec8bec9a44",
 	"states": {
 		"total": 12,
 		"ok": 5,
@@ -22,25 +22,17 @@
 		}
 	],
 	"database": {
-		"attempts": 60,
-		"matchSpec": 60,
-		"unnamedActions": 6,
+		"attempts": 70,
+		"matchSpec": 70,
+		"unnamedActions": 5,
 		"columnWrites": 10,
 		"probes": 7,
 		"races": 2
 	},
 	"findings": [
 		{
-			"kind": "app-only wall",
-			"title": "AddPhraseInlineA: stopped only by the app"
-		},
-		{
 			"kind": "unnamed action accepted",
 			"title": "EraseDeckA: Users mark rows deleted or archived, never hard delete (docs/database.md)."
-		},
-		{
-			"kind": "unnamed action accepted",
-			"title": "EraseCardsA: Users mark rows deleted or archived, never hard delete (docs/database.md)."
 		},
 		{
 			"kind": "undeclared write",

@@ -1,13 +1,14 @@
 {
 	"module": "CardsRefactored",
-	"title": "Sunlo card status, refactored: the heart as the main control, burying with a reason, no new card of an archived phrase",
+	"title": "Sunlo card status, refactored: the heart as the main control, un-hearting by reviews, no new card of an archived phrase",
 	"label": "cards (refactored)",
 	"replaces": "cards",
-	"source": "The intended design, from the owner's answers of 7 and 9 December (6, 7, 11, 13, 29) and the Ideal items of docs/state-machines.md section 4, checked against what Sunlo's database does today",
+	"source": "The intended design, from the owner's answers of 7 and 9 December (6, 7, 11, 13, 29), the answers on PR 935, and the Ideal items of docs/state-machines.md section 4, checked against what Sunlo's database does today",
 	"init": {
 		"ph": "none",
 		"fwd": "none",
-		"rev": "none"
+		"rev": "none",
+		"reviewed": "no"
 	},
 	"dims": [
 		{
@@ -24,6 +25,11 @@
 			"name": "rev",
 			"values": ["none", "active", "learned", "skipped", "null"],
 			"about": "A's reverse user_card of the phrase and its status"
+		},
+		{
+			"name": "reviewed",
+			"values": ["no", "yes"],
+			"about": "whether A has a user_card_review of either card of the phrase"
 		}
 	],
 	"constraints": [
@@ -31,6 +37,11 @@
 			"name": "CardNeedsPhrase",
 			"sql": "user_card_phrase_id_fkey",
 			"says": "A card needs its phrase."
+		},
+		{
+			"name": "ReviewNeedsCard",
+			"sql": "user_card_review_phrase_id_uid_fkey",
+			"says": "A review needs its card, so a card with reviews cannot be deleted."
 		}
 	],
 	"invariants": [
@@ -40,7 +51,7 @@
 		},
 		{
 			"name": "SameStatus",
-			"says": "The two directions of a phrase share one status (section 4, Ideal). The app keeps it: every status write goes to both cards, and a missing direction is added with the other card's status."
+			"says": "The two directions of a phrase share one status (section 4, Ideal). The database holds it; how is an open question."
 		},
 		{
 			"name": "DirectionMatchesPhrase",
@@ -53,5 +64,5 @@
 		"y": "rev",
 		"z": "ph"
 	},
-	"note": "This is the intended design, with the adapter of the current one, so every disagreement below is a place where today's database differs from it. The heart is the main control (answer 7): it adds a phrase's cards, and turns a buried or learned card active. Burying is a separate, rarer action that asks for a reason; skipped is the stored status of a buried card, and the reason is not modelled because no guard reads it. No screen sets learned any more, so learned is reached only by cards that hold it today. These are app changes; the database keeps accepting any status from the card's owner. The rules the database holds here: no new card of an archived phrase (answer 11); a card's language is its phrase's (answer 6, probes); no update changes id or created_at, and created_at is never later than server time (answers 13 and 29, probes); an admin cannot change only_reverse (answer 13); a card's direction is fixed and an only_reverse phrase has no forward card (section 4, Ideal); a status is never null (section 4, Ideal); and nothing is hard-deleted (docs/database.md). Writing one card's status apart from the other is left to the app, as is writing learned, so neither is tried here. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
+	"note": "This is the intended design, with the adapter of the current one, so every disagreement below is a place where today's database differs from it. The heart is the main control (answer 7): it adds a phrase's cards, and turns a skipped or learned card active again; a card with review history picks up from its schedule. Un-hearting removes the card from the deck: with no reviews both cards are deleted, and with reviews the app asks, and the learner chooses \"not interested\" (skipped) or \"already know it\" (learned). addPhrasesToDeck brings a skipped card back too, and adds a missing direction with the other card's status. These are app changes. The rules the database holds here: no new card of an archived phrase (answer 11); a card's language is its phrase's (answer 6, probes); no update changes id or created_at, and created_at is never later than server time (answers 13 and 29, probes); a card's phrase and direction never change, and an only_reverse phrase has no forward card; an admin cannot change only_reverse (answer 13); the two cards of a phrase share one status; a status is never null (section 4, Ideal); and a card with reviews is never deleted, which the review foreign key already holds. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST, GoTrue or Realtime."
 }

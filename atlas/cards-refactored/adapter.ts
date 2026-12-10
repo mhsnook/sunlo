@@ -14,6 +14,7 @@ const at = (over: State = {}): State => ({
 	ph: 'both',
 	fwd: 'active',
 	rev: 'active',
+	reviewed: 'no',
 	...over,
 })
 
@@ -49,6 +50,14 @@ const cardOf = async (db: AdminDb, id: string) =>
 				phrase_lang: string
 		  }
 		| undefined
+
+// A review of the card in `direction`, in today's session.
+const REVIEW = `insert into user_card_review (uid, score, day_session, lang, phrase_id, direction, stage) values ($1, 3, current_date, $2, $3, $4, 1)`
+const SESSION = `insert into user_review_session (uid, lang, day_session) values ($1, $2, current_date) on conflict do nothing`
+
+// The status a card has after addPhrasesToDeck: a skipped card comes back.
+const afterAdding = (status: unknown) =>
+	status === 'skipped' ? 'active' : String(status)
 
 const rules: Array<Probe> = [
 	{
@@ -128,20 +137,67 @@ const rules: Array<Probe> = [
 			return card.lang === card.phrase_lang
 		},
 	},
+	{
+		name: 'Move a card to another phrase',
+		intent: "A card's phrase does not change.",
+		from: at(),
+		consequence:
+			"A's forward card now belongs to another phrase, with the status and history it had for the first.",
+		async run(step: Step, db: AdminDb) {
+			await db.query(
+				`insert into phrase (id, lang, text, only_reverse, added_by) values ($1, $2, 'State atlas phrase for cards, second', false, $3)`,
+				[MOVED, LANG, A]
+			)
+			await step(
+				memberA,
+				'points the forward card at the second phrase',
+				`update user_card set phrase_id = $2 where id = $1`,
+				[FWD, MOVED]
+			)
+			const card = (
+				await db.query(`select phrase_id from user_card where id = $1`, [FWD])
+			).rows[0]
+			return card?.phrase_id === PH
+		},
+	},
 ]
 
 // Kept from the current adapter: the probe of a reviewed card's direction.
-const flip = current.probes!.filter((p) => p.name.startsWith('Flip'))
+// Its review is staged by the probe itself.
+const flip = current
+	.probes!.filter((p) => p.name.startsWith('Flip'))
+	.map((p) => Object.assign({}, p, { from: { reviewed: 'no', ...p.from } }))
 
-// Writing one card apart from the other, and writing "learned", are left to the
-// app, so they are not here.
-const { SetForwardOnlyA, ToggleOnlyReverseAdmin, ...kept } = current.offSpec!
-void SetForwardOnlyA
+// The current adapter's states have no reviewed.
+const [cardTable] = current.tables!
+const tables = [
+	Object.assign({}, cardTable, {
+		insert: Object.assign({}, cardTable.insert, {
+			from: at({ fwd: 'none', rev: 'none' }),
+		}),
+		update: Object.assign({}, cardTable.update, { from: at() }),
+		// Un-hearting a card with no reviews deletes it.
+		deletes: true,
+	}),
+]
+
+const { SetForwardOnlyA, ToggleOnlyReverseAdmin, EraseCardsA, ...kept } =
+	current.offSpec!
 const offSpec = {
 	...kept,
+	SetForwardOnlyA: {
+		...SetForwardOnlyA,
+		intent: 'The two directions of a phrase share one status.',
+	},
 	ToggleOnlyReverseAdmin: {
 		...ToggleOnlyReverseAdmin,
 		intent: "An admin cannot change a phrase's only_reverse.",
+	},
+	// Deleting a card with no reviews is the app's un-heart.
+	EraseCardsA: {
+		...EraseCardsA,
+		intent: 'A card with reviews is never deleted.',
+		scope: (st: State) => st.reviewed === 'yes',
 	},
 }
 
@@ -149,6 +205,12 @@ export default {
 	...current,
 	async stage(db, st) {
 		await current.stage(db, { ...st, ph: base(String(st.ph)) })
+		if (st.reviewed === 'yes')
+			await db.withoutTriggers(async () => {
+				const direction = st.fwd !== 'none' ? 'forward' : 'reverse'
+				await db.query(SESSION, [A, LANG])
+				await db.query(REVIEW, [A, LANG, PH, direction])
+			})
 		if (String(st.ph).endsWith('Archived'))
 			await db.withoutTriggers(() =>
 				db.query(`update phrase set archived = true where id = $1`, [PH])
@@ -159,7 +221,17 @@ export default {
 		const phrase = (
 			await db.query(`select archived from phrase where id = $1`, [PH])
 		).rows[0]
-		return phrase?.archived ? { ...st, ph: `${st.ph}Archived` } : st
+		const reviews = (
+			await db.query(
+				`select count(*)::int as n from user_card_review where uid = $1 and phrase_id = $2`,
+				[A, PH]
+			)
+		).rows[0].n
+		return {
+			...st,
+			ph: phrase?.archived ? `${st.ph}Archived` : st.ph,
+			reviewed: reviews > 0 ? 'yes' : 'no',
+		}
 	},
 	actions: {
 		AddPhrase: current.actions.AddPhrase,
@@ -188,28 +260,61 @@ export default {
 				return db(sql, params)
 			},
 		},
-		// One insert of the missing directions, with the status of the card A
-		// already holds. Nothing else is written.
+		// addPhrasesToDeck: one insert of the missing directions, with the
+		// status the held card ends with, and one update of the skipped cards.
 		AddMissingA: {
 			as: () => memberA,
-			run(db, st) {
+			async run(db, st) {
 				const wanted = String(st.ph).startsWith('onlyrev')
 					? (['rev'] as const)
 					: (['fwd', 'rev'] as const)
 				const missing = wanted.filter((d) => st[d] === 'none')
-				if (!missing.length) return db('select 1')
-				const held = (['fwd', 'rev'] as const).find((d) => st[d] !== 'none')
-				const status = held ? st[held] : 'active'
-				const { sql, params } = insertCards(
-					[...missing],
-					status === 'null' ? null : String(status)
-				)
-				return db(sql, params)
+				const held = (['fwd', 'rev'] as const).filter((d) => st[d] !== 'none')
+				const skipped = held.filter((d) => st[d] === 'skipped')
+				let last = await db('select 1')
+				if (missing.length) {
+					const status = held.length ? afterAdding(st[held[0]]) : 'active'
+					const { sql, params } = insertCards(
+						[...missing],
+						status === 'null' ? null : status
+					)
+					last = await db(sql, params)
+				}
+				if (skipped.length === 2)
+					last = await db(
+						`update user_card set status = 'active' where uid = $1 and phrase_id = $2`,
+						[A, PH]
+					)
+				else if (skipped.length === 1)
+					last = await db(
+						`update user_card set status = 'active' where id = $1`,
+						[ID[skipped[0]]]
+					)
+				return last
 			},
 		},
 		HeartA: current.actions.SetActiveA,
-		BuryA: current.actions.SetSkippedA,
+		UnheartDeleteA: {
+			as: () => memberA,
+			run: (db) =>
+				db(`delete from user_card where uid = $1 and phrase_id = $2`, [A, PH]),
+		},
+		UnheartSkipA: current.actions.SetSkippedA,
+		UnheartLearnedA: current.actions.SetLearnedA,
+		// The review page: today's session, then a review of an active card.
+		ReviewA: {
+			as: () => memberA,
+			async run(db, st) {
+				const direction =
+					st.fwd === 'active' || (st.rev !== 'active' && st.fwd !== 'none')
+						? 'forward'
+						: 'reverse'
+				await db(SESSION, [A, LANG])
+				return db(REVIEW, [A, LANG, PH, direction])
+			},
+		},
 	},
 	offSpec,
+	tables,
 	probes: [...rules, ...flip],
 } satisfies Adapter
