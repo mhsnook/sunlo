@@ -7,8 +7,8 @@
 --
 --   * the anon / authenticated / service_role / authenticator roles
 --   * the auth, extensions, graphql, vault, net, storage schemas
---   * auth.uid()/role()/email()/jwt() (return NULL here — RLS is effectively off,
---     which is fine: we run as superuser for schema/migration/type/dump work)
+--   * auth.uid()/role()/email()/jwt(), read from the request.jwt.claim* settings
+--     as Supabase's are. They return NULL until a session sets those settings.
 --   * GoTrue-shaped auth.users / auth.identities (superset of the columns the
 --     static seed-0-auth.sql touches) so the auth seed loads
 --   * net.http_post() and vault.decrypted_secrets stubs, because a couple of
