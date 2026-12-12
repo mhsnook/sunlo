@@ -16,6 +16,7 @@ import '@/styles/globals.css'
 import { Button } from '@/components/ui/button'
 import { queryClient } from './lib/query-client'
 import { authLifecycle } from './lib/auth-lifecycle'
+import { warmRouteChunks } from './lib/warm-route-chunks'
 
 // bootstrap phase: wire localStorage mirrors and (if logged in) hydrate from
 // cache, synchronously — before React renders and before any collection syncs.
@@ -51,6 +52,8 @@ const router = createRouter({
 		</ShowError>
 	),
 })
+
+warmRouteChunks(router)
 
 // Register the router instance for type safety
 declare module '@tanstack/react-router' {
