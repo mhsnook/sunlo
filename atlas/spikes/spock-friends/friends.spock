@@ -1,0 +1,235 @@
+// Sunlo friend requests between two people, A and B. Each person holds one
+// answer about the other: yes (invite, accept) or no (cancel, decline,
+// remove). The log keeps every answer, and a yes counts while it is newer
+// than every no in the pair, so a no from either person clears both
+// answers. They are friends when both say yes.
+
+// The defenses switched off, one flag per layer.
+const OFF_DB: Bool;
+const OFF_TESTED: Bool;
+const OFF_UNTESTED: Bool;
+
+type Answer =
+    | No
+    | Yes
+
+type Kind =
+    | Guest
+    | Member
+
+type Status =
+    | Unconnected
+    | Pending
+    | Friends
+
+fn db(p: Bool) -> Bool {
+    OFF_DB || p
+}
+
+fn tested(p: Bool) -> Bool {
+    OFF_TESTED || p
+}
+
+fn untested(p: Bool) -> Bool {
+    OFF_UNTESTED || p
+}
+
+struct State {
+    yes_a: Answer, // Yes while A's yes counts
+    yes_b: Answer,
+    kind_a: Kind,
+    kind_b: Kind,
+}
+
+impl State {
+    action init() -> State {
+        State { yes_a: No, yes_b: No, kind_a: Guest, kind_b: Guest }
+    }
+
+    // Every state of the lattice, for reading the transition table.
+    action init_any() -> State {
+        let yes_a = one_of({No, Yes});
+        let yes_b = one_of({No, Yes});
+        let kind_a = one_of({Guest, Member});
+        let kind_b = one_of({Guest, Member});
+        State { yes_a, yes_b, kind_a, kind_b }
+    }
+
+    // Every state the database allows, for the universe runs.
+    action init_legal() -> State {
+        let s = State::init_any();
+        require s.db_ok();
+        s
+    }
+
+    // What the app shows, read straight off the two answers.
+    fn status(self) -> Status {
+        if self.yes_a == Yes && self.yes_b == Yes {
+            Friends
+        } else if self.yes_a == Yes || self.yes_b == Yes {
+            Pending
+        } else {
+            Unconnected
+        }
+    }
+
+    fn db_ok(self) -> Bool {
+        true
+    }
+
+    action sign_up_a(self) -> State {
+        require self.kind_a == Guest;
+        Self {
+            ..self,
+            kind_a: Member,
+        }
+    }
+
+    action sign_up_b(self) -> State {
+        require self.kind_b == Guest;
+        Self {
+            ..self,
+            kind_b: Member,
+        }
+    }
+
+    // Invite, or accept if the other person already said yes.
+    action yes_a(self) -> State {
+        require db(self.kind_a == Member); // Guests cannot send friend actions.
+        Self {
+            ..self,
+            yes_a: Yes,
+        }
+    }
+
+    action yes_b(self) -> State {
+        require db(self.kind_b == Member); // Guests cannot send friend actions.
+        Self {
+            ..self,
+            yes_b: Yes,
+        }
+    }
+
+    // Decline, cancel or unfriend.
+    action no_a(self) -> State {
+        require db(self.kind_a == Member); // Guests cannot send friend actions.
+        Self {
+            ..self,
+            yes_a: No,
+            yes_b: No,
+        }
+    }
+
+    action no_b(self) -> State {
+        require db(self.kind_b == Member); // Guests cannot send friend actions.
+        Self {
+            ..self,
+            yes_a: No,
+            yes_b: No,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.sign_up_a(),
+            self.sign_up_b(),
+            self.yes_a(),
+            self.yes_b(),
+            self.no_a(),
+            self.no_b(),
+        }
+    }
+
+    // A guest has never said yes to anyone.
+    fn guests_stay_silent(self) -> Bool {
+        (self.kind_a == Guest ==> self.yes_a == No) && (self.kind_b == Guest ==> self.yes_b == No)
+    }
+}
+
+model full {
+    const OFF_DB = false;
+    const OFF_TESTED = false;
+    const OFF_UNTESTED = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::guests_stay_silent];
+    deadlock = false;
+}
+
+model no_untested {
+    ..full;
+    const OFF_UNTESTED = true;
+}
+
+model no_app {
+    ..full;
+    const OFF_TESTED = true;
+    const OFF_UNTESTED = true;
+}
+
+model no_db {
+    ..full;
+    const OFF_DB = true;
+    invariants = [];
+}
+
+model nothing {
+    ..no_db;
+    const OFF_TESTED = true;
+    const OFF_UNTESTED = true;
+}
+
+// The invariant must be able to fail: without the database, a guest says yes.
+model no_db_breaks_silence {
+    ..no_db;
+    invariants = [State::guests_stay_silent];
+    expect = invariant(State::guests_stay_silent);
+}
+
+model universe {
+    ..full;
+    init = State::init_legal;
+    invariants = [];
+}
+
+model universe_db {
+    ..no_app;
+    init = State::init_legal;
+    invariants = [];
+}
+
+// One model per layer that starts anywhere, so `spock trace` can read every
+// action from every state.
+model table_full {
+    ..full;
+    init = State::init_any;
+    invariants = [];
+}
+
+model table_no_untested {
+    ..table_full;
+    const OFF_UNTESTED = true;
+}
+
+model table_no_app {
+    ..table_full;
+    const OFF_TESTED = true;
+    const OFF_UNTESTED = true;
+}
+
+model table_no_db {
+    ..table_full;
+    const OFF_DB = true;
+}
+
+model table_nothing {
+    ..table_no_db;
+    const OFF_TESTED = true;
+    const OFF_UNTESTED = true;
+}
+
+model invariant_probe {
+    ..table_nothing;
+    invariants = [State::guests_stay_silent];
+    expect = invariant(State::guests_stay_silent);
+}
