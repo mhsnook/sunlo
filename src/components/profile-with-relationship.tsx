@@ -24,6 +24,7 @@ export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 						className="size-8"
 						size="icon"
 						aria-label="Send friend request"
+						data-testid="add-friend-button"
 						onClick={() => friendRequest.act('invite')}
 					>
 						<Send className="mt-[0.1rem] mr-[0.1rem] size-6" />
@@ -75,12 +76,14 @@ export function ProfileWithRelationship({ uid }: { uid: uuid }) {
 							className="size-8"
 							size="icon"
 							aria-label="Cancel friend request"
+							data-testid="requested-status-button"
 						>
 							<X className="size-6 p-0" />
 						</Button>
 						<Button
 							variant="red"
 							aria-label="Confirm: Cancel friend request"
+							data-testid="cancel-friend-request-button"
 							onClick={() => friendRequest.act('cancel')}
 						>
 							Confirm

@@ -16,7 +16,6 @@ cleanup: supabase.from('phrase').delete().eq('added_by', '[learner.key]').eq('te
 
 learner:
 
-- login
 - openTo /friends/chats/[learner2.key]
 - see chat-messages-container
 - click chat-request-preview [team.full_shared_chat_request]
@@ -49,7 +48,6 @@ cleanup: supabase.from('phrase').delete().eq('added_by', '[learner.key]').eq('te
 
 learner:
 
-- login
 - openTo /friends/chats/[learner2.key]
 - see chat-messages-container
 - click chat-request-preview [team.full_shared_chat_request]

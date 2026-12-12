@@ -1,4 +1,5 @@
 import { defineTeam } from '@scenetest/scenes'
+import { signedIn } from '../support/session'
 
 // Sunlo Default — the original team. Three-tier language model:
 //   lang_full    = well-populated (Hindi): rich phrases, requests, playlists,
@@ -42,6 +43,12 @@ export default defineTeam({
 		// (Hindi here, French for team2); translation is English.
 		full_test_phrase_text: 'नमस्ते दोस्तों',
 		full_test_phrase_translation: 'Hello friends (test)',
+
+		// Partial-lang phrase the scripted coach finds when the learner types
+		// `coach_search`. The learner has no card for it. Used in coach.spec.md.
+		coach_search: 'tea',
+		coach_phrase: '884b7e6d-5aa0-49ba-be42-e26d37e20f12',
+		coach_phrase_text: 'Ondu tea kodhe',
 
 		// Requests
 		// Learner's full-lang request that friend comments on; thread already
@@ -112,6 +119,7 @@ export default defineTeam({
 			email: 'sunloapp+new@gmail.com',
 			password: 'password',
 			key: 'd4e5f6a7-b8c9-4d0e-a1f2-b3c4d5e6f7a8',
+			warmup: signedIn,
 		},
 
 		// Primary test user. Seeded with rich data across multiple decks.
@@ -134,6 +142,7 @@ export default defineTeam({
 			email: 'sunloapp@gmail.com',
 			password: 'password',
 			key: 'cf1f69ce-10fa-4059-8fd4-3c6dcef9ba18',
+			warmup: signedIn,
 			username: 'GarlicFace',
 			localStorage: {
 				'sunlo-intro-review': 'seen',
@@ -154,6 +163,7 @@ export default defineTeam({
 			email: 'sunloapp+friend@gmail.com',
 			password: 'password',
 			key: '7ad846a9-d55b-4035-8be2-dbcc70074f74',
+			warmup: signedIn,
 			username: 'Lexigrine',
 		},
 
@@ -169,6 +179,7 @@ export default defineTeam({
 			email: 'sunloapp+1@gmail.com',
 			password: 'password',
 			key: 'a2dfa256-ef7b-41b0-b05a-d97afab8dd21',
+			warmup: signedIn,
 			username: 'Best Frin',
 		},
 
@@ -179,7 +190,38 @@ export default defineTeam({
 			email: 'sunloapp+2@gmail.com',
 			password: 'password',
 			key: 'a32f65e7-a496-4afc-abd3-798d8e6d9ec5',
+			warmup: signedIn,
 			username: 'Work Andy',
+		},
+
+		// The learner and the new user in a browser that holds no session, for
+		// scenes about signing in and signing out. Every other role starts
+		// signed in (`warmup`), so its scenes open their first page directly.
+		'signed-out-learner': {
+			email: 'sunloapp@gmail.com',
+			password: 'password',
+			key: 'cf1f69ce-10fa-4059-8fd4-3c6dcef9ba18',
+			username: 'GarlicFace',
+			localStorage: {
+				'sunlo-intro-review': 'seen',
+				'sunlo-intro-deck-new': 'seen',
+				'sunlo-intro-community-norms': 'affirmed',
+			},
+		},
+		'signed-out-new-user': {
+			email: 'sunloapp+new@gmail.com',
+			password: 'password',
+			key: 'd4e5f6a7-b8c9-4d0e-a1f2-b3c4d5e6f7a8',
+		},
+
+		// Not seeded, and no warmup: a scene creates this user in `setup:` and
+		// deletes it in `cleanup:` (profile-credentials.spec.md).
+		'disposable-user': {
+			email: 'sunloapp+disposable@gmail.com',
+			password: 'password',
+			key: 'e5f6a7b8-c9d0-4e1f-a2b3-c4d5e6f7a8b9',
+			newEmail: 'sunloapp+disposable-new@gmail.com',
+			newPassword: 'a-password-for-one-scene',
 		},
 	},
 })

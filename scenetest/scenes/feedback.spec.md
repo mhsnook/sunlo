@@ -23,7 +23,7 @@ cleanup: supabase.from('feedback').delete().eq('uid', '[learner.key]')
 
 learner:
 
-- login
+- openTo /learn
 - click sidebar-feedback-link
 - up
 - see feedback-form

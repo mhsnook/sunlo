@@ -6,7 +6,7 @@
 
 cleanup: supabase.from('user_card').delete().eq('uid', '[learner.key]').eq('lang', '[team.lang_partial]').gte('created_at', '[testStart]')
 
-learner:
+signed-out-learner:
 
 - openTo /login?redirectedFrom=/coach
 - typeInto email-input [self.email]
@@ -17,18 +17,18 @@ learner:
 - up
 - see coach-page
 - see coach-deck-meter
-- seeText What brings you to Kannada?
+- seeText What brings you to [team.lang_partial_name]?
 - see coach-suggestions
-- typeInto coach-input tea
+- typeInto coach-input [team.coach_search]
 - click coach-send
 - see coach-learner-message
-- see coach-phrases 884b7e6d-5aa0-49ba-be42-e26d37e20f12
+- see coach-phrases [team.coach_phrase]
 - seeText Showing
-- click coach-phrases 884b7e6d-5aa0-49ba-be42-e26d37e20f12 coach-add-phrase
-- seeText added “Ondu tea kodhe” · deck at
-- see coach-deck-stack 884b7e6d-5aa0-49ba-be42-e26d37e20f12
+- click coach-phrases [team.coach_phrase] coach-add-phrase
+- seeText added “[team.coach_phrase_text]” · deck at
+- see coach-deck-stack [team.coach_phrase]
 - notSee coach-deck-flight
-- notSee coach-phrases 884b7e6d-5aa0-49ba-be42-e26d37e20f12 coach-add-phrase
+- notSee coach-phrases [team.coach_phrase] coach-add-phrase
 
 # learner asks the coach to add the whole set
 
@@ -36,23 +36,20 @@ cleanup: supabase.from('user_card').delete().eq('uid', '[learner.key]').eq('lang
 
 learner:
 
-- openTo /login?redirectedFrom=/coach
-- typeInto email-input [self.email]
-- typeInto password-input [self.password]
-- click submit-button
+- openTo /coach
 - see coach-index-page
 - click coach-language-list [team.lang_partial] coach-language-link
 - up
 - see coach-page
-- typeInto coach-input tea
+- typeInto coach-input [team.coach_search]
 - click coach-send
-- see coach-phrases 884b7e6d-5aa0-49ba-be42-e26d37e20f12
+- see coach-phrases [team.coach_phrase]
 - typeInto coach-input "add them all"
 - click coach-send
 - seeText Adding
 - seeText · deck at
 - notSee coach-deck-flight
-- notSee coach-phrases 884b7e6d-5aa0-49ba-be42-e26d37e20f12 coach-add-phrase
+- notSee coach-phrases [team.coach_phrase] coach-add-phrase
 
 # learner has the coach draft a request, then posts it from the page
 
@@ -60,10 +57,7 @@ cleanup: supabase.from('phrase_request').delete().eq('requester_uid', '[learner.
 
 learner:
 
-- openTo /login?redirectedFrom=/coach
-- typeInto email-input [self.email]
-- typeInto password-input [self.password]
-- click submit-button
+- openTo /coach
 - see coach-index-page
 - click coach-language-list [team.lang_partial] coach-language-link
 - up
@@ -88,19 +82,19 @@ visitor:
 - click coach-language-list [team.lang_partial] coach-language-link
 - up
 - see coach-page
-- seeText What brings you to Kannada?
+- seeText What brings you to [team.lang_partial_name]?
 - see coach-guest-choice
 - click coach-continue-as-guest
 - typeInto coach-input "I want to talk with my in-laws and I know a few greetings"
 - click coach-send
 - seeText I wrote that down
 - seeText saved what you want to learn on your deck
-- typeInto coach-input tea
+- typeInto coach-input [team.coach_search]
 - click coach-send
-- see coach-phrases 884b7e6d-5aa0-49ba-be42-e26d37e20f12
-- click coach-phrases 884b7e6d-5aa0-49ba-be42-e26d37e20f12 coach-add-phrase
-- seeText added “Ondu tea kodhe”
-- notSee coach-phrases 884b7e6d-5aa0-49ba-be42-e26d37e20f12 coach-add-phrase
+- see coach-phrases [team.coach_phrase]
+- click coach-phrases [team.coach_phrase] coach-add-phrase
+- seeText added “[team.coach_phrase_text]”
+- notSee coach-phrases [team.coach_phrase] coach-add-phrase
 
 # a visitor without an account sees the coach's request draft as text
 

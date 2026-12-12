@@ -23,6 +23,10 @@ export const INERT = [
 	/^\.claude\//,
 	/^[^/]+\.md$/,
 	/^LICENSE$/,
+	// The state atlas reads the database and the app imports none of it. Its
+	// own workflows (atlas-hammer, atlas-cross-check) test it.
+	/^atlas\//,
+	/^packages\/state-atlas\//,
 ]
 
 export function isInert(path) {
@@ -41,7 +45,7 @@ export function decide(files) {
 	if (live.length === 0)
 		return {
 			decision: 'skip',
-			reason: `all ${files.length} changed paths are prose`,
+			reason: `none of the ${files.length} changed paths reach the app`,
 		}
 
 	return {

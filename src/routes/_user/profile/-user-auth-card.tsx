@@ -18,6 +18,7 @@ export default function UserAuthCard() {
 				/>
 				<Link
 					to="/profile/change-email"
+					data-testid="change-email-link"
 					className={buttonVariants({ variant: 'neutral' })}
 				>
 					Change
@@ -29,6 +30,7 @@ export default function UserAuthCard() {
 
 				<Link
 					to="/profile/change-password"
+					data-testid="change-password-link"
 					className={buttonVariants({ variant: 'neutral' })}
 				>
 					Change

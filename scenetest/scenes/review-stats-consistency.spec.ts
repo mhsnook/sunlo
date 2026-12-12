@@ -13,16 +13,9 @@
 // "no reviews" badge. If only one stat updated, one of its badges would be missing.
 
 import { test } from '@scenetest/scenes'
+import { scoreCurrentCard } from '../support/review'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../src/types/supabase'
-
-const pad = (n: number) => `0${n}`.slice(-2)
-
-function todayString() {
-	const now = new Date()
-	now.setHours(now.getHours() - 4)
-	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-}
 
 const supabase = createClient<Database>(
 	process.env.VITE_SUPABASE_URL ?? 'http://127.0.0.1:54321',
@@ -53,15 +46,11 @@ test('review updates most_recent_review_at and count_reviews_7d together', async
 				.eq('uid', uid)
 				.eq('lang', lang)
 		})
-		.openTo('/login')
-		.typeInto('email-input', learner.email!)
-		.typeInto('password-input', learner.password!)
-		.click('submit-button')
-		.notSee('login-form')
 		// Confirm the deck tile shows up before we kick off a review.
 		.openTo('/learn')
 		.see(`deck-tile-${lang}`)
-		// Run one review session end to end.
+		// Start a review session and score a few cards. One review is enough to
+		// move both stats.
 		.openTo(`/learn/${lang}/review`)
 		.up()
 		.ifClick('review-intro-dismiss')
@@ -75,31 +64,9 @@ test('review updates most_recent_review_at and count_reviews_7d together', async
 		.see('review-session-page')
 		.see('flashcard')
 		.do(async (page) => {
-			const { data: session } = await supabase
-				.from('user_review_session')
-				.select('manifest')
-				.eq('uid', uid)
-				.eq('lang', lang)
-				.eq('day_session', todayString())
-				.maybeSingle()
-			const manifest = (session?.manifest as string[]) ?? []
-			for (const _ of manifest) {
-				if (
-					await page
-						.getByTestId('review-complete-page')
-						.isVisible({ timeout: 300 })
-						.catch(() => false)
-				)
-					break
-				const reveal = page.getByTestId('reveal-answer-button')
-				if (await reveal.isVisible({ timeout: 3000 }).catch(() => false)) {
-					await reveal.click()
-				}
-				await page.getByTestId('rating-good-button').click()
-				await page.waitForTimeout(600)
-			}
+			for (let scored = 0; scored < 3; scored++)
+				await scoreCurrentCard(page, 'rating-good-button')
 		})
-		.see('review-complete-page')
 		// Both the "reviews this week" and "most recent review" badges appear on
 		// /learn/$lang/stats after the review. If one stat updated but the other
 		// didn't (the #156 failure mode), one badge would be missing.
@@ -154,11 +121,6 @@ test('deck with no reviews does not show a most-recent-review badge', async ({
 				.eq('uid', uid)
 				.eq('lang', lang)
 		})
-		.openTo('/login')
-		.typeInto('email-input', learner.email!)
-		.typeInto('password-input', learner.password!)
-		.click('submit-button')
-		.notSee('login-form')
 		.openTo(`/learn/${lang}/stats`)
 		.see('badge-no-reviews-7d')
 		.notSee('badge-most-recent-review')

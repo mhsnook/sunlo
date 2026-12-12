@@ -43,11 +43,6 @@ test('learner deletes their playlist', async ({ actor, team }) => {
 		playlistId = playlist!.id
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/playlists/${playlistId}`)
 			.up()
 			.see('playlist-detail-page')
@@ -89,11 +84,6 @@ test('a non-owner sees no owner controls on a playlist', async ({
 		playlistId = playlist!.id
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/playlists/${playlistId}`)
 			.up()
 			.see('playlist-detail-page')
@@ -136,11 +126,6 @@ test('learner adds an existing phrase to their playlist', async ({
 		phraseId = phrase!.id
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/playlists/${playlistId}`)
 			.up()
 			.see('playlist-detail-page')
@@ -216,11 +201,6 @@ test('learner removes a phrase from their playlist', async ({
 			.throwOnError()
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/playlists/${playlistId}`)
 			.up()
 			.see('playlist-detail-page')
@@ -312,11 +292,6 @@ test('learner reorders phrases in their playlist', async ({ actor, team }) => {
 		}
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/playlists/${playlistId}`)
 			.up()
 			.see('playlist-detail-page')
@@ -398,11 +373,6 @@ test('learner bulk-adds playlist phrases to their deck', async ({
 		// These phrases have no cards yet, so they count as "not in deck" and the
 		// bulk-add button appears (the learner already owns a full-lang deck).
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/playlists/${playlistId}`)
 			.up()
 			.see('playlist-detail-page')
@@ -476,11 +446,6 @@ test('learner sets a timestamp link on a playlist phrase', async ({
 		linkId = link!.id
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/playlists/${playlistId}`)
 			.up()
 			.see('playlist-detail-page')
@@ -554,11 +519,6 @@ test('an invalid timestamp link is rejected and not saved', async ({
 		linkId = link!.id
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/playlists/${playlistId}`)
 			.up()
 			.see('playlist-detail-page')
@@ -656,11 +616,6 @@ test('bulk-add re-activates a previously-skipped card', async ({
 			.throwOnError()
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/playlists/${playlistId}`)
 			.up()
 			.see('playlist-detail-page')
@@ -716,11 +671,6 @@ test('learner creates and links a new phrase from the playlist page', async ({
 		playlistId = playlist!.id
 
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			.openTo(`/learn/${lang}/playlists/${playlistId}`)
 			.up()
 			.see('playlist-detail-page')

@@ -9,7 +9,6 @@ cleanup: supabase.from('request_comment').delete().eq('uid', '[friend.key]').eq(
 
 friend:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_crud_request]
 - up
 - up
@@ -81,7 +80,6 @@ cleanup: supabase.from('request_comment').delete().eq('uid', '[learner.key]').eq
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_crud_request]
 - up
 - see request-detail-page
@@ -119,7 +117,6 @@ learner:
 
 friend:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_crud_request]
 - up
 - see request-detail-page

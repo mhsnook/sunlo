@@ -17,6 +17,7 @@ export default function AvatarSection() {
 						<img
 							src={avatarUrlify(profile.avatar_path, 144)}
 							alt="Your profile pic"
+							data-testid="profile-avatar"
 							className="size-36 rounded-full object-cover"
 						/>
 					)}

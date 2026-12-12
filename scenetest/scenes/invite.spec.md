@@ -2,7 +2,6 @@
 
 learner:
 
-- login
 - openTo /friends/invite
 - see invite-friend-page
 - see invite-qr-card
