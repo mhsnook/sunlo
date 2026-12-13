@@ -1,8 +1,17 @@
+import { cn } from '@/lib/utils'
 import { useCoach, useDeckMeter } from '../hooks'
 import { CoachCanvas } from './coach-canvas'
 import { CoachChat } from './coach-chat'
 
-export function CoachPage({ lang, uid }: { lang: string; uid: string | null }) {
+export function CoachPage({
+	lang,
+	uid,
+	className,
+}: {
+	lang: string
+	uid: string | null
+	className?: string
+}) {
 	const deck = useDeckMeter(lang)
 	const coach = useCoach(lang, uid, deck)
 
@@ -10,7 +19,7 @@ export function CoachPage({ lang, uid }: { lang: string; uid: string | null }) {
 		<div
 			data-testid="coach-page"
 			data-lang={lang}
-			className="flex h-svh w-full flex-col lg:flex-row"
+			className={cn('flex h-svh w-full flex-col lg:flex-row', className)}
 		>
 			<main className="@container min-h-0 flex-1 overflow-y-auto p-4 lg:p-10">
 				<CoachCanvas

@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { preloadLibrary } from '@/features/coach/library'
+import { preloadLibrary } from '@/features/coach/preload'
 import languages from '@/lib/languages'
 
 export const Route = createFileRoute('/coach/$lang')({

@@ -230,3 +230,18 @@ visitor:
 - typeInto coach-input "open my profile"
 - click coach-send
 - see profile-needs-account guest-signup-form
+
+# visitor opens the coach from the front page
+
+visitor:
+
+- openTo /
+- see landing-page
+- see coach-socket
+- notSee coach-page
+- click coach-socket-open
+- see coach-embed-languages
+- click coach-language-list [team.lang_partial] coach-language-button
+- see coach-page
+- seeText What brings you to [team.lang_partial_name]?
+- see coach-guest-choice

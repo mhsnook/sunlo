@@ -131,4 +131,27 @@ export default [
 		},
 	},
 	...oxlint.buildFromOxlintConfigFile('./.oxlintrc.json'),
+	{
+		// The coach loads on demand. A static import of anything but its preload
+		// module, from an eager module, puts the whole feature in the first load.
+		files: ['src/**/*.{ts,tsx}'],
+		ignores: ['src/features/coach/**', 'src/routes/coach*.lazy.tsx'],
+		plugins: { '@typescript-eslint': tseslint.plugin },
+		rules: {
+			'@typescript-eslint/no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							// Everything in the feature except its preload module.
+							regex: 'features/coach(/(?!preload$).*)?$',
+							allowTypeImports: true,
+							message:
+								'Load the coach with loadCoach() from @/features/coach/preload, or import it from a coach*.lazy.tsx route.',
+						},
+					],
+				},
+			],
+		},
+	},
 ]

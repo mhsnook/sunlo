@@ -5,12 +5,14 @@ const whenIdle = (run: () => void) =>
 		? window.requestIdleCallback(run, { timeout: 10_000 })
 		: setTimeout(run, 3_000)
 
-async function loadEachChunk(router: AnyRouter) {
+// One at a time: a burst would compete with the first page's data.
+function loadEachChunk(router: AnyRouter) {
 	const routes = Object.values(router.routesById) as Array<AnyRoute>
-	for (const route of routes) {
-		// One at a time: a burst would compete with the first page's data.
-		await router.loadRouteChunk(route)?.catch(() => {})
-	}
+	return routes.reduce(
+		(earlier, route) =>
+			earlier.then(() => router.loadRouteChunk(route)).catch(() => {}),
+		Promise.resolve()
+	)
 }
 
 /**
