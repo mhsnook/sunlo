@@ -14,6 +14,7 @@ import {
 import supabase from '@/lib/supabase-client'
 import { useAuth } from '@/lib/use-auth'
 import { UsernameSchema } from '@/features/profile/schemas'
+import { webOrigin } from '@/lib/platform'
 
 const GuestSignupSchema = z.object({
 	email: z
@@ -46,7 +47,7 @@ async function convertGuest(
 	// Keeps the uid, so the deck and the coach conversation carry over.
 	// Supabase refuses a password until the email is verified, so the
 	// confirmation link goes to the page that sets one.
-	const redirect = new URL('/set-new-password', window.location.origin)
+	const redirect = new URL('/set-new-password', webOrigin)
 	if (referrer)
 		redirect.searchParams.set(
 			'next',

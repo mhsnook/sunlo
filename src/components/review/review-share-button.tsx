@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useReviewsToday } from '@/features/review/hooks'
 import { firstTryReviewMap } from '@/features/review/review-utils'
 import { useLanguageMeta } from '@/features/languages'
+import { copyText } from '@/lib/platform'
 
 interface ReviewShareButtonProps {
 	lang: string
@@ -45,12 +46,7 @@ export function ReviewShareButton({ lang, dayString }: ReviewShareButtonProps) {
 			`${correct}/${total} recalled • ${Math.round((correct / total) * 100)}%`,
 		].join('\n')
 
-		if (!navigator.clipboard) {
-			toastError('Failed to copy')
-			return
-		}
-		void navigator.clipboard
-			.writeText(text)
+		void copyText(text)
 			.then(() => {
 				toastSuccess('Copied to clipboard!')
 			})

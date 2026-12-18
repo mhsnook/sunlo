@@ -40,6 +40,7 @@ import {
 	type NavigateTarget,
 } from './protocol'
 import { addNote, clearNotes, pendingNotes } from './store'
+import { apiUrl } from '@/lib/platform'
 
 function useNavTarget(lang: string, guest: boolean) {
 	const navigate = useNavigate()
@@ -118,10 +119,7 @@ export function useCoach(lang: string, uid: string | null, deck: DeckMeter) {
 		() =>
 			uid
 				? createFlueClient({
-						url: new URL(
-							`${COACH_MOUNT}/${coachConversationId(uid)}`,
-							window.location.origin
-						).href,
+						url: apiUrl(`${COACH_MOUNT}/${coachConversationId(uid)}`),
 						headers: bearer,
 					})
 				: undefined,
