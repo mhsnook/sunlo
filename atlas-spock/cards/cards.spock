@@ -1,0 +1,214 @@
+// Sunlo card status: one phrase and A's two cards of it, one per direction.
+// The phrase is either a normal one (both directions) or only_reverse
+// (reverse only). A's deck in the phrase's language exists and is active
+// throughout.
+//
+// Written from RLS on user_card, user_card_uid_phrase_id_direction_key, the
+// user_card foreign keys and the card_status enum.
+
+// The defenses switched off, one flag per layer.
+const OFF_DB: Bool;
+const OFF_TESTED: Bool;
+const OFF_UNTESTED: Bool;
+
+type Phrase =
+    | None
+    | Both
+    | OnlyRev
+
+// Null is a card whose status column is null.
+type Status =
+    | None
+    | Active
+    | Learned
+    | Skipped
+    | Null
+
+fn db(p: Bool) -> Bool {
+    OFF_DB || p
+}
+
+fn tested(p: Bool) -> Bool {
+    OFF_TESTED || p
+}
+
+fn untested(p: Bool) -> Bool {
+    OFF_UNTESTED || p
+}
+
+// The status one write gives a card: a card that does not exist stays so.
+fn set_to(card: Status, status: Status) -> Status {
+    if card == Status::None { Status::None } else { status }
+}
+
+struct State {
+    ph: Phrase, // the phrase row, and whether its only_reverse flag is set
+    fwd: Status, // A's forward card of the phrase
+    rev: Status, // A's reverse card of the phrase
+}
+
+impl State {
+    action init() -> State {
+        State { ph: Phrase::None, fwd: Status::None, rev: Status::None }
+    }
+
+    // user_card_phrase_id_fkey: a card needs its phrase.
+    fn db_ok(self) -> Bool {
+        self.ph == Phrase::None ==> (self.fwd == Status::None && self.rev == Status::None)
+    }
+
+    fn has_card(self) -> Bool {
+        self.fwd != Status::None || self.rev != Status::None
+    }
+
+    // Someone adds the phrase. Who adds it reads no guard here.
+    action add_phrase(self) -> State {
+        require self.ph == Phrase::None;
+        Self {
+            ..self,
+            ph: Both,
+        }
+    }
+
+    action add_phrase_only_reverse(self) -> State {
+        require self.ph == Phrase::None;
+        Self {
+            ..self,
+            ph: OnlyRev,
+        }
+    }
+
+    // The card dropdown and heart, the new-phrase page, bulk add and the
+    // review start insert the phrase's directions, all active.
+    action add_a(self) -> State {
+        // The dropdown offers "Add to deck", and the heart inserts only when the phrase has no card.
+        require untested(self.fwd == Status::None && self.rev == Status::None);
+        // user_card_uid_phrase_id_direction_key refuses a second card of a direction.
+        require db(self.rev == Status::None && (self.ph == OnlyRev || self.fwd == Status::None));
+        let next = Self {
+            ..self,
+            rev: Active,
+            fwd: if self.ph == Both { Active } else { self.fwd },
+        };
+        require db(next.db_ok());
+        next
+    }
+
+    // addPhrasesToDeck (playlists, the coach) inserts the missing directions
+    // as active, sets skipped ones active, and leaves the rest.
+    action add_missing_a(self) -> State {
+        let missing_fwd = self.fwd == Status::None || self.fwd == Skipped;
+        let missing_rev = self.rev == Status::None || self.rev == Skipped;
+        let next = Self {
+            ..self,
+            fwd: if self.ph == Both && missing_fwd { Active } else { self.fwd },
+            rev: if missing_rev { Active } else { self.rev },
+        };
+        require db(next.db_ok());
+        next
+    }
+
+    // The dropdown, the heart, the review menu and manage deck write one
+    // status to every card of the phrase.
+    action set_active_a(self) -> State {
+        require self.has_card();
+        Self {
+            ..self,
+            fwd: set_to(self.fwd, Active),
+            rev: set_to(self.rev, Active),
+        }
+    }
+
+    action set_learned_a(self) -> State {
+        require self.has_card();
+        Self {
+            ..self,
+            fwd: set_to(self.fwd, Learned),
+            rev: set_to(self.rev, Learned),
+        }
+    }
+
+    action set_skipped_a(self) -> State {
+        require self.has_card();
+        Self {
+            ..self,
+            fwd: set_to(self.fwd, Skipped),
+            rev: set_to(self.rev, Skipped),
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.add_phrase(),
+            self.add_phrase_only_reverse(),
+            self.add_a(),
+            self.add_missing_a(),
+            self.set_active_a(),
+            self.set_learned_a(),
+            self.set_skipped_a(),
+        }
+    }
+
+    // Every card has a defined status.
+    fn defined_status(self) -> Bool {
+        self.fwd != Null && self.rev != Null
+    }
+
+    // The two directions of a phrase share one status. Only the app keeps
+    // it: every status write goes to both cards, and no constraint compares them.
+    fn same_status(self) -> Bool {
+        (self.fwd != Status::None && self.rev != Status::None) ==> self.fwd == self.rev
+    }
+
+    // An only_reverse phrase has no forward card.
+    fn direction_matches_phrase(self) -> Bool {
+        self.ph == OnlyRev ==> self.fwd == Status::None
+    }
+}
+
+model full {
+    const OFF_DB = false;
+    const OFF_TESTED = false;
+    const OFF_UNTESTED = false;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::defined_status,
+        State::same_status,
+        State::direction_matches_phrase,
+    ];
+    deadlock = false;
+}
+
+model no_untested {
+    ..full;
+    const OFF_UNTESTED = true;
+}
+
+model no_app {
+    ..full;
+    const OFF_TESTED = true;
+    const OFF_UNTESTED = true;
+}
+
+model no_db {
+    ..full;
+    const OFF_DB = true;
+    invariants = [
+        State::defined_status,
+        State::direction_matches_phrase,
+    ];
+}
+
+model nothing {
+    ..no_db;
+    const OFF_TESTED = true;
+    const OFF_UNTESTED = true;
+}
+
+// Without the unique key, adding the phrase's cards twice splits their status.
+model no_db_splits_status {
+    ..no_db;
+    invariants = [State::same_status];
+    expect = invariant(State::same_status);
+}

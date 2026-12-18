@@ -54,17 +54,6 @@ impl State {
         State { yes_a: No, yes_b: No, kind_a: Member, kind_b: Member }
     }
 
-    // Every state the database allows, for the universe models.
-    action init_legal() -> State {
-        let yes_a = one_of({No, Yes});
-        let yes_b = one_of({No, Yes});
-        let kind_a = one_of({Guest, Member});
-        let kind_b = one_of({Guest, Member});
-        let s = State { yes_a, yes_b, kind_a, kind_b };
-        require s.db_ok();
-        s
-    }
-
     // What the app shows, read straight off the two answers.
     fn status(self) -> Status {
         if self.yes_a == Yes && self.yes_b == Yes {
@@ -74,10 +63,6 @@ impl State {
         } else {
             Unconnected
         }
-    }
-
-    fn db_ok(self) -> Bool {
-        true
     }
 
     action sign_up_a(self) -> State {
@@ -146,12 +131,7 @@ impl State {
     // The seeded people are members already, so a run against Postgres only
     // says yes and no.
     action next_members(self) -> State {
-        any {
-            self.yes_a(),
-            self.yes_b(),
-            self.no_a(),
-            self.no_b(),
-        }
+        any { self.yes_a(), self.yes_b(), self.no_a(), self.no_b(), }
     }
 
     // A guest has never said yes to anyone.
@@ -198,18 +178,6 @@ model no_db_breaks_silence {
     ..no_db;
     invariants = [State::guests_stay_silent];
     expect = invariant(State::guests_stay_silent);
-}
-
-model universe {
-    ..full;
-    init = State::init_legal;
-    invariants = [];
-}
-
-model universe_db {
-    ..no_app;
-    init = State::init_legal;
-    invariants = [];
 }
 
 model members {

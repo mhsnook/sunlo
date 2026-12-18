@@ -1,22 +1,25 @@
-// Reads every model's transition graph through `spock mcp`: one session per
-// lattice state asks which steps the model takes from there.
-import { readFile, writeFile } from 'node:fs/promises'
+// Reads every model's transition graph through `spock mcp`. For each lattice
+// state it opens sessions that ask which steps each model takes from there,
+// whether each model may start there, and which state functions hold there.
+import { writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { inBatches, startMcp, type SpockMcp } from './mcp.ts'
 import {
 	lattice,
-	modelNames,
-	readShape,
+	probeAction,
+	probeModel,
+	readSpec,
+	startModel,
 	sweepModel,
 	sweepSource,
 	type Dim,
 	type StateValue,
-} from './shape.ts'
-import { spockBin, spockVersion, typesOf } from './spock.ts'
+} from './spec.ts'
+import { spockBin, spockVersion } from './spock.ts'
 
 export type ModelGraph = {
 	init: Array<number>
-	reached: number
+	reached: Array<number>
 	// Flat triples [from, to, action index], self-loops dropped, sorted.
 	edges: Array<number>
 }
@@ -31,123 +34,160 @@ export type FeatureGraph = {
 	feature: string
 	spec: string
 	spock: string
-	struct: string
 	dims: Array<Dim>
 	actions: Array<string>
+	invariants: Array<string>
 	total: number
+	// Per state, bit i set when invariants[i] is false there.
+	broken: Array<number>
+	// Per state, whether db_ok holds; null when the spec has no db_ok.
+	legal: Array<boolean> | null
 	models: Record<string, ModelGraph>
 	blocks: Blocks | null
+	missingLayers: Array<string>
 }
 
+type Table = Array<Array<[number, number]>>
+
 const layerModels = ['full', 'no_untested', 'no_app', 'no_db', 'nothing']
-const sessionsInFlight = 32
+// One spock mcp process runs about 4 calls at once, and the spockd daemon
+// behind them all holds at most 128 open sessions.
+const mcpProcesses = 4
+const statesInFlight = 96
 
 export async function graph(
 	feature: string,
-	spec: string,
+	specPath: string,
 	root: string,
 	out: string
 ): Promise<FeatureGraph> {
-	const source = await readFile(spec, 'utf8')
-	const models = modelNames(source)
-	const shape = readShape(typesOf(spec, models[0]))
-	const { total, decode, encode } = lattice(shape)
+	const spec = await readSpec(specPath)
+	const { total, decode, encode } = lattice(spec.dims)
+	const probed = [...spec.invariants, ...(spec.hasDbOk ? ['db_ok'] : [])]
 	const sweepSpec = join(out, `${feature}.sweep.spock`)
-	await writeFile(sweepSpec, sweepSource(source, shape, models))
+	await writeFile(sweepSpec, sweepSource(spec, probed))
 
 	const actionIndex = (name: string) => {
-		const index = shape.actions.indexOf(name.split('::').pop() ?? name)
+		const index = spec.actions.indexOf(name.split('::').pop() ?? '')
 		if (index < 0) throw new Error(`${feature}: unknown action ${name}`)
 		return index
 	}
-	const mcp = await startMcp(spockBin(), root)
+	const tables = new Map(spec.models.map((m): [string, Table] => [m, []]))
+	const starts = new Map(
+		spec.models.map((m): [string, Array<boolean>] => [m, []])
+	)
+	const holding: Array<Set<string>> = []
 	const states = [...Array(total).keys()]
+	const pool = await Promise.all(
+		Array.from({ length: mcpProcesses }, () => startMcp(spockBin(), root))
+	)
 	try {
-		const result: FeatureGraph = {
-			feature,
-			spec: relative(root, spec),
-			spock: spockVersion,
-			...shape,
-			total,
-			models: {},
-			blocks: null,
-		}
-		const tables: Record<string, Array<Array<[number, number]>>> = {}
-		for (const model of models) {
-			const table: Array<Array<[number, number]>> = []
-			const init: Array<number> = []
-			await inBatches(states, sessionsInFlight, async (from) => {
-				const steps = await stepsFrom(mcp, sweepSpec, model, decode(from))
-				table[from] = steps.map((s) => [
+		await inBatches(states, statesInFlight, async (n) => {
+			const mcp = pool[n % pool.length]
+			const state = decode(n)
+			for (const model of spec.models) {
+				const steps = await stepsFrom(mcp, sweepSpec, sweepModel(model), state)
+				if (!steps) throw new Error(`${sweepModel(model)} refused state ${n}`)
+				tables.get(model)![n] = steps.map((s) => [
 					encode(s.next_state),
 					actionIndex(s.action),
 				])
-				if (await startsAt(mcp, spec, model, decode(from))) init.push(from)
-			})
-			tables[model] = table
-			result.models[model] = walk(
-				table,
-				init.toSorted((a, b) => a - b)
+				const startSteps = await stepsFrom(
+					mcp,
+					sweepSpec,
+					startModel(model),
+					state,
+					false
+				)
+				starts.get(model)![n] = startSteps !== null
+			}
+			const probes = probed.length
+				? await stepsFrom(mcp, sweepSpec, probeModel, state)
+				: []
+			holding[n] = new Set(
+				probed.filter((fn) =>
+					probes?.some((s) => s.action.endsWith(`::${probeAction(fn)}`))
+				)
 			)
-		}
-		if (layerModels.every((m) => m in tables))
-			result.blocks = blocksByLayer(tables, shape.actions, total)
-		return result
+		})
 	} finally {
-		mcp.close()
+		for (const mcp of pool) mcp.close()
+	}
+
+	const legal = spec.hasDbOk ? states.map((n) => holding[n].has('db_ok')) : null
+	const startsOf = (ok: Array<boolean>) => states.filter((n) => ok[n])
+	const models: Record<string, ModelGraph> = {}
+	for (const m of spec.models)
+		models[m] = walk(tables.get(m)!, startsOf(starts.get(m)!))
+	// The universe graphs start from every state the database allows.
+	const legalStates = startsOf(legal ?? states.map(() => true))
+	for (const [name, layer] of [
+		['universe', 'full'],
+		['universe_db', 'no_app'],
+	])
+		if (tables.has(layer)) models[name] = walk(tables.get(layer)!, legalStates)
+
+	const missingLayers = layerModels.filter((m) => !tables.has(m))
+	return {
+		feature,
+		spec: relative(root, specPath),
+		spock: spockVersion,
+		dims: spec.dims,
+		actions: spec.actions,
+		invariants: spec.invariants,
+		total,
+		broken: states.map((n) =>
+			spec.invariants.reduce(
+				(bits, fn, bit) => (holding[n].has(fn) ? bits : bits | (1 << bit)),
+				0
+			)
+		),
+		legal,
+		models,
+		blocks: missingLayers.length
+			? null
+			: blocksByLayer(
+					layerModels.map((m) => tables.get(m)!),
+					spec.actions,
+					total
+				),
+		missingLayers,
 	}
 }
 
 type Step = { action: string; next_state: StateValue }
 
+// The steps the model takes from the state, or null if the model refuses to
+// be in that state. Asks for the steps only when they are wanted.
 async function stepsFrom(
-	mcp: SpockMcp,
-	sweepSpec: string,
-	model: string,
-	state: StateValue
-) {
-	const { session_id } = await mcp.call<{ session_id: string }>(
-		'spock_session_open',
-		{ spec: sweepSpec, model: sweepModel(model) }
-	)
-	const pushed = await mcp.call<{ outcome: string }>('spock_session_push', {
-		session_id,
-		event_json: JSON.stringify({ state }),
-	})
-	if (pushed.outcome !== 'matches')
-		throw new Error(
-			`${model}: the sweep model refused ${JSON.stringify(state)}: ${JSON.stringify(pushed)}`
-		)
-	const { steps } = await mcp.call<{ steps: Array<Step> }>(
-		'spock_session_steps',
-		{ session_id, include_next_state: true }
-	)
-	await mcp.call('spock_session_finish', { session_id })
-	return steps
-}
-
-async function startsAt(
 	mcp: SpockMcp,
 	spec: string,
 	model: string,
-	state: StateValue
-) {
+	state: StateValue,
+	wantSteps = true
+): Promise<Array<Step> | null> {
 	const { session_id } = await mcp.call<{ session_id: string }>(
 		'spock_session_open',
 		{ spec, model }
 	)
-	const pushed = await mcp.call<{ outcome: string }>('spock_session_push', {
-		session_id,
-		event_json: JSON.stringify({ state }),
-	})
-	await mcp.call('spock_session_finish', { session_id })
-	return pushed.outcome === 'matches'
+	try {
+		const pushed = await mcp.call<{ outcome: string }>('spock_session_push', {
+			session_id,
+			event_json: JSON.stringify({ state }),
+		})
+		if (pushed.outcome !== 'matches') return null
+		if (!wantSteps) return []
+		const { steps } = await mcp.call<{ steps: Array<Step> }>(
+			'spock_session_steps',
+			{ session_id, include_next_state: true }
+		)
+		return steps
+	} finally {
+		await mcp.call('spock_session_finish', { session_id })
+	}
 }
 
-function walk(
-	table: Array<Array<[number, number]>>,
-	init: Array<number>
-): ModelGraph {
+function walk(table: Table, init: Array<number>): ModelGraph {
 	const seen = new Set(init)
 	const queue = [...init]
 	const edges: Array<[number, number, number]> = []
@@ -161,29 +201,34 @@ function walk(
 			}
 		}
 	edges.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
-	return { init, reached: seen.size, edges: edges.flat() }
+	return {
+		init,
+		reached: queue.toSorted((a, b) => a - b),
+		edges: edges.flat(),
+	}
 }
+
+const enabled = (table: Table, from: number, action: number) =>
+	table[from].some(([, a]) => a === action)
 
 // An action the full model refuses from a state is blocked by the first
 // layer whose removal lets it through: untested code, then tested code, then
 // the database. If only removing both the app and the database lets it
 // through, both layers block it.
 function blocksByLayer(
-	tables: Record<string, Array<Array<[number, number]>>>,
+	[full, noUntested, noApp, noDb, nothing]: Array<Table>,
 	actions: Array<string>,
 	total: number
 ): Blocks {
-	const enabled = (model: string, from: number, action: number) =>
-		tables[model][from].some(([, a]) => a === action)
 	const blocks: Blocks = {}
 	actions.forEach((name, action) => {
 		const counts = { untested: 0, tested: 0, db: 0, dbAndApp: 0 }
 		for (let from = 0; from < total; from++) {
-			if (enabled('full', from, action)) continue
-			if (enabled('no_untested', from, action)) counts.untested++
-			else if (enabled('no_app', from, action)) counts.tested++
-			else if (enabled('no_db', from, action)) counts.db++
-			else if (enabled('nothing', from, action)) counts.dbAndApp++
+			if (enabled(full, from, action)) continue
+			if (enabled(noUntested, from, action)) counts.untested++
+			else if (enabled(noApp, from, action)) counts.tested++
+			else if (enabled(noDb, from, action)) counts.db++
+			else if (enabled(nothing, from, action)) counts.dbAndApp++
 		}
 		blocks[name] = counts
 	})

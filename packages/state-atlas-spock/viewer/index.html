@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>State atlas (Spock)</title>
+		<style>
+			:root {
+				color-scheme: light;
+				--surface-1: #ffffff;
+				--surface-2: #f4f4f4;
+				--text-primary: #191919;
+				--text-secondary: #666666;
+				--line: #d6d6d6;
+				--edge: #b3b3b3;
+				--reached: #257de0;
+				--broken: #dc3c3d;
+				font:
+					14px/1.45 system-ui,
+					sans-serif;
+				background: var(--surface-1);
+				color: var(--text-primary);
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					color-scheme: dark;
+					--surface-1: #191919;
+					--surface-2: #232323;
+					--text-primary: #efefef;
+					--text-secondary: #9c9c9c;
+					--line: #3a3a3a;
+					--edge: #5c5c5c;
+					--reached: #338ced;
+				}
+			}
+			body {
+				margin: 0;
+			}
+			header {
+				padding: 12px 16px;
+				border-bottom: 1px solid var(--line);
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px 16px;
+				align-items: center;
+			}
+			h1 {
+				font-size: 15px;
+				margin: 0 8px 0 0;
+			}
+			.choices {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 4px;
+			}
+			button {
+				font: inherit;
+				font-size: 13px;
+				color: var(--text-primary);
+				background: var(--surface-2);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 3px 10px;
+				cursor: pointer;
+			}
+			button[aria-pressed='true'] {
+				background: var(--text-primary);
+				color: var(--surface-1);
+				border-color: var(--text-primary);
+			}
+			main {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) 300px;
+				min-height: calc(100vh - 60px);
+			}
+			@media (max-width: 800px) {
+				main {
+					grid-template-columns: 1fr;
+				}
+			}
+			#plot {
+				overflow: auto;
+				padding: 16px;
+			}
+			aside {
+				border-inline-start: 1px solid var(--line);
+				padding: 12px 16px;
+				font-size: 13px;
+			}
+			aside h2 {
+				font-size: 12px;
+				text-transform: uppercase;
+				letter-spacing: 0.04em;
+				color: var(--text-secondary);
+				margin: 16px 0 6px;
+			}
+			.summary {
+				color: var(--text-secondary);
+			}
+			ul {
+				list-style: none;
+				margin: 0;
+				padding: 0;
+			}
+			li {
+				padding: 3px 6px;
+				border-radius: 6px;
+				cursor: pointer;
+			}
+			li:hover,
+			li[aria-selected='true'] {
+				background: var(--surface-2);
+			}
+			li .note {
+				color: var(--text-secondary);
+				display: block;
+				font-size: 12px;
+			}
+			.key {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 4px 14px;
+				margin-bottom: 8px;
+				color: var(--text-secondary);
+				font-size: 12px;
+			}
+			.key svg {
+				vertical-align: middle;
+				margin-inline-end: 4px;
+			}
+			svg text {
+				fill: var(--text-secondary);
+				font-size: 11px;
+			}
+			.state {
+				cursor: pointer;
+			}
+			.edge {
+				fill: none;
+				stroke: var(--edge);
+				stroke-width: 1.5;
+			}
+			.edge.lit {
+				stroke: var(--reached);
+				stroke-width: 2;
+			}
+			.dim-edges .edge:not(.lit) {
+				opacity: 0.15;
+			}
+			.dim-states .state:not(.lit) {
+				opacity: 0.3;
+			}
+			#tip {
+				position: fixed;
+				pointer-events: none;
+				background: var(--surface-1);
+				border: 1px solid var(--line);
+				border-radius: 8px;
+				padding: 8px 10px;
+				font-size: 12px;
+				box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+				max-width: 320px;
+				display: none;
+			}
+			#tip b {
+				display: block;
+				margin-bottom: 2px;
+			}
+			table {
+				border-collapse: collapse;
+				font-size: 12px;
+			}
+			th,
+			td {
+				text-align: start;
+				padding: 3px 10px 3px 0;
+				border-bottom: 1px solid var(--line);
+			}
+		</style>
+	</head>
+	<body>
+		<header>
+			<h1>State atlas (Spock)</h1>
+			<div class="choices" id="features" aria-label="Feature"></div>
+			<div class="choices" id="models" aria-label="Model"></div>
+			<button id="as-table" aria-pressed="false">Table</button>
+		</header>
+		<main>
+			<div id="plot"></div>
+			<aside>
+				<div class="summary" id="summary"></div>
+				<h2>Invariants</h2>
+				<ul id="invariants"></ul>
+				<h2>Actions</h2>
+				<ul id="actions"></ul>
+			</aside>
+		</main>
+		<div id="tip" role="tooltip"></div>
+		<script type="module">
+			const cell = 44
+			const radius = 9
+			const svgNs = 'http://www.w3.org/2000/svg'
+			const $ = (id) => document.getElementById(id)
+			const layerNames = {
+				untested: 'untested app code',
+				tested: 'tested app code',
+				db: 'the database',
+				dbAndApp: 'the database and the app',
+			}
+			const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`
+			const view = { model: 'full', table: false, lit: null }
+			let data
+			let grid
+			let shown
+			let drawn = { edges: [], states: [] }
+
+			const make = (tag, attrs = {}, parent) => {
+				const node = document.createElementNS(svgNs, tag)
+				for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v)
+				parent?.append(node)
+				return node
+			}
+			const html = (text) =>
+				String(text).replace(
+					/[&<>"]/g,
+					(c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
+				)
+			const button = (label, pressed, onclick) => {
+				const b = document.createElement('button')
+				b.textContent = label
+				b.setAttribute('aria-pressed', pressed)
+				b.onclick = onclick
+				return b
+			}
+
+			// The first half of the fields numbers the columns and the rest the
+			// rows, each in mixed radix like the state numbers.
+			function layout(dims) {
+				const split = Math.ceil(dims.length / 2)
+				const xDims = dims.slice(0, split)
+				const yDims = dims.slice(split)
+				const size = (ds) => ds.reduce((a, d) => a * d.values.length, 1)
+				const index = (ds, digits) =>
+					digits.reduce((a, d, i) => a * ds[i].values.length + d, 0)
+				const left = 16 + yDims.length * 70
+				const top = 64 + (xDims.length - 1) * 16
+				const digits = (n) => {
+					const out = []
+					for (let i = dims.length - 1; i >= 0; i--) {
+						out[i] = n % dims[i].values.length
+						n = Math.floor(n / dims[i].values.length)
+					}
+					return out
+				}
+				const centers = Array.from({ length: size(dims) }, (_, n) => {
+					const d = digits(n)
+					return {
+						x: left + index(xDims, d.slice(0, split)) * cell + cell / 2,
+						y: top + index(yDims, d.slice(split)) * cell + cell / 2,
+					}
+				})
+				return { xDims, yDims, size, left, top, digits, centers }
+			}
+
+			const fields = (n) => {
+				const d = grid.digits(n)
+				return data.dims.map((dim, i) => [dim.name, dim.values[d[i]]])
+			}
+			const brokenNames = (n) =>
+				data.invariants.filter((_, bit) => data.broken[n] & (1 << bit))
+			const statusOf = (n) =>
+				shown.init.has(n)
+					? 'starting state'
+					: shown.reached.has(n)
+						? 'reached'
+						: 'not reached'
+
+			async function load(feature) {
+				data = await (await fetch(`/graphs/${feature}`)).json()
+				grid = layout(data.dims)
+				if (!data.models[view.model]) view.model = Object.keys(data.models)[0]
+				show(view.model)
+			}
+
+			function show(model) {
+				view.model = model
+				view.lit = null
+				const graph = data.models[model]
+				const edges = []
+				const outgoing = new Map()
+				const stepsPerAction = data.actions.map(() => 0)
+				for (let i = 0; i < graph.edges.length; i += 3) {
+					const edge = graph.edges.slice(i, i + 3)
+					edges.push(edge)
+					if (!outgoing.has(edge[0])) outgoing.set(edge[0], [])
+					outgoing.get(edge[0]).push(edge)
+					stepsPerAction[edge[2]]++
+				}
+				shown = {
+					graph,
+					edges,
+					outgoing,
+					stepsPerAction,
+					reached: new Set(graph.reached),
+					init: new Set(graph.init),
+				}
+				draw()
+			}
+
+			function draw() {
+				$('features')
+					.querySelectorAll('button')
+					.forEach((b) =>
+						b.setAttribute('aria-pressed', b.textContent === data.feature)
+					)
+				$('models').replaceChildren(
+					...Object.keys(data.models).map((m) =>
+						button(m, m === view.model, () => show(m))
+					)
+				)
+				const brokenReached = shown.graph.reached.filter(
+					(n) => data.broken[n]
+				).length
+				$('summary').textContent =
+					`${data.feature}: ${shown.graph.reached.length} of ${data.total} states reached, ` +
+					`${count(shown.edges.length, 'step')}, ${count(brokenReached, 'reached state')} breaking an invariant.`
+				drawSidebar()
+				if (view.table) drawTable()
+				else drawPlot()
+			}
+
+			function drawSidebar() {
+				$('invariants').replaceChildren(
+					...data.invariants.map((name, bit) => {
+						const broken = shown.graph.reached.filter(
+							(n) => data.broken[n] & (1 << bit)
+						).length
+						return item(
+							name,
+							broken
+								? `breaks in ${count(broken, 'reached state')}`
+								: 'holds in every reached state',
+							{ kind: 'invariant', bit }
+						)
+					}),
+					...(data.legal
+						? [
+								item(
+									'db_ok',
+									`the database refuses ${count(data.legal.filter((ok) => !ok).length, 'state')}`,
+									{ kind: 'illegal' }
+								),
+							]
+						: [])
+				)
+				$('actions').replaceChildren(
+					...data.actions.map((name, a) => {
+						const blocks = Object.entries(data.blocks?.[name] ?? {})
+							.filter(([, n]) => n)
+							.map(([layer, n]) => `blocked by ${layerNames[layer]} in ${n}`)
+						const note = [count(shown.stepsPerAction[a], 'step'), ...blocks]
+						return item(name, note.join(' · '), { kind: 'action', action: a })
+					})
+				)
+			}
+
+			function item(name, note, lit) {
+				const li = document.createElement('li')
+				li.innerHTML = `${html(name)}<span class="note">${html(note)}</span>`
+				const same = JSON.stringify(view.lit) === JSON.stringify(lit)
+				li.setAttribute('aria-selected', same)
+				li.onclick = () => light(same ? null : lit)
+				return li
+			}
+
+			function light(lit) {
+				view.lit = lit
+				drawSidebar()
+				const svg = $('plot').querySelector('svg')
+				if (!svg) return
+				const kind = lit?.kind
+				svg.classList.toggle('dim-edges', kind === 'action' || kind === 'state')
+				svg.classList.toggle('dim-states', !!kind && kind !== 'action')
+				for (const { node, edge } of drawn.edges) {
+					const on = isLit(edge[0], edge)
+					node.classList.toggle('lit', on)
+					node.setAttribute('marker-end', `url(#${on ? 'arrow-lit' : 'arrow'})`)
+				}
+				for (const { node, n } of drawn.states)
+					node.classList.toggle('lit', isLit(n))
+			}
+
+			function isLit(n, edge) {
+				const lit = view.lit
+				if (!lit) return false
+				if (lit.kind === 'action') return edge ? edge[2] === lit.action : false
+				if (lit.kind === 'invariant')
+					return !edge && (data.broken[n] & (1 << lit.bit)) > 0
+				if (lit.kind === 'illegal') return !edge && data.legal && !data.legal[n]
+				if (lit.kind === 'state') return edge ? edge[0] === lit.n : n === lit.n
+				return false
+			}
+
+			function drawPlot() {
+				const { xDims, yDims, size, left, top, centers } = grid
+				const columns = size(xDims)
+				const rows = size(yDims)
+				const svg = make('svg', {
+					width: left + columns * cell + 16,
+					height: top + rows * cell + 16,
+					role: 'img',
+					'aria-label': `${data.feature} ${view.model}: state graph`,
+				})
+				const defs = make('defs', {}, svg)
+				for (const [id, color] of [
+					['arrow', 'var(--edge)'],
+					['arrow-lit', 'var(--reached)'],
+				]) {
+					const marker = make(
+						'marker',
+						{
+							id,
+							viewBox: '0 0 10 10',
+							refX: 9,
+							refY: 5,
+							markerWidth: 6,
+							markerHeight: 6,
+							orient: 'auto-start-reverse',
+						},
+						defs
+					)
+					make('path', { d: 'M0 0L10 5L0 10z', fill: color }, marker)
+				}
+				// Column headers: one line per field, named in the gutter; the
+				// innermost field's values turn 45° so they fit a cell. Rows get
+				// one column per field, named above it.
+				const header = (x, y, text, extra = {}) => {
+					make('text', { x, y, ...extra }, svg).textContent = text
+				}
+				if (columns <= 60)
+					xDims.forEach((d, i) => {
+						const inner = i === xDims.length - 1
+						const y = inner ? top - 8 : 12 + i * 16
+						header(left - 8, y, d.name, { 'text-anchor': 'end' })
+						const stride = size(xDims.slice(i + 1))
+						for (let c = 0; c < columns; c += stride) {
+							const value = d.values[Math.floor(c / stride) % d.values.length]
+							const x = left + c * cell + (inner ? cell / 2 : 4)
+							header(
+								x,
+								y,
+								value,
+								inner ? { transform: `rotate(-45 ${x} ${y})` } : {}
+							)
+						}
+					})
+				if (rows <= 60)
+					yDims.forEach((d, i) => {
+						header(8 + i * 70, top - 8, d.name, { 'font-weight': 600 })
+						const stride = size(yDims.slice(i + 1))
+						for (let r = 0; r < rows; r += stride)
+							header(
+								8 + i * 70,
+								top + r * cell + cell / 2 + 4,
+								d.values[Math.floor(r / stride) % d.values.length]
+							)
+					})
+
+				const edgeLayer = make('g', {}, svg)
+				drawn = { edges: [], states: [] }
+				for (const edge of shown.edges) {
+					const a = centers[edge[0]]
+					const b = centers[edge[1]]
+					const dx = b.x - a.x
+					const dy = b.y - a.y
+					const length = Math.hypot(dx, dy)
+					// Bend each edge to its right, so two opposite steps, or a step
+					// along a row, do not hide behind another.
+					const bend = Math.min(18, length / 4)
+					const mx = (a.x + b.x) / 2 - (dy / length) * bend
+					const my = (a.y + b.y) / 2 + (dx / length) * bend
+					const ex = b.x - (dx / length) * (radius + 2)
+					const ey = b.y - (dy / length) * (radius + 2)
+					const node = make(
+						'path',
+						{
+							class: 'edge',
+							d: `M${a.x} ${a.y}Q${mx} ${my} ${ex} ${ey}`,
+							'marker-end': 'url(#arrow)',
+						},
+						edgeLayer
+					)
+					drawn.edges.push({ node, edge })
+				}
+				for (let n = 0; n < data.total; n++) {
+					const { x, y } = centers[n]
+					const g = make('g', { class: 'state', tabindex: 0 }, svg)
+					if (data.legal && !data.legal[n])
+						make(
+							'rect',
+							{
+								x: x - 6,
+								y: y - 6,
+								width: 12,
+								height: 12,
+								fill: 'none',
+								stroke: 'var(--edge)',
+								'stroke-dasharray': '2 2',
+							},
+							g
+						)
+					else if (!shown.reached.has(n))
+						make(
+							'circle',
+							{
+								cx: x,
+								cy: y,
+								r: radius - 3,
+								fill: 'none',
+								stroke: 'var(--edge)',
+							},
+							g
+						)
+					else {
+						const broken = data.broken[n] > 0
+						make(
+							'circle',
+							{
+								cx: x,
+								cy: y,
+								r: radius,
+								fill: broken ? 'var(--broken)' : 'var(--reached)',
+								stroke: 'var(--surface-1)',
+								'stroke-width': 2,
+							},
+							g
+						)
+						if (broken)
+							make(
+								'text',
+								{
+									x,
+									y: y + 4,
+									'text-anchor': 'middle',
+									style: 'fill: #fff; font-weight: 700',
+								},
+								g
+							).textContent = '!'
+					}
+					if (shown.init.has(n))
+						make(
+							'circle',
+							{
+								cx: x,
+								cy: y,
+								r: radius + 4,
+								fill: 'none',
+								stroke: 'var(--text-primary)',
+								'stroke-width': 1.5,
+							},
+							g
+						)
+					make(
+						'circle',
+						{ cx: x, cy: y, r: cell / 2 - 2, fill: 'transparent' },
+						g
+					)
+					g.onmouseenter = (e) => showTip(e, n)
+					g.onmousemove = moveTip
+					g.onmouseleave = () => ($('tip').style.display = 'none')
+					g.onclick = () =>
+						light(
+							view.lit?.kind === 'state' && view.lit.n === n
+								? null
+								: { kind: 'state', n }
+						)
+					drawn.states.push({ node: g, n })
+				}
+				$('plot').replaceChildren(keyRow(), svg)
+				light(view.lit)
+			}
+
+			function keyRow() {
+				const key = document.createElement('div')
+				key.className = 'key'
+				key.innerHTML = [
+					['<circle cx="8" cy="8" r="6" fill="var(--reached)"/>', 'reached'],
+					[
+						'<circle cx="8" cy="8" r="6" fill="var(--broken)"/><text x="8" y="12" text-anchor="middle" style="fill:#fff;font-weight:700">!</text>',
+						'reached, breaks an invariant',
+					],
+					[
+						'<circle cx="8" cy="8" r="4" fill="none" stroke="var(--edge)"/>',
+						'not reached',
+					],
+					[
+						'<rect x="3" y="3" width="10" height="10" fill="none" stroke="var(--edge)" stroke-dasharray="2 2"/>',
+						'refused by the database',
+					],
+					[
+						'<circle cx="8" cy="8" r="6" fill="none" stroke="var(--text-primary)" stroke-width="1.5"/>',
+						'starting state',
+					],
+				]
+					.map(
+						([shape, label]) =>
+							`<span><svg width="16" height="16">${shape}</svg>${label}</span>`
+					)
+					.join('')
+				return key
+			}
+
+			function showTip(event, n) {
+				const steps = (shown.outgoing.get(n) ?? []).map(
+					(e) =>
+						`${data.actions[e[2]]} → ${fields(e[1])
+							.map(([, v]) => v)
+							.join(', ')}`
+				)
+				const facts = [
+					statusOf(n),
+					...(data.legal && !data.legal[n] ? ['refused by the database'] : []),
+					...brokenNames(n).map((name) => `breaks ${name}`),
+				]
+				$('tip').innerHTML =
+					`<b>${fields(n)
+						.map(([k, v]) => `${html(k)}=${html(v)}`)
+						.join(', ')}</b>` +
+					facts.map(html).join(' · ') +
+					(steps.length ? `<br>${steps.map(html).join('<br>')}` : '')
+				$('tip').style.display = 'block'
+				moveTip(event)
+			}
+
+			function moveTip(event) {
+				$('tip').style.left =
+					`${Math.min(event.clientX + 14, innerWidth - 330)}px`
+				$('tip').style.top = `${event.clientY + 14}px`
+			}
+
+			function drawTable() {
+				const table = document.createElement('table')
+				table.innerHTML =
+					`<thead><tr>${data.dims.map((d) => `<th>${html(d.name)}</th>`).join('')}<th>${html(view.model)}</th><th>database</th><th>breaks</th></tr></thead>` +
+					'<tbody>' +
+					Array.from({ length: data.total }, (_, n) => {
+						const legal = !data.legal || data.legal[n] ? 'allows' : 'refuses'
+						return `<tr>${fields(n)
+							.map(([, v]) => `<td>${html(v)}</td>`)
+							.join(
+								''
+							)}<td>${statusOf(n)}</td><td>${legal}</td><td>${html(brokenNames(n).join(', '))}</td></tr>`
+					}).join('') +
+					'</tbody>'
+				drawn = { edges: [], states: [] }
+				$('plot').replaceChildren(table)
+			}
+
+			$('as-table').onclick = () => {
+				view.table = !view.table
+				$('as-table').setAttribute('aria-pressed', view.table)
+				draw()
+			}
+			const features = await (await fetch('/graphs')).json()
+			$('features').replaceChildren(
+				...features.map((f) => button(f, false, () => load(f)))
+			)
+			await load(features[0])
+		</script>
+	</body>
+</html>

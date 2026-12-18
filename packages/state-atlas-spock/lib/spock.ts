@@ -47,9 +47,8 @@ function dlxBinary() {
 
 export type CheckResult = {
 	model: string
-	outcome: { kind: string; name?: string; message?: string }
+	outcome: { kind: string; name?: string }
 	distinct: number
-	depth: number
 	expected: string
 	passed: boolean
 }
@@ -80,6 +79,9 @@ export const typesOf = (spec: string, model: string) =>
 	execFileSync(spockBin(), ['x', 'types', spec, '--model', model], {
 		encoding: 'utf8',
 	})
+
+export const formatted = (spec: string) =>
+	spawnSync(spockBin(), ['fmt', '--check', spec]).status === 0
 
 export function testSpec(spec: string, extraArgs: Array<string>) {
 	const run = spawnSync(spockBin(), ['test', spec, ...extraArgs], {

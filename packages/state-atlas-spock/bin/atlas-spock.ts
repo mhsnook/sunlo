@@ -1,16 +1,11 @@
 #!/usr/bin/env node
-// atlas-spock check [feature]   model-check every model, then lint the spec
-// atlas-spock graph [feature]   read every model's graph and which layer blocks what
-// atlas-spock cross [feature]   compare the graphs with the Quint atlas's
-// atlas-spock drive [feature]   run the spec's test blocks against real code
-// atlas-spock run [feature]     check, then cross (which writes the graph too)
-
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { cross } from '../lib/cross.ts'
 import { graph } from '../lib/graph.ts'
-import { checkModels, lintModels, testSpec } from '../lib/spock.ts'
+import { serve } from '../lib/serve.ts'
+import { checkModels, formatted, lintModels, testSpec } from '../lib/spock.ts'
 
 const [command = 'help', ...rest] = process.argv.slice(2)
 const flags = new Map(
@@ -35,6 +30,8 @@ async function features() {
 	const names = (await readdir(dir, { withFileTypes: true }))
 		.filter((e) => e.isDirectory() && existsSync(specOf(e.name)))
 		.map((e) => e.name)
+	if (!names.length)
+		throw new Error(`no feature in ${dir}: a feature is <name>/<name>.spock`)
 	if (only && !names.includes(only))
 		throw new Error(
 			`no feature "${only}" in ${dir} (found: ${names.join(', ')})`
@@ -65,13 +62,19 @@ const steps: Record<string, (name: string) => Promise<boolean>> = {
 				console.log(
 					`lint  ${name} ${r.model} ${lint.code ?? ''}: ${lint.message ?? JSON.stringify(lint)}`
 				)
-		return results.every((r) => r.passed)
+		const tidy = formatted(specOf(name))
+		if (!tidy) console.log(`fmt   ${name}: run \`spock fmt ${specOf(name)}\``)
+		return tidy && results.every((r) => r.passed)
 	},
 	graph: async (name) => {
 		const result = await graphAndSave(name)
 		for (const [model, g] of Object.entries(result.models))
 			console.log(
-				`${name} ${model.padEnd(24)} ${String(g.reached).padStart(6)} states reached, ${g.edges.length / 3} edges`
+				`${name} ${model.padEnd(24)} ${String(g.reached.length).padStart(6)} states reached, ${g.edges.length / 3} edges`
+			)
+		if (result.missingLayers.length)
+			console.log(
+				`${name}: no layer comparison, because the spec has no model ${result.missingLayers.join(', ')}`
 			)
 		for (const [action, counts] of Object.entries(result.blocks ?? {})) {
 			const held = Object.entries(counts).filter(([, n]) => n > 0)
@@ -89,7 +92,9 @@ const steps: Record<string, (name: string) => Promise<boolean>> = {
 		)
 		for (const d of differences) console.log(`DIFF  ${name} ${d}`)
 		if (!differences.length)
-			console.log(`same  ${name}: all 7 graphs match the Quint atlas`)
+			console.log(
+				`same  ${name}: starts, states, edges, invariants and db_ok match the Quint atlas`
+			)
 		return !differences.length
 	},
 	drive: async (name) => {
@@ -100,16 +105,23 @@ const steps: Record<string, (name: string) => Promise<boolean>> = {
 	},
 }
 
-if (command === 'run' || command in steps) {
+if (command === 'view') await serve(out, Number(flags.get('port') ?? 4174))
+else if (command === 'run' || command in steps) {
+	const names = await features()
 	await mkdir(out, { recursive: true })
 	const order = command === 'run' ? ['check', 'cross'] : [command]
 	let failed = false
-	for (const name of await features())
+	for (const name of names)
 		for (const step of order) if (!(await steps[step](name))) failed = true
 	process.exit(failed ? 1 : 0)
 } else {
-	console.log(
-		'usage: atlas-spock <check|graph|cross|drive|run> [feature] [--dir=atlas-spock] [--atlas=atlas]'
-	)
+	console.log(`usage: atlas-spock <command> [feature] [--dir=atlas-spock] [--atlas=atlas] [--port=4174]
+
+  check   model-check every model, lint the spec, check its format
+  graph   read every model's graph and which layer blocks each action
+  cross   graph, then compare with the Quint atlas
+  drive   run the spec's test blocks against real code
+  run     check, then cross
+  view    open the viewer on the graphs`)
 	process.exit(command === 'help' ? 0 : 1)
 }
