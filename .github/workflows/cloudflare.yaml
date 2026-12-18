@@ -123,7 +123,7 @@ jobs:
         shell: bash
         run: |
           ./scripts/cf-preview.sh "$HEAD_REF" | tee "$RUNNER_TEMP/upload.log"
-          url=$(grep -oE 'https://[a-z0-9-]+-sunlo\.[a-z0-9-]+\.workers\.dev' "$RUNNER_TEMP/upload.log" | tail -1 || true)
+          url=$(sed -n 's/^Preview URL: //p' "$RUNNER_TEMP/upload.log" | tail -1)
           if [ -z "$url" ]; then
             echo "::error::wrangler printed no preview URL."
             exit 1
