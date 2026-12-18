@@ -78,7 +78,12 @@ export default [
 		},
 	},
 	{
-		files: ['packages/state-atlas/**/*.ts', 'atlas/**/*.ts'],
+		files: [
+			'packages/state-atlas/**/*.ts',
+			'atlas/**/*.ts',
+			'packages/state-atlas-spock/**/*.ts',
+			'atlas-spock/**/*.ts',
+		],
 		languageOptions: {
 			ecmaVersion: 2023,
 			sourceType: 'module',
