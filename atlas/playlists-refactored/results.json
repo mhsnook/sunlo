@@ -1,0 +1,104 @@
+{
+	"feature": "playlists-refactored",
+	"title": "Playlists, refactored: open to others' phrases, closed when removed, links and upvotes deleted",
+	"model": "b0850c0431f0693a45d62d1a2146e73101201465",
+	"states": {
+		"total": 144,
+		"ok": 34,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 16,
+		"nopath": 24,
+		"db": 46,
+		"breach": 24
+	},
+	"invariants": [
+		{
+			"name": "CountIsRight",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 24
+		},
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		}
+	],
+	"database": {
+		"attempts": 758,
+		"matchSpec": 666,
+		"unnamedActions": 6,
+		"columnWrites": 30,
+		"probes": 6,
+		"races": 2
+	},
+	"findings": [
+		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: LinkA, UpvoteA, UpvoteB, LinkB"
+		},
+		{
+			"kind": "disagreement",
+			"title": "The database forbids what the spec allows: UnlinkA"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "ErasePlaylistA: A playlist is only ever flagged as removed, never erased."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "FlagLinkA: Nobody marks a link removed: removing one deletes it."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "FlagUpvoteB: Nobody updates an upvote: taking one back deletes it."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase_playlist: created_at on insert/update, upvote_count on insert/update, updated_at on insert, lang on update, the whole row on delete"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "playlist_phrase_link: created_at on insert/update, deleted on insert/update, id on update, phrase_id on update, playlist_id on update"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "phrase_playlist_upvote: created_at on insert, deleted on insert/update"
+		},
+		{
+			"kind": "probe",
+			"title": "Add the same phrase twice"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a phrase link onto someone else's playlist"
+		},
+		{
+			"kind": "probe",
+			"title": "Change a playlist's language"
+		},
+		{
+			"kind": "probe",
+			"title": "Rewrite id or created_at"
+		},
+		{
+			"kind": "probe",
+			"title": "Stamp a new row in the future"
+		},
+		{
+			"kind": "probe",
+			"title": "Put an archived phrase on a playlist"
+		}
+	],
+	"held": [
+		"Only its owner can remove a playlist.",
+		"Nobody can vote in another person's name.",
+		"Nobody can change another person's vote.",
+		"13 undeclared column writes refused or overridden by the server",
+		"Race: Two tabs upvote for the first time at once",
+		"Race: Two tabs un-upvote at once"
+	]
+}

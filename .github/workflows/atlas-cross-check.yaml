@@ -1,0 +1,53 @@
+name: State atlas cross-check
+
+# Runs every spec in atlas/ on TLC as well as on Quint's evaluator, and fails
+# if the two find different state graphs. Only a spec, the engine or the Quint
+# version can make them differ, so the paths below gate the run. Keep the two
+# lists the same.
+
+on:
+  pull_request:
+    paths:
+      - 'atlas/**/*.qnt'
+      - 'atlas/**/meta.json'
+      - 'packages/state-atlas/lib/**'
+      - 'packages/state-atlas/package.json'
+      - '.github/workflows/atlas-cross-check.yaml'
+  push:
+    branches: [main, 'develop/**']
+    paths:
+      - 'atlas/**/*.qnt'
+      - 'atlas/**/meta.json'
+      - 'packages/state-atlas/lib/**'
+      - 'packages/state-atlas/package.json'
+      - '.github/workflows/atlas-cross-check.yaml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cross-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - run: pnpm install --frozen-lockfile
+
+      # About 190 MB, fetched from GitHub on a miss. apalache.ts pins the
+      # version and its hash.
+      - uses: actions/cache@v4
+        with:
+          path: packages/state-atlas/node_modules/.cache/apalache
+          key: apalache-${{ hashFiles('packages/state-atlas/lib/apalache.ts') }}
+
+      - run: pnpm atlas check --cross-check

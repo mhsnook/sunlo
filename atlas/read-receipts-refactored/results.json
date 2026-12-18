@@ -1,0 +1,66 @@
+{
+	"feature": "read-receipts-refactored",
+	"title": "Sunlo read receipts, refactored: no receipt between people who are not friends",
+	"model": "d0a54427fb9ea9a1e51bfb2a3fe4019b8b695927",
+	"states": {
+		"total": 27,
+		"ok": 27,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 0,
+		"db": 0,
+		"breach": 0
+	},
+	"invariants": [],
+	"database": {
+		"attempts": 99,
+		"matchSpec": 93,
+		"unnamedActions": 10,
+		"columnWrites": 26,
+		"probes": 2,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: ReadB"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "UnreadMessageB: A recipient can only mark a message read (§10)."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "UnreadNoticeB: A notification update can only mark it read (§10)."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "chat_message: created_at on insert/update, read_at on insert, id on update, sender_uid on update, message_type on update, phrase_id on update, related_message_id on update, lang on update, request_id on update, playlist_id on update"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "notification: id on update, type on update, actor_uid on update, request_id on update, comment_id on update, phrase_id on update, created_at on update"
+		},
+		{
+			"kind": "probe",
+			"title": "Rewrite the content of a received message"
+		},
+		{
+			"kind": "probe",
+			"title": "Backdate a read receipt"
+		}
+	],
+	"held": [
+		"Only the recipient marks a message read.",
+		"Nobody sends a message in another person's name.",
+		"Guests cannot add public content.",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"Nobody marks another person's notification read.",
+		"Only security-definer triggers create notifications (§10).",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"8 undeclared column writes refused or overridden by the server"
+	]
+}

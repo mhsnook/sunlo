@@ -59,18 +59,52 @@ scripts/db-native.sh apply supabase/migrations/<new>.sql  # does the new migrati
 scripts/db-native.sh psql -c '\d some_table'            # poke around
 ```
 
-**Use it to validate, not to author the committed artifacts.** It confirms
-migrations apply and seeds load (that's the reliable win). It can also
-`dump` (`base.sql`) and `types` (`supabase.ts`), but those go through
-`pg_dump` / a standalone `postgres-meta` rather than the Docker-only
-`supabase db dump` / `supabase gen types`, so the output is **not**
-byte-identical — keep regenerating the committed `base.sql` and
-`src/types/supabase.ts` locally or in CI with the real Supabase CLI. Known
-limits: `auth.uid()` returns NULL (RLS is effectively off — don't test RLS
-here), and `reset` builds from `base.sql` + applies new migrations on top
-rather than replaying the full history (the plv8 migrations can't run
-natively; CI still replays everything via Docker). Full detail lives in the
-header of `scripts/db-native.sh`.
+It confirms that migrations apply and seeds load. Known limits:
+
+- It connects as `postgres`, a superuser, so RLS does not apply to its own
+  queries. To test a policy, set the JWT claims and switch to the
+  `authenticated` role, as `atlas/README.md` shows in "Reproducing a finding by
+  hand". `auth.uid()` then reads the claim, as it does on Supabase.
+- `reset` builds from `base.sql` and applies new migrations on top, rather
+  than replaying the full history (the plv8 migrations can't run natively; CI
+  still replays everything via Docker).
+
+Full detail lives in the header of `scripts/db-native.sh`.
+
+The `State atlas hammer` CI job also builds its database from `base.sql`. It
+tests a migration's policies only once `base.sql` holds the migration, so a
+pull request that adds a migration without updating `base.sql` passes the
+hammer untested.
+
+### Updating `base.sql` without Docker
+
+`pnpm run schema` needs Docker, so a session without it must still update
+`base.sql` for every object a migration changes. Never write that SQL by hand:
+a hand-written object reads differently from a dump, and the next
+`pnpm run schema` rewrites it, which leaves a confusing diff for whoever runs
+it. Copy each changed object from a native dump instead:
+
+1. `scripts/db-native.sh reset`, then `scripts/db-native.sh apply` your
+   migration.
+2. `scripts/db-native.sh dump /path/to/scratch.sql` (not the default path: the
+   whole dump does not replace `base.sql`).
+3. Delete the `\restrict` and `\unrestrict` lines, which prettier cannot
+   parse. Then format a copy placed under `supabase/` with
+   `npx prettier --write`, so it picks up the repo's SQL settings, and delete
+   the copy afterwards.
+4. Copy only the objects your migration changes into `base.sql`, in place of
+   their old text. Where pg_dump writes `create`, `base.sql` writes
+   `create or replace` or `create table if not exists`.
+5. Keep the table-qualified column names. The Supabase CLI's Postgres writes
+   `"a"."uid"` where the native Postgres 16 writes `"uid"`; compare a view
+   such as `public_profile` in `base.sql` with the dump to see it.
+6. Check that Postgres reads the result the same way: compare
+   `pg_get_viewdef` (or `\d`) for each object after step 1 with the same
+   output after a `reset` from the new `base.sql`.
+
+`scripts/db-native.sh types` has the same limit for `src/types/supabase.ts`:
+its output is not byte-identical to `supabase gen types`, so edit the types by
+hand only for the columns that changed, and say so in the pull request.
 
 ## Schema Patterns
 
@@ -79,7 +113,7 @@ header of `scripts/db-native.sh`.
 - **Timestamps**: Use `created_at timestamp with time zone default now() not null`
 - **`updated_at` on published tables**: a table in `supabase_realtime` that takes updates has `updated_at timestamp with time zone default now() not null` and the `set_updated_at` trigger (`before insert or update ... for each row`). The client orders the rows it receives by `updated_at` (see `docs/mutations.md`), so the column has to change on every write. The trigger stamps `clock_timestamp()` on update and caps an insert's value at the server clock. A trigger that checks which columns changed, like `guard_soft_delete_only`, must ignore `updated_at`. Append-only published tables (`friend_request_action`, `user_review_session`, `user_review_milestone`) need neither.
 - **User data**: Private tables use `uid` field with Row Level Security (RLS)
-- **Soft delete**: users mark rows `deleted` or `archived`, never hard delete (it messes with realtime — see Gotchas).
+- **Soft delete**: users mark rows `deleted` or `archived`, never hard delete (it messes with realtime — see Gotchas). The new state models plan one exception: a row that carries nothing worth keeping is deleted when removed. That covers upvotes, phrase tags, message-tag links, and comment and playlist phrase links (`docs/state-machines.md`, §9), and an un-hearted card with no reviews (§4).
 - **Every row gets an `id`**, join tables included, so client collection keys are uniform. Where a pair must be unique, say so with a partial unique index over the live rows: `unique (a_id, b_id) where deleted = false`.
 - **Tombstones**: if a removed row still holds active comments, blank its text and leave the row in place, public, so the replies keep a parent. `request_comment` is the only one today: `blank_removed_comment` clears `content`, and the UI hides the author. The `uid` column stays, because the UPDATE policy and the upvote joins key on it.
 
@@ -142,5 +176,7 @@ The published soft-delete tables carry no `deleted` clause in their SELECT polic
 **This is an intermediate state, and #793 is the way out.** The four tables holding user-written text — `phrase`, `phrase_translation`, `phrase_request`, `phrase_playlist` — narrow their SELECT policies to hide a removed row's content, so none of them can publish, so **archiving one of them reaches nobody else's device.** A client that already holds the row keeps rendering it until the person reloads the app, and `refetchOnMount: false` in `src/lib/query-client.ts` means navigating does not count as a reload. The rule above is a workaround for that, not a design: it makes you pick between hiding the content and announcing the removal. #793 removes the choice — a trigger moves the content into a sidecar table on archive, so the row that streams is an empty husk, the policy can stay open, and one flag does the whole job.
 
 **A partial unique index only constrains the live rows.** `unique (a_id, b_id) where deleted = false` lets a removed link and its replacement coexist, so anyone can re-add a pair someone else removed. Two _live_ rows for the same pair are still rejected.
+
+**`language.learners` and `language.phrases_to_learn` are kept by triggers.** Inserting, deleting, archiving or restoring a deck, or inserting or deleting a phrase, recounts that one language (`recount_language`). Seeds load with triggers off, so `seed-zzz.sql` recounts every language at the end; a seed file that adds decks or phrases needs nothing more. Users cannot write the counts or call the recount.
 
 **A full reset-and-regenerate is three commands**: `pnpm db-reset && pnpm types && pnpm schema`.

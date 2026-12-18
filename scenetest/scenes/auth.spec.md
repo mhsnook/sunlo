@@ -9,7 +9,7 @@ visitor:
 
 # login with the wrong password shows a friendly error
 
-learner:
+signed-out-learner:
 
 - openTo /login
 - typeInto email-input [self.email]
@@ -22,36 +22,9 @@ learner:
 - up
 - see login-error-invalid-credentials
 
-# learner logs in and sees their decks
-
-learner:
-
-- login
-- see sidebar-profile-settings-link
-- see decks-list-grid
-
-# new user follows the onboarding nudge and completes setup
-
-cleanup: supabase.from('user_profile').update({ username: null, languages_known: [], flags: { 'needs-onboarding': true } }).eq('uid', '[new-user.key]')
-
-new-user:
-
-- login
-- seeToast toast-success
-- see onboarding-nudge
-- click onboarding-nudge-cta
-- up
-- see getting-started-page
-- see profile-creation-form
-- typeInto profile-creation-form username-input 'NewLearnerName'
-- click profile-creation-form submit-button
-- up
-- seeToast toast-success
-- notSee onboarding-nudge
-
 # user signs out and is redirected to home
 
-learner:
+signed-out-learner:
 
 - login
 - openTo /learn
@@ -106,7 +79,7 @@ visitor:
 
 # learner session persists after page reload
 
-learner:
+signed-out-learner:
 
 - login
 - see sidebar-profile-settings-link
@@ -119,14 +92,13 @@ learner:
 
 learner:
 
-- login
 - openTo /
 - see homepage-app-link
 - notSee homepage-login-link
 
 # learner signs out, browses as visitor, logs back in and sees decks
 
-learner:
+signed-out-learner:
 
 - login
 - see decks-list-grid

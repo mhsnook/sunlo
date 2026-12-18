@@ -37,7 +37,7 @@ export function getAvatarHue(seed: string): number {
 }
 
 // Permutation walked over the popularity-ranked language list. The
-// most popular language (display_order 1) gets stop 6 (sky blue), the
+// most popular language (most learners × phrases) gets stop 6 (sky blue), the
 // next stop 0 (red), and so on. Adjacent ranks land far apart
 // on the wheel, so the dashboard reads as colourful regardless of
 // which languages a learner picks.
@@ -51,9 +51,11 @@ let cachedRankingSize = -1
 function getPopularityRanking(): Map<string, number> {
 	const arr = languagesCollection.toArray
 	if (arr.length === cachedRankingSize) return cachedRanking
-	const sorted = arr
-		.filter((l) => l.display_order != null)
-		.toSorted((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0))
+	const sorted = arr.toSorted(
+		(a, b) =>
+			b.learners * b.phrases_to_learn - a.learners * a.phrases_to_learn ||
+			a.name.localeCompare(b.name)
+	)
 	cachedRanking = new Map(sorted.map((l, i) => [l.lang, i]))
 	cachedRankingSize = arr.length
 	return cachedRanking

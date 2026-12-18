@@ -42,7 +42,7 @@ Flue's agent router has no auth of its own. `requireOwnConversation` (`coach-acc
 
 A new Flue agent also needs an entry in `wrangler.jsonc` `migrations`, which are append-only once deployed.
 
-`VITE_PHOTO_EXTRACT_USE_MOCK=true` makes the app return canned results without calling the worker. `VITE_COACH_USE_MOCK=true` runs the coach agent on the scripted model in `.flue/coach/mock.ts`. `pnpm dev:local` and `pnpm build:test` set both.
+`VITE_PHOTO_EXTRACT_USE_MOCK=true` makes the app return canned results without calling the worker. `VITE_COACH_USE_MOCK=true` runs the coach agent on the scripted model in `.flue/coach/mock.ts`. `pnpm dev:local`, `pnpm build:test` and `pnpm build:scenes` set both.
 
 ## Local development
 

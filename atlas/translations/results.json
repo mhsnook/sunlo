@@ -1,6 +1,7 @@
 {
 	"feature": "translations",
 	"title": "Sunlo translations: one phrase, A's and B's translations of it, and their archived flags",
+	"model": "862d963510dc55a5944f3a4fed06afe5298bbe17",
 	"states": {
 		"total": 36,
 		"ok": 24,

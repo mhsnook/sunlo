@@ -99,6 +99,9 @@ natural wrapper element to label.
 | `view-friends-feed-link`             | data-testid | Friends feed        | Link to the full friends feed for the focus deck                         |
 | `deck-switcher-button`               | data-testid | Sidebar             | Button to open deck switcher                                             |
 | `new-deck-menu-item`                 | data-testid | Deck switcher       | "New deck" option                                                        |
+| `language-browser-button`            | data-testid | Sidebar             | Signed-out button that opens the language browser                        |
+| `language-browser-menu`              | data-testid | Language browser    | Language list; items keyed by lang (`language-browser-menu hin`)         |
+| `learner-count`                      | data-testid | Language browser    | Learner count badge; data-key holds the count                            |
 | `add-deck-form`                      | data-testid | Add deck page       | Form container                                                           |
 | `language-selector-button`           | data-testid | Add deck form       | Button to open language selector                                         |
 | `language-search-input`              | data-testid | Language selector   | Search input for languages                                               |
@@ -297,6 +300,7 @@ natural wrapper element to label.
 | `add-reply-inline`              | data-name   | Comment subthread    | Inline prompt to open the reply dialog (select via `comment-item {id} add-reply-inline`)           |
 | `comment-context-menu-trigger`  | data-testid | Comment              | Context menu button                                                                                |
 | `copy-link-menu-item`           | data-testid | Context menu         | Copy link option                                                                                   |
+| `send-to-friend-button`         | data-testid | Request page         | Opens the share-with-friends picker for this request                                               |
 
 ## Playlists
 
@@ -375,6 +379,23 @@ button first to open it.
 | `confirm-decline-friend-request-button` | data-testid | Decline dialog      | Declines the invite       |
 | `friends-status-button`                 | data-testid | Friends             | Opens the unfriend dialog |
 | `unfriend-button`                       | data-testid | Unfriend dialog     | Ends the friendship       |
+
+A row of the friend search overlay (`components/profile-with-relationship.tsx`)
+shows the same status with icon buttons. It reuses `add-friend-button`,
+`requested-status-button` and `cancel-friend-request-button`, so scope them by
+the row: `friend-search-results {uid} add-friend-button`.
+
+## Friend search
+
+The overlay that the navbar search button, or `?search=true`, opens on a
+`/friends` route (`components/friend-search-overlay.tsx`).
+
+| Selector                      | Attribute   | Component/Location | Description                                  |
+| ----------------------------- | ----------- | ------------------ | -------------------------------------------- |
+| `friend-search-overlay`       | data-testid | Search dialog      | The dialog container                         |
+| `friend-search-input`         | data-testid | Search dialog      | Username search input                        |
+| `friend-search-results`       | data-testid | Search dialog      | Result list, shown once a query is typed     |
+| `friend-search-results {uid}` | data-key    | Result list        | One profile row with its relationship button |
 
 ## Share-with-friends picker
 
@@ -545,12 +566,40 @@ LanguagesKnownField (used on /profile and /getting-started).
 | `onboarding-nudge-dismiss` | data-testid | `components/navs/onboarding-nudge.tsx`          | Dismisses the nudge, clearing the `needs-onboarding` flag     |
 | `update-profile-form`      | data-testid | `routes/_user/profile/-update-profile-form.tsx` | Form on /profile (scope `username-input` / `submit-button`)   |
 
+## Profile picture (`/profile`)
+
+| Selector              | Attribute   | Component/Location                              | Description                                              |
+| --------------------- | ----------- | ----------------------------------------------- | -------------------------------------------------------- |
+| `profile-avatar`      | data-testid | `routes/_user/profile/-avatar-section.tsx`      | The saved picture in the page header; absent without one |
+| `avatar-upload-input` | data-testid | `routes/_user/profile/-avatar-editor-field.tsx` | File input of the edit-profile form; set its files       |
+
+## Login credentials (`/profile`)
+
+| Selector               | Attribute   | Component/Location                         | Description                                                      |
+| ---------------------- | ----------- | ------------------------------------------ | ---------------------------------------------------------------- |
+| `change-email-link`    | data-testid | `routes/_user/profile/-user-auth-card.tsx` | Link to /profile/change-email                                    |
+| `change-password-link` | data-testid | same                                       | Link to /profile/change-password (holds a `password-reset-form`) |
+| `change-email-form`    | data-testid | `routes/_user/profile/change-email.tsx`    | New-address form (scope `email-input` / `submit-button`)         |
+| `change-email-pending` | data-testid | same                                       | Names the new address, once the confirmation link is sent        |
+
 ## Chat previews
 
 | Selector                            | Attribute   | Component/Location                          | Description                                   |
 | ----------------------------------- | ----------- | ------------------------------------------- | --------------------------------------------- |
 | `chat-request-preview`              | data-testid | `routes/_user/friends/-request-preview.tsx` | Link wrapping a shared request bubble in chat |
 | `chat-request-preview {request_id}` | data-key    | same                                        | Individual preview keyed by request id        |
+| `chat-card-preview`                 | data-testid | `routes/_user/friends/-card-preview.tsx`    | Link wrapping a recommended phrase in chat    |
+| `chat-card-preview {phrase_id}`     | data-key    | same                                        | Individual preview keyed by phrase id         |
+
+## Chat recommend dialog
+
+Opened by `chat-share-trigger` (`routes/_user/friends/chats.$friendUid.recommend.tsx`).
+
+| Selector                      | Attribute   | Component/Location | Description                                       |
+| ----------------------------- | ----------- | ------------------ | ------------------------------------------------- |
+| `chat-recommend-overlay`      | data-testid | Recommend dialog   | The dialog container                              |
+| `chat-recommend-search-input` | data-testid | Recommend dialog   | Search input for phrases, playlists and requests  |
+| `send-{type}-{id}`            | data-testid | Result list        | Sends that result (`send-phrase-{id}` for a card) |
 
 ## Inline phrase creator (comment dialog, chat recommend)
 
@@ -566,49 +615,6 @@ LanguagesKnownField (used on /profile and /getting-started).
 | `badge-count-reviews-7d`   | data-testid | `components/stats-badges.tsx` | Shown when deck has reviews in the last 7 days             |
 | `badge-no-reviews-7d`      | data-testid | `components/stats-badges.tsx` | Shown when deck has zero reviews this week                 |
 | `badge-most-recent-review` | data-testid | `components/stats-badges.tsx` | Shown only when `most_recent_review_at` is non-null (#156) |
-
-## Chat Prototype (`/chat`)
-
-Prototype-only feature in `src/features/chat/`. Public route, no auth.
-
-| Selector                        | Attribute   | Component/Location                                | Description                                            |
-| ------------------------------- | ----------- | ------------------------------------------------- | ------------------------------------------------------ |
-| `chats-index-page`              | data-testid | `routes/chats.lazy.tsx`                           | /chats index page (language picker)                    |
-| `chats-language-list`           | data-testid | Index page                                        | Grid of top-N language tiles + search tile             |
-| `chats-language-list {lang}`    | data-key    | Index page                                        | Language tile (e.g. `chats-language-list spa`)         |
-| `chats-language-link`           | data-testid | Index page                                        | Tile that routes to /chats/$lang                       |
-| `chats-search-trigger`          | data-testid | Index page                                        | Tile that opens the language search dialog             |
-| `chats-search-input`            | data-testid | Search dialog                                     | Filter input inside the dialog                         |
-| `chats-search-results`          | data-testid | Search dialog                                     | List of all languages, filtered as you type            |
-| `chats-search-result`           | data-testid | Search dialog                                     | Filtered row (use with `data-key={lang}`)              |
-| `chat-page`                     | data-testid | `features/chat/components/chat-page.tsx`          | Chat page container (per-language at /chats/$lang)     |
-| `chat-back-link`                | data-testid | Chat page                                         | Link back to the index                                 |
-| `chat-conversation`             | data-testid | Chat page                                         | Scrollable list of turns                               |
-| `chat-empty-state`              | data-testid | Chat page                                         | Empty placeholder before any turns                     |
-| `chat-turn`                     | data-testid | `features/chat/components/chat-message.tsx`       | One user query + assistant response                    |
-| `chat-user-message`             | data-testid | Chat turn                                         | The bubble showing the user's query                    |
-| `chat-assistant-message`        | data-testid | Chat turn                                         | The container for the assistant's response             |
-| `chat-pending`                  | data-testid | Chat turn                                         | "Thinking…" indicator while results load               |
-| `chat-empty-results`            | data-testid | Chat turn                                         | Shown when results array is empty                      |
-| `chat-result-list`              | data-testid | Chat turn                                         | Container for result cards                             |
-| `chat-phrase-result`            | data-testid | `features/chat/components/phrase-result-card.tsx` | One result card                                        |
-| `chat-phrase-result {phraseId}` | data-key    | Result card                                       | Item key on each card                                  |
-| `chat-toggle-cart-button`       | data-testid | Result card                                       | Toggle: add/remove phrase from cart + selection        |
-| `chat-cart-button`              | data-testid | `features/chat/components/cart-button.tsx`        | Top-right shopping-cart icon (popover trigger)         |
-| `chat-cart-badge`               | data-testid | Cart button                                       | Count badge on the cart icon                           |
-| `chat-cart-popover`             | data-testid | Cart button                                       | Popover surface with cart contents                     |
-| `chat-cart-empty`               | data-testid | Cart popover                                      | Empty-state message inside the cart popover            |
-| `chat-cart-item`                | data-testid | Cart popover                                      | Individual cart row                                    |
-| `chat-cart-remove-button`       | data-testid | Cart popover                                      | Per-row remove button (also clears from selection)     |
-| `chat-cart-clear-button`        | data-testid | Cart popover                                      | Button to clear the entire cart                        |
-| `chat-selection-bar`            | data-testid | `features/chat/components/selection-bar.tsx`      | Bar above input showing items selected for next pivot  |
-| `chat-selection-chip`           | data-testid | Selection bar                                     | Selected-phrase chip (use with `data-key={phraseId}`)  |
-| `chat-selection-remove-button`  | data-testid | Selection chip                                    | Remove a single phrase from selection (cart untouched) |
-| `chat-selection-clear-button`   | data-testid | Selection bar                                     | Clear entire selection (cart untouched)                |
-| `chat-pivot-button`             | data-testid | Selection bar                                     | "More like these" — pivot using current selection      |
-| `chat-input-form`               | data-testid | `features/chat/components/chat-input.tsx`         | Submit form wrapping the input + send                  |
-| `chat-input`                    | data-testid | Chat input                                        | Text input for the user's query                        |
-| `chat-send-button`              | data-testid | Chat input                                        | Submit button                                          |
 
 ## Coach (`/coach`)
 

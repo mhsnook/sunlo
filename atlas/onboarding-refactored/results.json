@@ -1,0 +1,66 @@
+{
+	"feature": "onboarding-refactored",
+	"title": "Profile onboarding, refactored: the flag is a nudge in its own column, the profile row is the server's",
+	"model": "daaca5a90e042b708c4207f95b65139afb7c8e55",
+	"states": {
+		"total": 6,
+		"ok": 3,
+		"bad": 0,
+		"untested": 1,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 0,
+		"db": 0,
+		"breach": 2
+	},
+	"invariants": [
+		{
+			"name": "ProfileStays",
+			"holds": true,
+			"reliesOn": "no action being able to break it",
+			"brokenOnDatabase": 2
+		}
+	],
+	"database": {
+		"attempts": 18,
+		"matchSpec": 18,
+		"unnamedActions": 3,
+		"columnWrites": 3,
+		"probes": 3,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "app-only wall",
+			"title": "DismissA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseProfileA: A person reads and updates their own profile row and never deletes it: the delete cascades to other people’s rows."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RecreateProfileA: A person never inserts a profile row: handle_new_user is the only creator. A guest who deleted the row could otherwise insert it again with a username and a photo, past guard_anonymous_profile."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_profile: created_at on update, the whole row on delete"
+		},
+		{
+			"kind": "probe",
+			"title": "A deletes their own profile, and what goes with it"
+		},
+		{
+			"kind": "probe",
+			"title": "Change when a profile was created"
+		},
+		{
+			"kind": "probe",
+			"title": "A profile updated in the future"
+		}
+	],
+	"held": [
+		"Nobody changes another person's profile.",
+		"1 undeclared column write refused or overridden by the server"
+	]
+}

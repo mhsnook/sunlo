@@ -2,7 +2,6 @@
 
 learner:
 
-- login
 - openTo /friends/chats
 - see chats-page
 - up
@@ -14,7 +13,6 @@ learner:
 
 learner:
 
-- login
 - openTo /friends/chats
 - see chats-page
 - up
@@ -27,7 +25,6 @@ learner:
 
 learner:
 
-- login
 - openTo /friends/chats
 - see chats-page
 - up
@@ -41,7 +38,6 @@ learner:
 
 learner:
 
-- login
 - openTo /friends/chats?search=true
 - see friend-search-overlay
 - see friend-search-input
@@ -50,7 +46,6 @@ learner:
 
 learner:
 
-- login
 - openTo /friends
 - see friends-home-page
 - see friends-feed-section

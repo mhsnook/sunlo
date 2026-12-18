@@ -42,11 +42,23 @@ export function writeRealtimeRow<
 	T extends object,
 	TKey extends string | number,
 >(collection: SyncedCollection<T, TKey>, row: T): void {
+	void applyRealtimeRow(collection, row)
+}
+
+/**
+ * `writeRealtimeRow` for a caller that reads the collection after the write.
+ * It resolves once the row is in the synced layer, or at once when the row is
+ * skipped, and it never rejects.
+ */
+export function applyRealtimeRow<
+	T extends object,
+	TKey extends string | number,
+>(collection: SyncedCollection<T, TKey>, row: T): Promise<void> {
 	// A raw write would start the fetch of a collection this route never
 	// loaded; that fetch reads the committed row anyway.
-	if (!collection.isReady()) return
-	if (isStale(collection, row)) return
-	collection.utils.writeUpsert(row).catch((error: unknown) => {
+	if (!collection.isReady()) return Promise.resolve()
+	if (isStale(collection, row)) return Promise.resolve()
+	return collection.utils.writeUpsert(row).catch((error: unknown) => {
 		console.error('Could not apply a realtime row', error)
 	})
 }

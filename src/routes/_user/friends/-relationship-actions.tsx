@@ -16,6 +16,7 @@ export function RelationshipActions({ uid_for }: { uid_for: uuid }) {
 	) : state.status === 'unconnected' ? (
 		<Button
 			data-testid="add-friend-button"
+			disabled={action.isPending}
 			onClick={() => action.act('invite')}
 		>
 			Add friend <ThumbsUp />
@@ -27,6 +28,7 @@ export function RelationshipActions({ uid_for }: { uid_for: uuid }) {
 		>
 			<Button
 				data-testid="friends-status-button"
+				disabled={action.isPending}
 				variant="soft"
 				className="hover:bg-destructive/30"
 			>
@@ -46,6 +48,7 @@ export function RelationshipActions({ uid_for }: { uid_for: uuid }) {
 		<div className="flex flex-row items-center justify-center gap-2">
 			<Button
 				data-testid="accept-friend-request-button"
+				disabled={action.isPending}
 				onClick={() => action.act('accept')}
 			>
 				Confirm friends <ThumbsUp />
@@ -54,7 +57,11 @@ export function RelationshipActions({ uid_for }: { uid_for: uuid }) {
 				title="Decline this friend request?"
 				description="You can still invite them to be friends later."
 			>
-				<Button data-testid="decline-friend-request-button" variant="neutral">
+				<Button
+					data-testid="decline-friend-request-button"
+					variant="neutral"
+					disabled={action.isPending}
+				>
 					<X />
 				</Button>
 				<Button
@@ -73,6 +80,7 @@ export function RelationshipActions({ uid_for }: { uid_for: uuid }) {
 		>
 			<Button
 				data-testid="requested-status-button"
+				disabled={action.isPending}
 				variant="soft"
 				className="hover:bg-destructive/30"
 			>

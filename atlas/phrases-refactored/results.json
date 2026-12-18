@@ -1,0 +1,49 @@
+{
+	"feature": "phrases-refactored",
+	"title": "Sunlo phrases, refactored: only drafts confirm, guests may declare, admins can undraft",
+	"model": "09a10781546862f0a75648d26b379578961097ff",
+	"states": {
+		"total": 48,
+		"ok": 40,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 0,
+		"db": 8,
+		"breach": 0
+	},
+	"invariants": [],
+	"database": {
+		"attempts": 416,
+		"matchSpec": 416,
+		"unnamedActions": 8,
+		"columnWrites": 17,
+		"probes": 2,
+		"races": 2
+	},
+	"findings": [
+		{
+			"kind": "undeclared write",
+			"title": "phrase: created_at on insert/update, updated_at on insert, id on update, only_reverse on update"
+		},
+		{
+			"kind": "probe",
+			"title": "Confirm a phrase that is not a draft"
+		}
+	],
+	"held": [
+		"A draft is confirmed only through confirm_draft_phrase, which checks fluency.",
+		"A draft is confirmed only through confirm_draft_phrase, which checks fluency.",
+		"Only an admin archives a phrase.",
+		"Only an admin archives a phrase.",
+		"Only an admin restores an archived phrase.",
+		"A phrase is archived, never erased.",
+		"A phrase is archived, never erased.",
+		"Nobody adds a phrase in another person's name.",
+		"12 undeclared column writes refused or overridden by the server",
+		"Declare fluency as a guest, sign up, then confirm",
+		"Race: The admin archives while B confirms",
+		"Race: B confirms while the admin archives"
+	]
+}

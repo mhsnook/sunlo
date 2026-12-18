@@ -168,6 +168,7 @@ function LanguageBrowser({ lang }: { lang?: string }) {
 					<DropdownMenuTrigger
 						render={
 							<SidebarMenuButton
+								data-testid="language-browser-button"
 								size="lg"
 								className="data-[popup-open]:bg-sidebar-accent data-[popup-open]:text-sidebar-accent-foreground rounded-xl shadow"
 							/>
@@ -184,6 +185,7 @@ function LanguageBrowser({ lang }: { lang?: string }) {
 						<ChevronsUpDown className="ms-auto" />
 					</DropdownMenuTrigger>
 					<DropdownMenuContent
+						data-testid="language-browser-menu"
 						className="max-h-[60vh] w-(--anchor-width) min-w-56 overflow-y-auto rounded-lg"
 						align="start"
 						side={isMobile ? 'bottom' : 'right'}
@@ -195,6 +197,7 @@ function LanguageBrowser({ lang }: { lang?: string }) {
 						{topLanguages.map((langItem) => (
 							<DropdownMenuItem
 								key={langItem.lang}
+								data-key={langItem.lang}
 								className="cursor-pointer justify-between gap-2 p-2"
 								render={
 									<Link
@@ -205,9 +208,14 @@ function LanguageBrowser({ lang }: { lang?: string }) {
 								}
 							>
 								{langItem.name}
-								<Badge variant="outline" className="gap-1">
+								<Badge
+									variant="outline"
+									className="gap-1"
+									data-testid="learner-count"
+									data-key={langItem.learners}
+								>
 									<Users className="size-3" />
-									{langItem.learners?.toLocaleString() ?? 0}
+									{langItem.learners.toLocaleString()}
 								</Badge>
 							</DropdownMenuItem>
 						))}
@@ -220,6 +228,7 @@ function LanguageBrowser({ lang }: { lang?: string }) {
 								{otherLanguages.map((langItem) => (
 									<DropdownMenuItem
 										key={langItem.lang}
+										data-key={langItem.lang}
 										className="cursor-pointer justify-between gap-2 p-2"
 										render={
 											<Link
@@ -230,9 +239,14 @@ function LanguageBrowser({ lang }: { lang?: string }) {
 										}
 									>
 										{langItem.name}
-										<Badge variant="outline" className="gap-1">
+										<Badge
+											variant="outline"
+											className="gap-1"
+											data-testid="learner-count"
+											data-key={langItem.learners}
+										>
 											<Users className="size-3" />
-											{langItem.learners?.toLocaleString() ?? 0}
+											{langItem.learners.toLocaleString()}
 										</Badge>
 									</DropdownMenuItem>
 								))}

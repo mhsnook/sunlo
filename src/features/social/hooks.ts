@@ -10,7 +10,10 @@ import {
 	type ChatMessageType,
 	type FriendRequestResponseType,
 } from './schemas'
-import { writeRealtimeRow } from '@/lib/collections/synced-row'
+import {
+	applyRealtimeRow,
+	writeRealtimeRow,
+} from '@/lib/collections/synced-row'
 import supabase from '@/lib/supabase-client'
 import { useUserId } from '@/lib/use-auth'
 import { and, eq, isNull, useLiveQuery } from '@tanstack/react-db'
@@ -107,8 +110,15 @@ const stampAfter = (iso: string | undefined): string =>
 	new Date(Math.max(Date.now(), iso ? Date.parse(iso) + 1 : 0)).toISOString()
 
 /**
- * Record one friend request action. It shows at once: the server stores every
- * action, so there is nothing to wait for (see `sendFriendRequestAction`).
+ * Pairs with an action on its way to the server. While one is in flight the
+ * pair takes no other, so a quick second click cannot act on a state the
+ * server has not stored yet.
+ */
+const pairsInFlight = new Set<string>()
+
+/**
+ * Record one friend request action. It shows at once, and the pair takes no
+ * other action until the server stores this one (`isPending`).
  */
 export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 	const uid_by = useUserId()
@@ -136,6 +146,9 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 			return
 		}
 		const [uid_less, uid_more] = [uid_by, uid_for].toSorted()
+		const pairKey = `${uid_less}--${uid_more}`
+		if (pairsInFlight.has(pairKey)) return
+		pairsInFlight.add(pairKey)
 		setState({ uid_for, isPending: true, lastAction: action_type, error: null })
 		const tx = sendFriendRequestAction({
 			id: crypto.randomUUID(),
@@ -149,6 +162,8 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 			uid_for,
 			action_type,
 		})
+		const release = () => pairsInFlight.delete(pairKey)
+		tx.when('settled').then(release, release)
 		tx.when('settled').then(
 			() => {
 				setState((prev) =>
@@ -158,7 +173,7 @@ export const useFriendRequestAction = (uid_for: uuid): FriendRequestAction => {
 				)
 				// A "yes" makes friends only if the other person's "yes" still
 				// counts; if they withdrew it meanwhile, this one asks them instead.
-				const status = friendSummaries.get(`${uid_less}--${uid_more}`)?.status
+				const status = friendSummaries.get(pairKey)?.status
 				const outcome =
 					ANSWER_OF[action_type] === 'no'
 						? action_type
@@ -510,9 +525,22 @@ export const useSocialRealtime = () => {
 					// echoes back here too, and `useFriendRequestAction` has
 					// already toasted it — telling you twice is what the
 					// `learner3 accepts a friend request` scene caught.
-					if (row.action_type === 'accept' && row.uid_for === userId)
-						toastSuccess('Friend request accepted')
-					writeRealtimeRow(friendRequestActionsCollection, row)
+					// Their "yes" is news only if it made you friends: one that
+					// lands after you withdrew yours leaves them asking instead.
+					void applyRealtimeRow(friendRequestActionsCollection, row)
+						.then(() => friendSummaries.preload())
+						.then(() => {
+							const summary = friendSummaries.get(
+								`${row.uid_less}--${row.uid_more}`
+							)
+							if (
+								row.uid_for === userId &&
+								ANSWER_OF[row.action_type] === 'yes' &&
+								summary?.status === 'friends' &&
+								summary.most_recent_uid_by === row.uid_by
+							)
+								toastSuccess('Friend request accepted')
+						})
 				}
 			)
 			.subscribe()

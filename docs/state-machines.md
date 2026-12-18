@@ -5,36 +5,42 @@ This is a catalogue of the state machines in Sunlo, the explicit ones and the im
 Each section ends with **Ideal**, a checklist of how the machine should behave, so the catalogue doubles as a feature list:
 
 - A checked item holds today. It names what holds it.
-- An unchecked item is a known gap. It says what happens today instead.
+- An unchecked item is a known gap, or a decision not yet built. It says what happens today instead.
 - An item that starts with "Decide" is an open question, not a known fault.
+- An unchecked item that names a spec of today's machine in `atlas/` is broken today, and that spec's committed run shows it. One that names a `-refactored` spec is part of the intended design, and that spec models it.
+
+The Ideal items follow two principles. The aim is a clean set of rules and guards, as simple as the features allow, even where that takes another table. A clean set is not always a small one. A rule goes in the database where it keeps the data itself from being wrong, or where it protects other people or shared content. What a screen allows is the app's decision, and the database does not back it up with a constraint.
 
 The gaps were found by reading the code on 2026-11-29, not by running it, so check one before you fix it. When a change closes a gap, tick its box in the same PR.
+
+The state atlas (`atlas/`, `packages/state-atlas/`) checks some machines against a plain Postgres with Sunlo's schema, acting as a signed-in user or a guest through the `authenticated` role. That database has no GoTrue, PostgREST or Realtime. A section whose state the atlas cannot reach has a **Not modelled** paragraph before its Ideal list: where the state lives, why the atlas cannot act on it, and what was tried.
+
+Where a section has a redesign, `atlas/<feature>-refactored` holds the intended design, written from the owner's decisions on issue #914. It runs against the same database as today's spec, so every place its run disagrees with the database is a piece of the change still to build.
 
 References name a file and a symbol rather than a line, because lines move. `base.sql` means `supabase/schemas/base.sql`.
 
 ## Summary
 
-| Machine                                                            | Now                                                    | Ideal                                                          | Enforced by                      |
-| ------------------------------------------------------------------ | ------------------------------------------------------ | -------------------------------------------------------------- | -------------------------------- |
-| [1. Friendship](#1-friendship)                                     | Each person's answer, and a status read from both      | Friends only with both people's consent                        | RLS, check constraints           |
-| [2. Review session stage](#2-review-session-stage)                 | A milestone log, an inferred stage, and an effect      | The stage only moves forward, and only from evidence           | Nothing                          |
-| [3. Review cursor](#3-review-cursor)                               | A persisted index per language and day                 | One cursor per user, inside the manifest                       | The UI disables buttons          |
-| [4. Card status](#4-card-status)                                   | Any status to any other, per direction                 | One defined status per phrase, changed in one place            | Nothing                          |
-| [5. Deck lifecycle](#5-deck-lifecycle)                             | No deck, active, archived                              | Archived means archived everywhere                             | Nothing                          |
-| [6. Phrase draft and archive](#6-phrase-draft-and-archive)         | Two flags, and an RPC that confirms drafts             | A phrase cannot skip confirmation                              | RPC, RLS                         |
-| [7. Translation archive](#7-translation-archive)                   | The owner or an admin toggles it                       | An admin's archive sticks                                      | RLS                              |
-| [8. Soft delete](#8-soft-delete-requests-playlists-comments)       | A boolean `deleted`                                    | Updates change only `deleted`, and nothing is hard-deleted     | RLS, triggers                    |
-| [9. Upvotes, links and tags](#9-upvotes-links-and-tags)            | Live ↔ deleted                                         | The same guards and unique indexes on every table              | Trigger and indexes, some tables |
-| [10. Read receipts](#10-read-receipts)                             | Unread → read                                          | A recipient can only mark a row read                           | RLS                              |
-| [11. Auth and identity](#11-auth-and-identity)                     | Loading, visitor, guest, account                       | One state value, and a user switch clears everything           | Types, partly                    |
-| [12. Guest signup](#12-guest-signup)                               | A dialog driven by the URL, and form → sent            | One navigation per path                                        | Nothing                          |
-| [13. Onboarding and intros](#13-onboarding-and-intros)             | A profile flag, and intro status in localStorage       | Navigate after the write persists, and keep intros per user    | Nothing                          |
-| [14. Coach](#14-coach)                                             | A Flue turn loop, and page state derived in `useCoach` | One turn at a time, through its page actions                   | Worker guards                    |
-| [15. Chat prototype](#15-chat-prototype)                           | A zustand store per language                           | A failed turn reads differently from an empty one              | Nothing                          |
-| [16. Realtime channels](#16-realtime-channels)                     | Mounted or not, with the channel status untracked      | Tracked status, catch-up after a reconnect, and ordered writes | Nothing                          |
-| [17. Smaller machines](#17-smaller-machines)                       | Dialog modes, imports, mutation states                 | Each dialog opens in its final mode                            | Varies                           |
-| [18. Worker pipelines](#18-worker-pipelines)                       | Requests with no saved state, and an embedder          | Every corpus row gets an embedding                             | Rate limits, validation          |
-| [19. Release and preview process](#19-release-and-preview-process) | Feature branch → squash merge → deploy                 | The merge method and the preview lifecycle are enforced        | CI, partly                       |
+| Machine                                                            | Now                                                    | Ideal                                                           | Enforced by                      |
+| ------------------------------------------------------------------ | ------------------------------------------------------ | --------------------------------------------------------------- | -------------------------------- |
+| [1. Friendship](#1-friendship)                                     | Each person's answer, and a status read from both      | Friends only with both people's consent                         | RLS, check constraints           |
+| [2. Review session stage](#2-review-session-stage)                 | A milestone log, an inferred stage, and an effect      | A stage column on the session that only moves forward           | Nothing                          |
+| [3. Review cursor](#3-review-cursor)                               | A persisted index per language and day                 | One cursor per user, inside the manifest                        | The UI disables buttons          |
+| [4. Card status](#4-card-status)                                   | Any status to any other, per direction                 | One status per person and phrase, with the heart as control     | Nothing                          |
+| [5. Deck lifecycle](#5-deck-lifecycle)                             | No deck, active, archived                              | A deck keeps its language, and an archived deck is not reviewed | Nothing                          |
+| [6. Phrase draft and archive](#6-phrase-draft-and-archive)         | Two flags, and an RPC that confirms drafts             | A phrase cannot skip confirmation                               | RPC, RLS                         |
+| [7. Translation archive](#7-translation-archive)                   | The owner or an admin toggles it                       | An admin's archive sticks                                       | RLS                              |
+| [8. Soft delete](#8-soft-delete-requests-playlists-comments)       | A boolean `deleted`                                    | A removed thing is frozen, and nothing is hard-deleted          | RLS, triggers                    |
+| [9. Upvotes, links and tags](#9-upvotes-links-and-tags)            | Live ↔ deleted                                         | A link or an upvote is there or not                             | Trigger and indexes, some tables |
+| [10. Read receipts](#10-read-receipts)                             | Unread → read                                          | A recipient can only mark a row read, and only between friends  | RLS                              |
+| [11. Auth and identity](#11-auth-and-identity)                     | Loading, visitor, guest, account                       | One state value, and a user switch clears everything            | Types, partly                    |
+| [12. Guest signup](#12-guest-signup)                               | A dialog driven by the URL, and form → sent            | One navigation per path                                         | Nothing                          |
+| [13. Onboarding and intros](#13-onboarding-and-intros)             | A profile flag, and intro status in localStorage       | Navigate after the write persists, and keep intros per user     | Nothing                          |
+| [14. Coach](#14-coach)                                             | A Flue turn loop, and page state derived in `useCoach` | One turn at a time, through its page actions                    | Worker guards                    |
+| [16. Realtime channels](#16-realtime-channels)                     | Mounted or not, with the channel status untracked      | Tracked status, catch-up after a reconnect, and ordered writes  | Nothing                          |
+| [17. Smaller machines](#17-smaller-machines)                       | Dialog modes, imports, mutation states                 | Each dialog opens in its final mode                             | Varies                           |
+| [18. Worker pipelines](#18-worker-pipelines)                       | Requests with no saved state, and an embedder          | Every corpus row gets an embedding                              | Rate limits, validation          |
+| [19. Release and preview process](#19-release-and-preview-process) | Feature branch → squash merge → deploy                 | The merge method and the preview lifecycle are enforced         | CI, partly                       |
 
 [20. Patterns that recur](#20-patterns-that-recur) groups the gaps by cause.
 
@@ -42,7 +48,7 @@ References name a file and a symbol rather than a line, because lines move. `bas
 
 ## 1. Friendship
 
-Two answers, one from each person, and a status read from both. `atlas/friends` models this machine and checks it against the database (`pnpm atlas run friends`).
+Two answers, one from each person, and a status read from both. `atlas/friends` models this machine and checks it against the database (`pnpm atlas run friends`). `atlas/friends-refactored` models the intended design: friend requests work as they do today, and only friends message each other or send read receipts.
 
 **Storage.** An append-only log, `friend_request_action`, with actions from the enum `friend_request_response`. Each action is its writer's answer about the pair: `invite` and `accept` say "yes", and `decline`, `cancel` and `remove` say "no" (`ANSWER_OF` in `src/features/social/friendship.ts`). Clients cannot update or delete rows.
 
@@ -68,7 +74,7 @@ stateDiagram-v2
 - Three `NOT VALID` check constraints: `friend_request_action_canonical_pair` (`uid_less < uid_more`), `friend_request_action_parties` (the two uids are the pair's two members, so not the same person) and `friend_request_action_has_type`.
 - The trigger `cap_friend_request_action_created_at` caps `created_at` at the server's clock. A stamp from the past stands, but it only weakens its writer's own answer: a "yes" from the past counts less, and a "no" from the past cancels less.
 
-**Client.** `useFriendRequestAction` (`src/features/social/hooks.ts`) offers the buttons in `FRIENDSHIP_OFFERS` (`src/features/social/friendship.ts`) and writes through `sendFriendRequestAction` (`src/features/social/collections.ts`). The write is optimistic, and a `queueStrategy` sends one action at a time in click order. The state is `unknown` until the action log loads, and `unknown` offers no buttons.
+**Client.** `useFriendRequestAction` (`src/features/social/hooks.ts`) offers the buttons in `FRIENDSHIP_OFFERS` (`src/features/social/friendship.ts`) and writes through `sendFriendRequestAction` (`src/features/social/collections.ts`). The write is optimistic, and a `queueStrategy` sends one action at a time in click order. A pair takes no new action while one is on its way to the server, and the buttons are disabled for that round trip. The state is `unknown` until the action log loads, and `unknown` offers no buttons.
 
 **Terminal states.** None. A pair that is `unconnected` can always invite again.
 
@@ -81,17 +87,22 @@ stateDiagram-v2
 - [x] The server sets the order of actions. `cap_friend_request_action_created_at`, and a `created_at` default of `clock_timestamp()`, so a later action in the same transaction never gets an earlier stamp.
 - [x] The view and the client fold break ties the same way: by `created_at`, then `id`.
 - [x] Concurrent actions need no lock. The status depends only on the stamps, so a cancel that races an accept leaves the accepter asking, never friends.
-- [ ] The components choose their buttons from `offeredActions(state)`. Today the three components choose them by hand, and `FRIENDSHIP_OFFERS` only gates `act()`.
+- [x] A component offers only actions that `FRIENDSHIP_OFFERS` allows for the state. `act()` refuses any other. Each component shows its own subset by hand: the compact row in `profile-with-relationship.tsx` offers no remove, and `accept-invite.tsx` shows a form.
 - [x] A client's own actions reach the server in the order the person took them. `queueStrategy` in `sendFriendRequestAction`.
+- [x] A quick second click cannot act on a state the server has not stored. `pairsInFlight` in `useFriendRequestAction`, and the buttons read `isPending`.
+- [x] The other person's "yes" toasts only when it makes you friends. `useSocialRealtime` reads the resulting status.
 - [x] Both people converge on the status the log holds, whatever order realtime delivers rows in. The status depends only on the set of rows, not their arrival order.
 - [ ] Existing rows satisfy the check constraints. They are `NOT VALID`, so rows from before the migration are not checked. Run `alter table friend_request_action validate constraint ...` once a query finds no bad rows.
 - [ ] A client shows only a status the log has. Today a client shows its own action before the server stores it, and the other person's rows arrive late, so it can briefly show a status the log never had. This is accepted: the client renders incomplete data, and it catches up.
-- [ ] Decide whether `remove` hides earlier messages. Today existing `chat_message` rows stay readable, and only new messages check `are_friends`.
-- [ ] Decide whether the compact row in `profile-with-relationship.tsx` offers remove, as `-relationship-actions.tsx` does.
+- [x] Only friends send each other messages. The `chat_message` insert policy calls `are_friends`.
+- [ ] Removing a friend does not hide the messages the two already exchanged: both still see them. No read receipt is sent or stored while the two are not friends, and if they become friends again, opening the thread marks the messages then. Today the messages stay readable, but a read receipt is stored whatever the friendship's status. `atlas/friends-refactored` and `atlas/read-receipts-refactored`.
+- [x] Removing a friend is offered on the friend's own page, not in friend search. The compact row in `profile-with-relationship.tsx`, which friend search shows, offers no remove.
 
 ## 2. Review session stage
 
 The largest machine in the app. Its state is spread over four places: the milestone log, the inferred stage, the review cursor (§3), and the `stage` column on each review row. Read `src/features/review/docs.md` with this section.
+
+`atlas/review-session` models the session row, the milestone log and the reviews of one card, and checks them against the database (`pnpm atlas run review-session`). `atlas/review-session-refactored` models the intended design: a stage column on the session row that only moves forward, one review per card per session, and the archived-deck wall (§5) in one place in the app. A session moves between devices one at a time: a learner can start on one device, close it, and carry on on another. Two devices in the same session at the same moment is not supported, so the model is one device.
 
 **States.** `ReviewStages` in `src/features/review/review-utils.ts`:
 
@@ -138,13 +149,15 @@ stateDiagram-v2
 
 **Ideal.**
 
-- [ ] Every device reads the same stage from the same data, in any sync order. Today the inferred stage never yields 2 or 3. If the `session_started` insert fails, or has not synced to another device, an all-reviewed session with Again cards skips the stage 3 offer.
+- [ ] The current stage is a column on the session row, and the database lets it only move forward. Start writes it at 0, the preview of new cards. Milestones stay as a log of when each stage began, and nothing reads the stage from them, so every device reads the same stage. Today the stage is the newest milestone's, or inferred when there is none, and the inferred stage never yields 2 or 3. If the `session_started` insert fails, or has not synced to another device, an all-reviewed session with Again cards skips the stage 3 offer. `atlas/review-session-refactored`.
+- [ ] A new milestone always carries a stage. Stage 0 is a real stage, so the app holds back the first milestone until the preview. Today the check on `user_review_milestone` allows a null stage. `atlas/review-session` shows it (`NullStageA`).
 - [ ] A failed stage write cannot loop. Today, if an optimistic stage-5 milestone rolls back, the stage drops below 5 and the effect fires again. Nothing backs off.
-- [ ] A session completes only when no card is left unreviewed or due again. Today, in stage 2, "Skip for today" walks to the end. Variant `a` needs stage < 2, so with no Again cards the effect completes the session while cards stay unreviewed.
+- [ ] A session completes only when no card is left unreviewed or due again. Today, in stage 2, "Skip for today" walks to the end. Variant `a` needs stage < 2, so with no Again cards the effect completes the session while cards stay unreviewed. `atlas/review-session` shows it: `CompletesWhenDone` breaks in the spec.
 - [ ] A failed Start shows an error and can be retried. Today it throws from `onSettled` with no toast, and `sessionJustCreatedRef` stays true for that mount.
-- [ ] The database keeps milestones in order. Today `session_completed` can come first, the stage can go backwards, and reviews can be inserted into a completed session.
-- [ ] The manifest is written once. Today `user_review_session` has an owner UPDATE policy with no WITH CHECK, so the manifest can be rewritten.
-- [ ] A review row's `stage`, `score` and `phrase_id` are fixed once written. Today the owner can update them.
+- [ ] A completed session takes no new reviews. The app holds this. Today the screens stop it, and no test covers them. `atlas/review-session` shows the database reaching states that break `NoReviewAfterDone`.
+- [ ] A card has one review row per session. A correction changes that row's score and recalculates its FSRS values from the original review's timing: it is not a new review. Again-round taps are kept apart from the review row, and only the first review affects the score. Today a correction below stage 3 updates the row, and from stage 3 every review inserts another row. `atlas/review-session-refactored`.
+- [x] A session's manifest and day, and a review's stage and card, are the app's to change. The owner UPDATE policies on `user_review_session` and `user_card_review` allow it.
+- [ ] A review takes its language from its card, and a session from its deck, not from a stored copy. Today both rows store `lang`, and the owner can change it. `atlas/review-session` shows it (probes); `atlas/review-session-refactored`.
 
 ## 3. Review cursor
 
@@ -164,6 +177,8 @@ stateDiagram-v2
 - The review index route: complete → the complete screen; index ≠ -1 → `/go`; otherwise → `ContinueReview`.
 - `/preview` with no manifest → the review index route.
 
+**Not modelled.** The cursor lives in localStorage, in the browser. The atlas acts only on database rows, so it has nothing to act on. Not tried. The cursor is a state domain outside the database, so it is a candidate for a redesign that handles it once, not reactively.
+
 **Ideal.**
 
 - [ ] Each user has their own cursor. Today the keys are not scoped to a user, and nothing removes them: neither `clearPersistedUserData` nor `resetUiPrefs`. A second user on the same device, day and language inherits the first user's cursor.
@@ -172,6 +187,8 @@ stateDiagram-v2
 - [ ] `init` uses the index it is given. Today `init` runs only once, so it ignores the index `ContinueReview` passes. The re-seed in `/go` hides this.
 
 ## 4. Card status
+
+`atlas/cards` models one phrase and A's two cards of it, and checks them against the database (`pnpm atlas run cards`). `atlas/cards-refactored` models the intended design: one status per person and phrase, the heart as the main control, and un-hearting that depends on the card's reviews.
 
 **Storage.** `user_card.status`, enum `card_status`: `active`, `learned`, `skipped`. The default is `active`. One row per direction (`forward`, `reverse`), but the UI shows one status per phrase. The UI also has two implicit states: no card, and no deck (§5).
 
@@ -189,13 +206,19 @@ stateDiagram-v2
 
 **Ideal.**
 
-- [ ] Every card has a defined status. Today `status` is nullable, and a null status drops out of the stats.
-- [ ] The two directions of a phrase share one status, as `src/features/deck/hooks.ts` assumes. Today `addPhrasesToDeck` gives a new reverse card `active` while the forward card is `learned`.
-- [ ] Decide whether the heart can undo "learned". Today it turns `learned` into `active`.
+- [ ] Every card has a defined status. Today `status` is nullable, and a null status drops out of the stats. `atlas/cards` shows it (`ClearStatusA`); `atlas/cards-refactored`.
+- [ ] A person holds one status per phrase, not one per card, so the two directions cannot disagree and no rule has to keep them in step. The cards, one per direction, keep only what is theirs: the schedule and the reviews. Today each card has its own `status`, and `addPhrasesToDeck` gives a new reverse card `active` while the forward card is `learned`. `atlas/cards` shows the directions split (`SetForwardOnlyA`, and `ToggleOnlyReverseAdmin` followed by `addPhrasesToDeck`); `atlas/cards-refactored`.
+- [ ] The heart is the main control. On a phrase with no card it adds the cards, and on a skipped or learned phrase it makes the phrase active again. A card with review history picks up from its schedule. Today the heart toggles `active` and `skipped`, and turns `learned` into `active`. `atlas/cards-refactored`.
+- [ ] Un-hearting removes the phrase from the deck. A card with no reviews is deleted. For a card with reviews, the app warns that this removes the card from the deck, and the learner chooses "I'm not interested in this phrase", which marks it `skipped`, or "I already know this phrase", which marks it `learned`. Today un-hearting sets `skipped`. `atlas/cards-refactored`.
 - [ ] Every status change goes through `updateCardsStatus`. Today the review context menu skips the `count_learners` adjustment and the same-status no-op.
-- [ ] A card's direction is fixed, and matches the phrase. Today the owner can update `direction`, which the review FK then blocks or orphans, and `phrase.only_reverse` is not enforced against forward cards.
+- [ ] A card's direction is fixed, and matches the phrase. Today the owner can update `direction`, which the review FK then blocks or orphans, and `phrase.only_reverse` is not enforced against forward cards. `atlas/cards` shows both (`FlipDirectionA`, `AddForwardA`). It found no way to orphan reviews: the foreign key refuses a flip once a card has reviews. A card's `phrase_id` never changes either. `atlas/cards-refactored` holds both in the database.
+- [ ] A card's language is its phrase's, set from the phrase on insert. It is stored on the card only to make joins easy. Today nothing ties `user_card.lang` to the phrase's language. `atlas/cards` shows it (probes); `atlas/cards-refactored`.
 
 ## 5. Deck lifecycle
+
+`atlas/decks` models one deck, whether it holds cards and whether `language.learners` counts it, and checks them against the database (`pnpm atlas run decks`). `atlas/decks-refactored` models the intended design: a deck's language is fixed, and every way to add a card creates or restores the deck first.
+
+**Derived.** `language.learners` (people with an active deck) and `language.phrases_to_learn` (phrases in the language). Triggers on `user_deck` and `phrase` recount the one language a deck insert, delete, archive or restore, or a phrase insert or delete, touches (`recount_language`). Nobody else writes them. The rows are on realtime, and `useLanguagesRealtime` streams them to every client on the `_user` layout, signed in or not.
 
 **Storage.** `user_deck.archived`. The client sees three states: no deck, active, archived.
 
@@ -208,14 +231,19 @@ stateDiagram-v2
 **Ideal.**
 
 - [x] Adding a card to an archived deck unarchives it. `ensureDeck`.
-- [ ] Every way to add a card treats an archived deck the same way. Today `src/components/phrases/inline-phrase-creator.tsx` treats an archived deck as `hasDeck`, so it adds cards to a deck the learner cannot see.
-- [ ] Decide whether the database accepts cards, reviews and sessions in an archived deck. Today it does.
-- [ ] `meta_language.learners` counts only active decks. Today it counts archived decks too.
+- [ ] Every way to add a card treats an archived deck the same way. Today `src/components/phrases/inline-phrase-creator.tsx` treats an archived deck as `hasDeck`, so it adds cards to a deck the learner cannot see. `atlas/decks` models it (`AddPhraseInlineA`): the database accepts the cards, and the app's part was read from the code. In the intended design the inline creator goes through `ensureDeck` like the others. `atlas/decks-refactored`.
+- [ ] Adding a phrase in a language the learner has no deck for asks first: start a deck, or add the phrase alone ("no, I'm just helping"). Today the inline creator adds the phrase alone without asking. `atlas/decks-refactored`.
+- [ ] An archived deck is not reviewed. The review page shows a wall that offers to reactivate the deck: reactivate, reactivate and reset levels, or reactivate with a new intention. When the deck is reactivated, today's session carries on where it was. The wall is the app's: the database keeps accepting reviews and sessions in an archived deck, and nothing in it reacts to the archive. Browsing the language stays open to anyone. Today the review routes do not check for an archived deck. `atlas/review-session-refactored`.
+- [x] `language.learners` counts only active decks. `atlas/decks` checks it (`CountsActiveDecks`), and its race starts two decks in one language at once.
+- [ ] A deck's language is fixed. A deck is an intention tied to one language, so the database refuses a change of `user_deck.lang`. Today the owner can change it while the deck has no cards, and its review sessions follow through `on update cascade`. `atlas/decks` shows it (probe); `atlas/decks-refactored`.
+- [ ] Decide whether moving a phrase to another language recounts both languages. Today it does not, and nothing in the app moves a phrase.
 - [ ] The create-or-unarchive logic lives in one place. Today it exists in four.
 
 ## 6. Phrase draft and archive
 
 Two independent flags on `phrase`.
+
+`atlas/phrases` models one phrase, its two flags and who can confirm it, and checks them against the database (`pnpm atlas run phrases`). `atlas/phrases-refactored` models the intended design: only a draft can be confirmed, a guest may declare a language, and an admin can put a phrase back into draft.
 
 **Draft.** `draft = true` → `draft = false` through the RPC `confirm_draft_phrase`. The RPC refuses anonymous callers and archived phrases, and requires an admin or a caller with the phrase's language at `fluent`. Client: `src/features/phrases/mutations.ts`.
 
@@ -226,24 +254,32 @@ Two independent flags on `phrase`.
 - [x] Only an admin, or a caller fluent in the phrase's language, confirms a draft. `confirm_draft_phrase`.
 - [x] Only an admin archives a phrase, and an archived phrase leaves the feed and search. RLS and triggers.
 - [ ] A phrase cannot skip confirmation. Today the client chooses `draft` on insert, and the INSERT policy does not constrain it.
-- [ ] `confirm_draft_phrase` confirms only drafts. Today it does not check `draft = true`.
-- [ ] Decide whether an admin can set `draft` back to true. Today they can.
-- [ ] Decide what archiving a phrase does to its children. Today nothing cascades: cards, playlist links, comment links and translations stay, and `phrase_stats` still counts learners.
-- [ ] Confirm rights need fluency that a registered account declared. Today an anonymous user can set a language to `fluent`, and after the user registers, that fluency gives confirm rights at once.
+- [ ] `confirm_draft_phrase` confirms only drafts. Today it does not check `draft = true`. `atlas/phrases` shows it (probe "Confirm a phrase that is not a draft"); `atlas/phrases-refactored`.
+- [x] An admin can set `draft` back to true. The admin UPDATE policy allows it.
+- [ ] An admin can change a phrase's columns, except `only_reverse`, `id` and `created_at`. Today the admin UPDATE policy pins no columns. `atlas/phrases` shows it (column probes).
+- [ ] An archived phrase keeps its children: cards, playlist links, comment links and translations stay, and where its card was, the app says "archived" and does not render its content. No new reference to an archived phrase can be made, and the database refuses one. Today nothing cascades and nothing refuses a new reference, and `phrase_stats` still counts learners. Every redesign probes this rule (§20).
+- [ ] Confirm rights need an account that has declared the phrase's language at fluent. Where the declaration was made, as a guest or after sign-up, decides nothing. A guest may declare one language, and it counts as their fluent language; the rest come after sign-up. Today the database rule holds, and a guest can declare languages with an update of `languages_known`. `atlas/phrases-refactored`.
+- [ ] The confirm button is offered to any member. Confirming a phrase in a language the member has not declared brings up a challenge, not a refusal: do you speak this language, and do you promise to be good. Saying yes declares the language, then confirms the phrase. A guest signs up before confirming anything. Today the button shows only to an admin or a fluent speaker.
 
 ## 7. Translation archive
+
+`atlas/translations` models one phrase and A's and B's translations of it, and checks them against the database (`pnpm atlas run translations`). `atlas/translations-refactored` models the intended design: nothing new on an archived phrase, and an admin's archive sticks.
 
 **Storage.** `phrase_translation.archived`. Live ↔ archived, by the owner or an admin (`src/components/card-pieces/add-translations.tsx`). An archived translation is visible only to its owner and admins.
 
 **Ideal.**
 
 - [x] Only the owner or an admin archives a translation. RLS.
-- [ ] An admin's archive sticks. Today the owner can unarchive a translation that an admin archived, and nothing records who archived it.
-- [ ] A translation's `phrase_id` and `lang` are fixed. Today the owner UPDATE policy lets the owner change both.
+- [ ] An admin's archive sticks until an admin restores it, so the row records that an admin archived it. Today the owner can unarchive a translation that an admin archived, and nothing records who archived it. `atlas/translations` shows it (probe "An admin's archive sticks"); `atlas/translations-refactored`.
+- [ ] A translation's `phrase_id` and `lang` are fixed. Today the owner UPDATE policy lets the owner change both. `atlas/translations` shows it (column probes); `atlas/translations-refactored`.
+- [ ] No new translation is added to an archived phrase. Archiving and restoring a translation of an archived phrase are the app's to allow. Today a translation can be added, and it sends the phrase's author a `phrase_translated` notification about a phrase they cannot see. `atlas/translations-refactored`.
+- [x] An archived translation keeps blocking the same text, so nobody adds it to that phrase in that language again. `unique_text_phrase_lang` covers archived rows; `atlas/translations` probes it.
 
 ## 8. Soft delete: requests, playlists, comments
 
 All three use a boolean `deleted`. No table has `deleted_at`.
+
+Two specs cover this section. `atlas/requests` models one request, its upvotes, one comment and that comment's phrase link (`pnpm atlas run requests`). `atlas/playlists` models one playlist, one phrase link and its upvotes (`pnpm atlas run playlists`). `atlas/requests-refactored` and `atlas/playlists-refactored` model the intended design. A removed request or comment is frozen: it takes no new upvotes, comments or phrases. A playlist takes phrases from anyone, and a removed playlist is closed to additions. Their links and upvotes are deleted when removed (§9).
 
 The old phrase-request lifecycle (`pending`, `fulfilled`, `cancelled`) was dropped from the database. `PhraseRequestStatusEnumSchema` in `src/features/requests/schemas.ts` is still exported, but nothing uses it.
 
@@ -258,31 +294,43 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 **Ideal.**
 
 - [x] A removed comment keeps its place in the thread, with blank content. Triggers.
-- [ ] An owner update changes only the columns it means to. Today the owner UPDATE policies pin no columns: a requester can set `upvote_count`, and a commenter can move a comment to another request or parent.
-- [ ] A removed comment stays removed. Today a commenter can set `deleted` back to false, and the content stays blank and the links stay deleted.
-- [ ] A tombstone cannot take new content. Today the blanking trigger fires only on false → true, so a later update can write new content onto it.
-- [ ] Removing a comment never removes its replies. Today a hard delete of a comment cascades to every reply.
-- [ ] Nothing is hard-deleted, as `docs/database.md` says. Today playlists and comments have hard DELETE policies.
-- [ ] A deleted request takes no new comments or upvotes. Today both can still be added, and they send notifications.
+- [ ] An owner update changes only the columns it means to. Today the owner UPDATE policies pin no columns: a requester can set `upvote_count`, and a commenter can move a comment to another request or parent. `atlas/requests` and `atlas/playlists` show it (column probes); `atlas/requests-refactored` and `atlas/playlists-refactored`.
+- [ ] A removed comment stays removed, and the database refuses a restore. Today a commenter can set `deleted` back to false, and the content stays blank and the links stay deleted. `atlas/requests` shows it (`RestoreCommentB`); `atlas/requests-refactored`.
+- [ ] A tombstone cannot take new content. Today the blanking trigger fires only on false → true, so a later update can write new content onto it. `atlas/requests` shows it (probe "Write on a removed comment").
+- [ ] Removing a comment never removes its replies. Today a hard delete of a comment cascades to every reply. `atlas/requests` shows it (probe "Erase a comment that has other people's replies").
+- [ ] Requests, playlists and comments are never hard-deleted, as `docs/database.md` says. Today playlists and comments have hard DELETE policies. `atlas/playlists` and `atlas/requests` show it (`ErasePlaylistA`, `EraseCommentB`).
+- [ ] A removed request is closed to everyone, its owner included: no new comments, no upvotes on it or on its comments, and no new phrase links on its existing comments. The database refuses them, and the app does not show the controls. Today all of these can still be added, and a new comment or upvote sends a notification. `atlas/requests` shows them stopped only by the app, and `atlas/comment-upvotes` shows an upvote on a comment of a removed request; `atlas/requests-refactored` and `atlas/comment-upvotes-refactored`.
+- [ ] A comment carries at most four phrases, all on its own request. The database holds the rules `create_comment_with_phrases` holds today. Today a direct insert can link more phrases, or name another request. `atlas/requests` shows both (probes); `atlas/requests-refactored`.
+- [ ] A playlist takes phrases from people other than its owner. Its owner can remove any phrase on it, and whoever added a phrase can remove that one. Today any member can add a phrase to another person's playlist, the owner cannot remove it, and the app shows the phrase controls to the owner only. `atlas/playlists` shows it (`LinkB`); `atlas/playlists-refactored`.
+- [ ] A removed playlist is closed to new phrases and upvotes. Removing a phrase and taking back an upvote stay allowed. Today a removed playlist still accepts upvotes. `atlas/playlists-refactored`.
+- [x] Nobody restores a removed playlist. `phrase_playlist` has no admin UPDATE policy, and the owner's is one way.
+- [ ] A playlist's language is fixed after creation, for the same reason as a deck's. Today the owner can change it. `atlas/playlists` shows it (column probes); `atlas/playlists-refactored`.
 
 ## 9. Upvotes, links and tags
+
+Three specs cover this section: `atlas/comment-upvotes`, `atlas/message-tags` and `atlas/phrase-tags` (`pnpm atlas run <feature>`). Request upvotes and comment links are in `atlas/requests`, and playlist links and upvotes in `atlas/playlists` (§8). `atlas/comment-upvotes-refactored`, `atlas/message-tags-refactored` and `atlas/phrase-tags-refactored` model the intended design, with the §8 redesigns for the rest.
 
 **Upvotes.** `phrase_request_upvote`, `phrase_playlist_upvote` and `comment_upvote`. States: none → upvoted ↔ not upvoted. The client toggles `deleted` (`upvote-request-button.tsx` and its siblings). The trigger `guard_soft_delete_only` allows only `deleted` to change. Count triggers keep `upvote_count` in step.
 
 **Links and tags.** `comment_phrase_link`, `playlist_phrase_link`, `phrase_tag` and `message_tag_link`: live ↔ deleted. A partial unique index on live rows blocks a restore that would duplicate a live `phrase_tag` or `message_tag_link`.
 
+**In the intended design, removing deletes the row.** Taking back an upvote, or removing a phrase tag, a message-tag link, a comment's phrase link or a playlist's phrase link, deletes the row. These rows carry nothing worth keeping, so there is nothing to restore, and adding one again is an ordinary insert under the same rules as any new row. One row per pair is a plain unique key. A phrase added to a playlist again goes to the end, without its old position and link. This is a deliberate exception to the soft-delete convention in `docs/database.md`. Requests, playlists and comments stay soft-deleted (§8). Tag removal is cleanup, not moderation, so a member may tag a phrase again after an admin removed the tag.
+
 **Ideal.**
 
-- [x] An upvote update changes only `deleted`, and `upvote_count` stays in step. `guard_soft_delete_only` and the count triggers.
-- [x] A restore cannot duplicate a live `phrase_tag` or `message_tag_link`. Partial unique indexes.
+- [ ] An upvote is there or not: taking it back deletes the row, and nobody updates one. `upvote_count` stays a stored copy of the rows, kept in step by triggers, because other people's upvote rows are private and show only as a count. Today taking an upvote back sets `deleted`, which `guard_soft_delete_only` allows alone, and the count triggers keep `upvote_count` in step. `atlas/comment-upvotes-refactored`, `atlas/requests-refactored` and `atlas/playlists-refactored`.
+- [ ] A comment's author has an implicit upvote, and it counts. No row is written for it, the author does not vote or unvote their own comment, and a new comment shows a count of 1. Today `create_comment_with_phrases` writes an upvote row for the author. `atlas/comment-upvotes-refactored`.
 - [ ] An upvote notifies once. Today each toggle back on sends a new `request_upvoted` notification.
-- [ ] Nothing is hard-deleted. Today hard DELETE policies remain on the upvote tables and on all four link tables.
-- [ ] A playlist link cannot move to another phrase or playlist. Today `playlist_phrase_link` has no `guard_soft_delete_only`.
-- [ ] No two live links join the same pair. Today `playlist_phrase_link` and `comment_phrase_link` have no partial unique index.
-- [ ] A link to a tombstoned comment stays deleted. Today it can be restored.
-- [ ] An archived `message_tag` cannot be linked. Today it can.
+- [ ] A link or an upvote is deleted only by the people who may remove it: an upvote by its voter, a phrase tag by an admin or the person who added it, a message-tag link by an admin, a comment's phrase link by the comment's author, and a playlist's phrase link by the playlist's owner or the person who added it. Today removing marks the row deleted, and hard DELETE policies also remain on the upvote tables and on all four link tables. `atlas/requests`, `atlas/playlists`, `atlas/comment-upvotes`, `atlas/phrase-tags` and `atlas/message-tags` show the hard deletes (their `Erase` actions); the `-refactored` specs model who may remove.
+- [ ] One link per pair, held by a plain unique key. Today partial unique indexes on live rows hold it for `phrase_tag` and `message_tag_link`, and `playlist_phrase_link` and `comment_phrase_link` have none. `atlas/playlists` shows a phrase linked twice (probe "Add the same phrase twice"); the `-refactored` specs.
+- [ ] A link cannot move to another phrase, tag, comment or playlist. Today `playlist_phrase_link` has no `guard_soft_delete_only`. `atlas/playlists` shows it (column probes, and probe "Move a phrase link onto someone else's playlist"); `atlas/playlists-refactored`.
+- [ ] A removed comment has no phrase links: removing it deletes them, and it takes no new ones. Today they are marked deleted and can be restored. `atlas/requests` shows it: the database reaches states that break `LinksDieWithComment`; `atlas/requests-refactored`.
+- [ ] A phrase's tags are in the phrase's language. Today a tag of one language can be linked to a phrase of another. `atlas/phrase-tags` shows it (probe); `atlas/phrase-tags-refactored`.
+- [ ] An archived `message_tag` cannot be linked. Today it can. `atlas/message-tags` shows it (probe "Link an archived tag"); `atlas/message-tags-refactored`.
 
 ## 10. Read receipts
+
+`atlas/read-receipts` models one chat message, one notification and the friendship, and checks them against the database (`pnpm atlas run read-receipts`). `atlas/read-receipts-refactored` models the intended design: no read receipt between people who are not friends.
 
 **Chat messages.** `chat_message.read_at`: null (unread) → a timestamp (read). `markChatRead` (`src/features/social/hooks.ts`). `chats.$friendUid.tsx` marks each message once, tracked in `markedAsReadRef`.
 
@@ -291,8 +339,9 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 **Ideal.**
 
 - [x] Only security-definer triggers create notifications.
-- [ ] A recipient can only mark a message read. Today the chat UPDATE policy checks only `recipient_uid`, so the recipient can rewrite `content`, `message_type`, `phrase_id` and even `sender_uid`, and can clear or backdate `read_at`.
-- [ ] A notification update can only mark it read. Today the policy pins no columns.
+- [ ] A recipient can only mark a message read. Today the chat UPDATE policy checks only `recipient_uid`, so the recipient can rewrite `content`, `message_type`, `phrase_id` and even `sender_uid`, and can clear or backdate `read_at`. `atlas/read-receipts` shows it (`UnreadMessageB`, column probes); `atlas/read-receipts-refactored`.
+- [ ] A notification update can only mark it read. Today the policy pins no columns. `atlas/read-receipts` shows it (`UnreadNoticeB`, column probes); `atlas/read-receipts-refactored`.
+- [ ] No read receipt is sent or stored while the two people are not friends, whether one removed the other or an invite is waiting. If they become friends again, opening the thread marks the messages then. Today the UPDATE policy does not read the friendship, and the chat page marks messages read whatever its status. `atlas/read-receipts-refactored`.
 - [ ] A failed read receipt is retried. Today, after a rollback, `markedAsReadRef` blocks a retry until the page remounts.
 
 ## 11. Auth and identity
@@ -313,11 +362,13 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 - `RequireAuth` (`src/components/require-auth.tsx`) with `allowAnonymous`.
 - `getting-started` `beforeLoad`: guest → `/signup`, visitor → `/login`.
 
+**Not modelled.** The four states and the phases live in the browser. The database side is in triggers on `auth.users`: `on_auth_user_created`, `on_auth_user_confirmed` and `on_anonymous_user_created` call `handle_new_user`, and `on_auth_user_confirmed_claim_username` calls `claim_guest_username`. These fire inside the auth service (GoTrue), which the atlas's database does not run, and the atlas acts only as `authenticated`, so it cannot sign anyone up or confirm an email. Not tried. `atlas/onboarding` starts from the row `handle_new_user` writes, and its sign-up step only switches the actor's `is_anonymous` claim.
+
 **Ideal.**
 
 - [ ] "Loaded" means the first auth event has arrived. Today, if `pingSupabase` fails, it sets `isLoaded` to true, possibly before the first auth event. For a moment the app reads "loaded, not logged in" with a stored session, and a guard can redirect.
 - [ ] A guest who becomes an account can always claim their username. Today the uid stays the same, so no identity change fires, and `claimGuestUsername` sets its `claimedFor` latch before it checks `is_anonymous`. A call during the guest phase blocks the claim for the rest of the page's life. It works today because the email link opens a new page.
-- [ ] A switch from one user to another clears everything the first user left. Today a switch without a sign-out clears only the `['user']` queries. The in-memory collections, the chat store and the localStorage keys from §3 and §13 stay.
+- [ ] A switch from one user to another clears everything the first user left. Today a switch without a sign-out clears only the `['user']` queries. The in-memory collections and the localStorage keys from §3 and §13 stay.
 - [ ] The auth state is one value. Today `isAuth`, `isAnonymous` and `hasAccount` are three booleans, so the types allow combinations that cannot happen.
 
 ## 12. Guest signup
@@ -328,6 +379,8 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 
 **Account signup** (`src/routes/_auth/signup.tsx`): form → sent, or "already registered" → sign in → `/learn`.
 
+**Not modelled.** The dialog and the form live in the browser: the dialog in the URL's search params, the form's state in mutation memory. Turning a guest into an account is a GoTrue call (`supabase.auth.updateUser`), and the email confirmation is an update to `auth.users` that fires `claim_guest_username` (§11). The atlas cannot act on either. Not tried.
+
 **Ideal.**
 
 - [ ] Each path navigates once. Today, on the "already registered" path, `hasAccount` turning true also renders `<Navigate to="/getting-started">`, so two navigations can race.
@@ -335,14 +388,21 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 
 ## 13. Onboarding and intros
 
+`atlas/onboarding` models the profile flag, and checks it against the database (`pnpm atlas run onboarding`). `atlas/onboarding-refactored` models the intended design: the flag is a nudge in a column of its own, and the profile row is the server's to create.
+
 **Profile onboarding.** `user_profile.flags['needs-onboarding']`, set to true by `handle_new_user`. true → false from the getting-started submit (`src/routes/_user/getting-started.tsx`) or from dismissing the nudge (`src/components/navs/onboarding-nudge.tsx`).
 
 **Intros.** `IntroStatus = unseen | seen | affirmed` (`src/hooks/use-intro-seen.ts`), in localStorage as `sunlo-intro-<key>`. `handleClose`: unseen → seen. `handleAffirm`: any → affirmed. `reset` removes the key.
 
+**Not modelled: the intros.** Intro status lives in localStorage, in the browser, so the atlas has nothing to act on. Not tried. It is a state domain outside the database, so it is a candidate for a redesign that handles it once, not reactively. The profile flag is in `user_profile` and is modelled.
+
 **Ideal.**
 
 - [ ] Getting started navigates once, after the flag write persists. Today the optimistic write re-renders `<Navigate to={nextPage}>` first. If the write rolls back, the user is on `/welcome` with a profile that still needs onboarding, and `onSubmit` navigates a second time.
-- [ ] Decide whether a user can set the onboarding flag back to true. Today nothing guards it.
+- [x] A user may set the onboarding flag back to true, and nothing needs to stop them. Nothing guards it.
+- [x] An account that has not finished onboarding can use the rest of the app, and the flag stays a nudge. Only the sidebar nudge (`onboarding-nudge.tsx`) and `/getting-started` read `flags['needs-onboarding']`, and the nudge can be dismissed. No policy, trigger or function in `base.sql` reads the flag.
+- [ ] The onboarding flag is a plain boolean column, `needs_onboarding`, not a key in a JSON object. Today it is `flags['needs-onboarding']`, and the client writes the whole `flags` object back. `atlas/onboarding-refactored`.
+- [ ] A profile row is created only at sign-up, by `handle_new_user`, and its owner never deletes it. The owner reads and updates it. Today one policy on `user_profile` covers every command, so the owner can delete the row, which cascades to other people's comments, messages and friendship rows, and a guest can insert it again with a username and a photo. `atlas/onboarding` shows it (probes); `atlas/onboarding-refactored` (`ProfileStays`).
 - [ ] `reset()` re-renders the intro. Today the status is read from localStorage on every render, not from React state.
 - [ ] A user affirms the community norms wherever the app requires it. Today an intro with `requireAffirmation` that is already `seen` never opens by itself again (`src/routes/_user/welcome.tsx`), so the norms are enforced only on `/welcome`.
 - [ ] Each user has their own intro status. Today the keys are not scoped to a user and are never cleared.
@@ -364,33 +424,24 @@ Read `src/features/coach/docs.md` with this section.
 
 **Deck stage** (`deck-stack.tsx`): `building | ready | active | hungry`, derived each render.
 
+**Not modelled.** The conversation lives in a Flue Durable Object in the Worker. The page state, the notes and the card flights live in browser memory. None of it is in Postgres, so the atlas has nothing to act on. Not tried. The page state is a state domain outside the database, so it is a candidate for a redesign that handles it once, not reactively.
+
 **Ideal.**
 
 - [x] Only a signed-in caller reaches their own conversation, within the size and rate limits. `worker/coach-access.ts`.
 - [ ] One turn runs at a time, through its page actions. Today `busy` is false during the steps after the stream (wait, history, dealing cards), and `send` has no guard of its own, so a second message can start while the first turn still applies its page actions.
 - [ ] Sending keeps the view the learner picked. Today `clearNotes` also resets `activeViewId`.
 - [ ] A visitor's page state carries over when they become a guest. Today the store key changes, and the state is left behind.
-- [ ] Decide whether the deck stage can return to `building` or `ready`. Today, once any review exists, it cannot.
+- [ ] The deck stage can return to `building` or `ready`. Today, once any review exists, it cannot.
 - [ ] The tools work for every delivery the agent receives. Today `page()` in `coach.ts` throws for a delivery that is not a user message with a context line, so the tools fail and the model sees the error.
-
-## 15. Chat prototype
-
-`src/features/chat/store.ts`, zustand, in memory, per language. Read `src/features/chat/docs.md` with this section.
-
-A turn's `results` is `null` while pending and an array when done. The cart and the selection change through `toggleResult`, `removeFromCart` and `clearCart`. `useChatSearch` builds `excludePids` from the `turns` it captured at render.
-
-**Ideal.**
-
-- [x] The selection stays a subset of the cart. `toggleResult`, `removeFromCart` and `clearCart`.
-- [ ] A failed turn reads differently from a turn with no results. Today `failTurn` sets `[]`.
-- [ ] Decide whether `resetConversation` clears `dismissedSuggestionsByLang` and `inputByLang`. Today it leaves them.
-- [ ] `useChatSearch` excludes the cart, as `docs.md` describes. Today it excludes phrases already shown.
 
 ## 16. Realtime channels
 
-`bindRows` (`src/lib/collections/realtime.ts`) and the channels built on it: `useUserRealtime`, the social and notification channels, and the per-thread channels for requests, playlists and phrases.
+`bindRows` (`src/lib/collections/realtime.ts`) and the channels built on it: `useUserRealtime`, the social and notification channels, the per-thread channels for requests, playlists and phrases, and `useLanguagesRealtime` for the language counts.
 
 **States.** Each channel is mounted or not, keyed on the user id or the entity id. Supabase channels go through `SUBSCRIBED`, `CHANNEL_ERROR`, `TIMED_OUT` and `CLOSED`, but no call to `.subscribe()` passes a status callback, so the app does not track those states.
+
+**Not modelled.** Each channel's status lives in the browser's Supabase client, and the frames come from the Realtime service, which the atlas's database does not run. The atlas can write the rows that cause frames, but it cannot see a frame, a disconnect or a reconnect. Not tried.
 
 **Ideal.**
 
@@ -410,6 +461,8 @@ A turn's `results` is `null` while pending and an array when done. The cart and 
 - **Bury siblings.** An ordered rule chain, not a machine (`src/features/review/bury-siblings.ts`). The code numbers the rules 0–3, and `src/features/review/docs.md` numbers them 1–4.
 - **Search corpus freshness.** The trigger `skip_stale_corpus_upsert` drops an update whose `vectorized_at` is older than the stored one, so `vectorized_at` only moves forward.
 
+**Not modelled.** The dialog modes, the import steps, the mutation states and the friend action live in the browser: search params, component state and mutation memory. Bury siblings is a rule chain in code, with no stored state. Search corpus freshness is in the database, but only the `corpus_writer` role writes `search_corpus`, and the atlas acts only as `authenticated`. It was checked by hand in psql for PR #912: a signed-in user cannot write the table; as `corpus_writer`, an update with an older `vectorized_at` is dropped and one with an equal `vectorized_at` overwrites; the role has no delete grant.
+
 **Ideal.**
 
 - [x] `vectorized_at` only moves forward. `skip_stale_corpus_upsert`.
@@ -421,6 +474,8 @@ A turn's `results` is `null` while pending and an array when done. The cart and 
 - **Photo extraction** (`POST /api/extract-phrase`, `worker/extract-phrase.ts`). One request with no saved state: rate limit (429) → validation (400) → model → cleaned output, or 502.
 - **Semantic search** (`worker/search.ts`). An anchor query goes straight to `search_by_anchors`. A text query tries an exact match in `search_corpus`, then a live bge-m3 embedding, then trigram anchors if the embedding fails. Text that is too short after normalizing returns `[]`.
 - **Corpus embedding.** The `embed-corpus-row` Edge Function does nothing until `corpus_writer` has a password and `CORPUS_WRITER_DB_URL` is set (`supabase/functions/embed-corpus-row/README.md`).
+
+**Not modelled.** Photo extraction and semantic search are Worker requests that store no state between calls. Corpus rows are written by the `embed-corpus-row` Edge Function as `corpus_writer`, not by a user, so the atlas cannot act there (§17). The open item depends on that function and the backfill script, not on a policy a user can reach. Not tried.
 
 **Ideal.**
 
@@ -445,6 +500,8 @@ A turn's `results` is `null` while pending and an array when done. The cart and 
 3. `success` uses the branch's database, and `skipped` uses production's. Any other result makes no preview.
 4. Build, bundle check, `wrangler preview`, then a PR comment with the URL.
 
+**Not modelled.** The state lives in GitHub, Cloudflare Workers Builds and Supabase branching. It is a process, not database rows, so the atlas has nothing to act on. Not tried.
+
 **Ideal.**
 
 - [ ] Each kind of branch lands with its own merge method. Today GitHub cannot require squash for one kind and rebase for the other, so a person chooses.
@@ -464,3 +521,11 @@ These patterns explain most of the unchecked items above. Fixing a pattern once 
 - **One machine split across stores.** The review stage (§2, §3) and card status per direction (§4) each keep one concept in several places that can disagree.
 - **localStorage not scoped to a user.** `sunlo-review:*` and `sunlo-intro-*`.
 - **Navigation before the write persists.** Getting-started and the "already registered" signup path navigate on the optimistic state.
+
+**Rules every redesign holds.** Each `-refactored` spec states three rules for every table it touches, and probes them with the helpers in `atlas/cross-table-rules.ts`:
+
+- No update changes a row's `id` or `created_at`.
+- `created_at` is never later than the server's time. `updated_at` is capped the same way on most tables, `user_profile` among them.
+- No new row references an archived phrase.
+
+These are to be shared trigger functions, attached to each table as its redesign is built.

@@ -2,7 +2,6 @@
 
 learner:
 
-- login
 - openTo /browse/[team.lang_full]
 - see browse-lang-page
 - see browse-sets-section
@@ -13,7 +12,6 @@ learner:
 
 learner:
 
-- login
 - openTo /browse/[team.lang_full]
 - see browse-lang-page
 - click browse-tab-cards
@@ -25,7 +23,6 @@ learner:
 
 learner:
 
-- login
 - openTo /browse/[team.lang_full]
 - see browse-lang-page
 - see browse-sets-section

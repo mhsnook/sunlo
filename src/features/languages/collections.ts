@@ -14,11 +14,11 @@ import { should } from '@scenetest/checks/react'
 export const languagesCollection = createCollection(
 	queryCollectionOptions({
 		id: 'languages',
-		queryKey: ['public', 'meta_language'],
+		queryKey: ['public', 'language'],
 		queryFn: async () => {
 			console.log(`Loading languagesCollection`)
 			const { data } = await supabase
-				.from('meta_language')
+				.from('language')
 				.select()
 				.is('alias_of', null)
 				.throwOnError()

@@ -62,11 +62,6 @@ test('learner adds a freshly-created phrase from the feed and cycles its card st
 
 	try {
 		await learner
-			.openTo('/login')
-			.typeInto('email-input', learner.email!)
-			.typeInto('password-input', learner.password!)
-			.click('submit-button')
-			.notSee('login-form')
 			// the freshly-created phrase shows up as a feed activity item …
 			.openTo(`/learn/${lang}/feed`)
 			.up()

@@ -513,17 +513,55 @@ $$;
 
 alter function "public"."recount_all_upvotes" () owner to "postgres";
 
-create or replace function "public"."refresh_meta_language" () returns "void" language "plpgsql" security definer as $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'meta_language' AND ispopulated) THEN
-    REFRESH MATERIALIZED VIEW CONCURRENTLY meta_language;
-  ELSE
-    REFRESH MATERIALIZED VIEW meta_language;
-  END IF;
-END;
+create or replace function "public"."recount_language" ("langs" character varying[]) returns "void" language "plpgsql"
+set
+	"search_path" to '' as $$
+begin
+	perform 1 from public.language
+	where lang = any(langs) and alias_of is null
+	order by lang
+	for no key update;
+
+	update public.language l
+	set
+		learners = c.learners,
+		phrases_to_learn = c.phrases_to_learn
+	from (
+		select
+			x.lang,
+			(select count(*) from public.user_deck d where d.lang = x.lang and not d.archived)::integer as learners,
+			(select count(*) from public.phrase p where p.lang = x.lang)::integer as phrases_to_learn
+		from public.language x
+		where x.lang = any(langs) and x.alias_of is null
+	) c
+	where l.lang = c.lang
+		and (l.learners, l.phrases_to_learn) is distinct from (c.learners, c.phrases_to_learn);
+end;
 $$;
 
-alter function "public"."refresh_meta_language" () owner to "postgres";
+alter function "public"."recount_language" ("langs" character varying[]) owner to "postgres";
+
+create or replace function "public"."recount_language_after_change" () returns "trigger" language "plpgsql" security definer
+set
+	"search_path" to '' as $$
+begin
+	if tg_op = 'INSERT' then
+		perform public.recount_language(array(select distinct lang from new_rows));
+	elsif tg_op = 'DELETE' then
+		perform public.recount_language(array(select distinct lang from old_rows));
+	else
+		perform public.recount_language(array(
+			select distinct n.lang
+			from new_rows n
+			join old_rows o on o.id = n.id
+			where n.archived is distinct from o.archived
+		));
+	end if;
+	return null;
+end;
+$$;
+
+alter function "public"."recount_language_after_change" () owner to "postgres";
 
 create or replace function "public"."search_by_anchors" (
 	"anchor_ids" "uuid" [],
@@ -796,15 +834,6 @@ end;
 $$;
 
 alter function "public"."trigger_notify_corpus_embed_change" () owner to "postgres";
-
-create or replace function "public"."trigger_refresh_meta_language" () returns "trigger" language "plpgsql" security definer as $$
-BEGIN
-  PERFORM refresh_meta_language();
-  RETURN NULL;
-END;
-$$;
-
-alter function "public"."trigger_refresh_meta_language" () owner to "postgres";
 
 create or replace function "public"."trigger_refresh_search_text_index" () returns "trigger" language "plpgsql" security definer as $$
 begin
@@ -1359,28 +1388,56 @@ select distinct
 	on ("a"."uid_less", "a"."uid_more") "a"."uid_less",
 	"a"."uid_more",
 	case
-		when "a"."action_type" in ('decline', 'cancel', 'remove') then 'unconnected'::"text"
-		when exists (
-			select
-				1
-			from
-				"public"."friend_request_action" "y"
-			where
-				"y"."uid_less" = "a"."uid_less"
-				and "y"."uid_more" = "a"."uid_more"
-				and "y"."uid_by" = "a"."uid_for"
-				and "y"."action_type" in ('invite', 'accept')
-				and not exists (
-					select
-						1
-					from
-						"public"."friend_request_action" "n"
-					where
-						"n"."uid_less" = "a"."uid_less"
-						and "n"."uid_more" = "a"."uid_more"
-						and "n"."action_type" in ('decline', 'cancel', 'remove')
-						and ("n"."created_at", "n"."id") > ("y"."created_at", "y"."id")
-				)
+		when (
+			"a"."action_type" = any (
+				array[
+					'decline'::"public"."friend_request_response",
+					'cancel'::"public"."friend_request_response",
+					'remove'::"public"."friend_request_response"
+				]
+			)
+		) then 'unconnected'::"text"
+		when (
+			exists (
+				select
+					1
+				from
+					"public"."friend_request_action" "y"
+				where
+					(
+						("y"."uid_less" = "a"."uid_less")
+						and ("y"."uid_more" = "a"."uid_more")
+						and ("y"."uid_by" = "a"."uid_for")
+						and (
+							"y"."action_type" = any (array['invite'::"public"."friend_request_response", 'accept'::"public"."friend_request_response"])
+						)
+						and (
+							not (
+								exists (
+									select
+										1
+									from
+										"public"."friend_request_action" "n"
+									where
+										(
+											("n"."uid_less" = "a"."uid_less")
+											and ("n"."uid_more" = "a"."uid_more")
+											and (
+												"n"."action_type" = any (
+													array[
+														'decline'::"public"."friend_request_response",
+														'cancel'::"public"."friend_request_response",
+														'remove'::"public"."friend_request_response"
+													]
+												)
+											)
+											and (row ("n"."created_at", "n"."id") > row ("y"."created_at", "y"."id"))
+										)
+								)
+							)
+						)
+					)
+			)
 		) then 'friends'::"text"
 		else 'pending'::"text"
 	end as "status",
@@ -1395,7 +1452,7 @@ select distinct
 from
 	"public"."friend_request_action" "a"
 where
-	"a"."action_type" is not null
+	("a"."action_type" is not null)
 order by
 	"a"."uid_less",
 	"a"."uid_more",
@@ -1404,11 +1461,22 @@ order by
 
 alter table "public"."friend_summary" owner to "postgres";
 
-create table if not exists "public"."language" ("name" "text" not null, "lang" character varying not null, "alias_of" character varying);
+create table if not exists "public"."language" (
+	"name" "text" not null,
+	"lang" character varying not null,
+	"alias_of" character varying,
+	"learners" integer default 0 not null,
+	"phrases_to_learn" integer default 0 not null,
+	"updated_at" timestamp with time zone default "now" () not null
+);
 
 alter table "public"."language" owner to "postgres";
 
 comment on table "public"."language" is 'The languages that people are trying to learn';
+
+comment on column "public"."language"."learners" is 'People with an active deck in the language. Triggers keep it; an alias language holds 0';
+
+comment on column "public"."language"."phrases_to_learn" is 'Phrases in the language, archived ones included. Triggers keep it; an alias language holds 0';
 
 create table if not exists "public"."message" ("id" "uuid" default "gen_random_uuid" () not null, "created_at" timestamp with time zone default "now" () not null);
 
@@ -1472,71 +1540,6 @@ comment on column "public"."user_deck"."learning_goal" is 'why are you learning 
 comment on column "public"."user_deck"."archived" is 'is the deck archived or active';
 
 comment on column "public"."user_deck"."intention" is 'What the learner wants to learn and how much they already know, as the coach wrote it down';
-
-create materialized view "public"."meta_language" as
-with
-	"first" as (
-		select
-			"l"."lang",
-			"l"."name",
-			"l"."alias_of",
-			(
-				select
-					"count" (distinct "d"."uid") as "count"
-				from
-					"public"."user_deck" "d"
-				where
-					(("l"."lang")::"text" = ("d"."lang")::"text")
-			) as "learners",
-			(
-				select
-					"count" (distinct "p"."id") as "count"
-				from
-					"public"."phrase" "p"
-				where
-					(("l"."lang")::"text" = ("p"."lang")::"text")
-			) as "phrases_to_learn"
-		from
-			"public"."language" "l"
-		group by
-			"l"."lang",
-			"l"."name",
-			"l"."alias_of"
-	),
-	"second" as (
-		select
-			"first"."lang",
-			"first"."name",
-			"first"."alias_of",
-			"first"."learners",
-			"first"."phrases_to_learn",
-			("first"."learners" * "first"."phrases_to_learn") as "display_score"
-		from
-			"first"
-		order by
-			("first"."learners" * "first"."phrases_to_learn") desc
-	)
-select
-	"second"."lang",
-	"second"."name",
-	"second"."alias_of",
-	"second"."learners",
-	"second"."phrases_to_learn",
-	"rank" () over (
-		order by
-			"second"."display_score" desc
-	) as "rank",
-	"rank" () over (
-		order by
-			"second"."display_score" desc,
-			"second"."name"
-	) as "display_order"
-from
-	"second"
-with
-	no data;
-
-alter table "public"."meta_language" owner to "postgres";
 
 create table if not exists "public"."notification" (
 	"id" "uuid" default "gen_random_uuid" () not null,
@@ -2060,8 +2063,6 @@ create index "idx_comment_request_id" on "public"."request_comment" using "btree
 
 create index "idx_comment_upvotes" on "public"."request_comment" using "btree" ("request_id", "upvote_count" desc);
 
-create unique index "idx_meta_language_lang" on "public"."meta_language" using "btree" ("lang");
-
 create index "idx_notification_uid_created" on "public"."notification" using "btree" ("uid", "created_at" desc);
 
 create index "idx_notification_uid_unread" on "public"."notification" using "btree" ("uid")
@@ -2230,13 +2231,25 @@ create or replace trigger "on_playlist_phrase_link_updated"
 after update on "public"."playlist_phrase_link" for each row
 execute function "public"."update_parent_playlist_timestamp" ();
 
-create or replace trigger "refresh_meta_language_on_deck_change"
-after insert or delete on "public"."user_deck" for each statement
-execute function "public"."trigger_refresh_meta_language" ();
+create or replace trigger "recount_language_on_deck_delete"
+after delete on "public"."user_deck" referencing old table as "old_rows" for each statement
+execute function "public"."recount_language_after_change" ();
 
-create or replace trigger "refresh_meta_language_on_phrase_change"
-after insert or delete on "public"."phrase" for each statement
-execute function "public"."trigger_refresh_meta_language" ();
+create or replace trigger "recount_language_on_deck_insert"
+after insert on "public"."user_deck" referencing new table as "new_rows" for each statement
+execute function "public"."recount_language_after_change" ();
+
+create or replace trigger "recount_language_on_deck_update"
+after update on "public"."user_deck" referencing old table as "old_rows" new table as "new_rows" for each statement
+execute function "public"."recount_language_after_change" ();
+
+create or replace trigger "recount_language_on_phrase_delete"
+after delete on "public"."phrase" referencing old table as "old_rows" for each statement
+execute function "public"."recount_language_after_change" ();
+
+create or replace trigger "recount_language_on_phrase_insert"
+after insert on "public"."phrase" referencing new table as "new_rows" for each statement
+execute function "public"."recount_language_after_change" ();
 
 create or replace trigger "refresh_text_index_on_phrase_change"
 after insert or delete or update of "text",
@@ -2278,6 +2291,10 @@ execute function "public"."set_updated_at" ();
 
 create or replace trigger "set_updated_at"
 before insert or update on "public"."comment_upvote" for each row
+execute function "public"."set_updated_at" ();
+
+create or replace trigger "set_updated_at"
+before insert or update on "public"."language" for each row
 execute function "public"."set_updated_at" ();
 
 create or replace trigger "set_updated_at"
@@ -3475,6 +3492,9 @@ alter publication "supabase_realtime"
 add table only "public"."friend_request_action";
 
 alter publication "supabase_realtime"
+add table only "public"."language";
+
+alter publication "supabase_realtime"
 add table only "public"."notification";
 
 alter publication "supabase_realtime"
@@ -4440,11 +4460,17 @@ grant all on function "public"."recount_all_upvotes" () to "authenticated";
 
 grant all on function "public"."recount_all_upvotes" () to "service_role";
 
-grant all on function "public"."refresh_meta_language" () to "anon";
+revoke all on function "public"."recount_language" ("langs" character varying[])
+from
+	public;
 
-grant all on function "public"."refresh_meta_language" () to "authenticated";
+grant all on function "public"."recount_language" ("langs" character varying[]) to "service_role";
 
-grant all on function "public"."refresh_meta_language" () to "service_role";
+grant all on function "public"."recount_language_after_change" () to "anon";
+
+grant all on function "public"."recount_language_after_change" () to "authenticated";
+
+grant all on function "public"."recount_language_after_change" () to "service_role";
 
 grant all on function "public"."search_by_anchors" ("anchor_ids" "uuid" [], "target_langs" "text" [], "exclude_ids" "uuid" [], "match_limit" integer) to "anon";
 
@@ -4672,12 +4698,6 @@ grant all on function "public"."trigger_notify_corpus_embed_change" () to "anon"
 grant all on function "public"."trigger_notify_corpus_embed_change" () to "authenticated";
 
 grant all on function "public"."trigger_notify_corpus_embed_change" () to "service_role";
-
-grant all on function "public"."trigger_refresh_meta_language" () to "anon";
-
-grant all on function "public"."trigger_refresh_meta_language" () to "authenticated";
-
-grant all on function "public"."trigger_refresh_meta_language" () to "service_role";
 
 grant all on function "public"."trigger_refresh_search_text_index" () to "anon";
 
@@ -5199,16 +5219,6 @@ grant all on table "public"."user_deck" to "service_role";
 grant
 select
 	on table "public"."user_deck" to "admin_reader";
-
-grant all on table "public"."meta_language" to "anon";
-
-grant all on table "public"."meta_language" to "authenticated";
-
-grant all on table "public"."meta_language" to "service_role";
-
-grant
-select
-	on table "public"."meta_language" to "admin_reader";
 
 grant all on table "public"."notification" to "anon";
 

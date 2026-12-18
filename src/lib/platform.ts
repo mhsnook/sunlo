@@ -61,8 +61,8 @@ export const webOrigin = isNativeApp
  *
  * On the web the Worker shares the page's origin. The WebView has no Worker
  * behind `https://localhost`, so a native build reads VITE_API_ORIGIN and falls
- * back to `webOrigin`. Those two differ while Vercel still serves sunlo.app
- * and the Worker lives on workers.dev.
+ * back to `webOrigin`. Set VITE_API_ORIGIN to aim a device build at a branch's
+ * Worker Preview while its links still point at sunlo.app.
  */
 export function apiUrl(path: string): string {
 	const base = isNativeApp

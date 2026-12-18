@@ -51,9 +51,6 @@ docs:
 - task: "Building today's review manifest, bury-siblings, review phases, or anything that consumes FSRS scheduling from outside src/features/review"
   load: "src/features/review/docs.md"
 
-- task: "Working on the prototype phrasebook search at /chats — not the friend chat"
-  load: "src/features/chat/docs.md"
-
 - task: "Working on the AI coach at /coach — its tools, turn loop, prompt or /api/coach"
   load: "src/features/coach/docs.md"
 
@@ -62,6 +59,9 @@ docs:
 
 - task: "Documenting or redesigning a state machine as a checked spec — atlas/<feature>, the atlas commands, the explorer"
   load: "packages/state-atlas/README.md"
+
+- task: "Changing the state-atlas package itself — its read, explore, hammer and fold stages, the TLC cross-check, the files under atlas/.out, the viewer, or the hashes that tie them together"
+  load: "packages/state-atlas/ARCHITECTURE.md"
 
 - task: "Running the state atlas on Sunlo — which machines to cover, where their rules live, the seed users and row ids, the native database, reproducing a finding with psql"
   load: "atlas/README.md"
@@ -94,10 +94,13 @@ pnpm lint               # oxlint, then eslint
 pnpm format             # oxfmt for TS/JS/CSS/MD/JSON; prettier only for SQL
 pnpm test:unit          # vitest unit tests (no dev server or supabase needed)
 pnpm scene [file]       # run scenetest specs (needs dev server + supabase running)
+pnpm scene:ci           # every scene, one process per team; builds and serves the app if none runs
 
 pnpm run migrate        # create migration from local changes
 pnpm run types          # regenerate supabase TS types
 pnpm run schema         # regenerate base.sql — review the diff carefully
+# No Docker? Copy changed objects from `scripts/db-native.sh dump` into base.sql;
+# never hand-write them — see docs/database.md, "Updating base.sql without Docker".
 ```
 
 ## Hard rules
@@ -131,13 +134,12 @@ Deep-module architecture: each domain owns `schemas.ts`, `collections.ts`, `hook
 | Domain          | Schemas                                                   | Collections                                                                | Key Hooks                                                          |
 | --------------- | --------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `profile`       | PublicProfile, MyProfile, LanguageKnown                   | publicProfiles, myProfile                                                  | useAuth, useProfile                                                |
-| `languages`     | Language, LangTag, LangSchema                             | languages, langTags                                                        | useLanguageMeta, useLanguageTags                                   |
+| `languages`     | Language, LangTag, LangSchema                             | languages, langTags                                                        | useLanguageMeta, useLanguageTags, useLanguagesRealtime             |
 | `phrases`       | PhraseFull, Translation, PhraseSearch                     | phrases, phrasesFull (live)                                                | useLanguagePhrases, usePhrase                                      |
 | `deck`          | Deck, Card                                                | decks, cards, cardsWithReviews (live)                                      | useDeck, useDeckCards, useDeckPids, useCardScheduling              |
 | `review`        | CardReview, DailyReviewState                              | cardReviews, reviewDays                                                    | useReviewsToday, useReviewMutation                                 |
 | `requests`      | PhraseRequest, RequestComment, CommentPhraseLink, upvotes | phraseRequests, comments, commentPhraseLinks, upvotes                      | useRequest, useRequestCounts, useOneComment, useCommentPhraseLinks |
 | `social`        | FriendRequestAction, FriendSummary, ChatMessage           | friendRequestActions, chatMessages, friendSummaries + relationsFull (live) | useRelationFriends, useAllChats, useSocialRealtime                 |
-| `chat`          | ChatQuery, ChatTurn, ChatResultPhrase                     | (zustand store, no collection — prototype phrasebook search)               | useChatStore, useChatTurns, useChatSearch                          |
 | `coach`         | coachToolInputs, CoachInitialData (Valibot, for Flue)     | (none — the conversation lives in the Flue agent; zustand for page state)  | useCoach, useDeckMeter, useCoachThread                             |
 | `notifications` | Notification                                              | notifications                                                              | useNotifications, useUnreadCount, useMarkAsRead                    |
 | `playlists`     | PhrasePlaylist, PlaylistPhraseLink                        | phrasePlaylists, playlistPhraseLinks                                       | useOnePlaylist, useLangPlaylists                                   |
@@ -170,5 +172,5 @@ Route context carries `{ auth, queryClient }` — access auth via `Route.useRout
 - **UI**: always use the generic components (`<Input>`, `<Textarea>`, `<Button>`); toasts via `toastSuccess()`/`toastError()` from `@/components/ui/sonner`; `cn()` for conditional classes; `start`/`end` not `left`/`right` (RTL); `rounded-2xl` for interactive elements, `rounded` for cards; standard Tailwind classes over arbitrary values. Colors are ordinary Tailwind shades on semantic palettes (`bg-primary-100`, `text-danger-800`, `hover:bg-primary-200`) — full system and button-variant roles in `docs/styling.md`.
 - **DB**: singular table names, uuid primary keys, `created_at timestamptz default now()`, RLS on every `uid` table — never expose one without it. Workflow and seed conventions in `docs/database.md`.
 - **Test selectors**: use semantic `data-testid`s (`affirm-community-norms-button`), `data-key` for list items; register new ids in `scenetest/TEST_IDS.md`.
-- **Realtime**: three sync postures — user tables stream on one long-lived `uid`-filtered channel (`useUserRealtime`); a detail route mounts a per-entity channel for its thread (`useRequestRealtime` / `usePlaylistRealtime` / `usePhraseRealtime`); Public Library content gets no realtime. Bind frames with `bindRows` (`src/lib/collections/realtime.ts`), which writes through `writeRealtimeRow`. Full decision guide: `docs/mutations.md`.
-- **Other libs**: zustand v5 (review + chat stores), dayjs, recharts, sonner, lucide-react, ts-fsrs.
+- **Realtime**: three sync postures — user tables stream on one long-lived `uid`-filtered channel (`useUserRealtime`); a detail route mounts a per-entity channel for its thread (`useRequestRealtime` / `usePlaylistRealtime` / `usePhraseRealtime`); Public Library content gets no realtime, except the trigger-kept `language` counts, which `useLanguagesRealtime` streams to everyone. Bind frames with `bindRows` (`src/lib/collections/realtime.ts`), which writes through `writeRealtimeRow`. Full decision guide: `docs/mutations.md`.
+- **Other libs**: zustand v5 (review store), dayjs, recharts, sonner, lucide-react, ts-fsrs.

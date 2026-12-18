@@ -23,6 +23,7 @@ export {
 	useLanguagesSortedByLearners,
 	useLanguagesWithPhrases,
 	useTopLanguages,
+	useLanguagesRealtime,
 	useAllLangTags,
 } from './hooks'
 

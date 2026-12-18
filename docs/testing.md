@@ -11,9 +11,14 @@ pnpm scene
 
 # Run a specific scene file
 pnpm scene scenetest/scenes/decks.spec.md
+
+# Run every scene the way CI does: one process per team, at the same time
+pnpm scene:ci
 ```
 
 Scene specs located in `/scenetest/scenes/` directory (`.spec.md` files). Requires the dev server (`pnpm dev`) and Supabase to be running locally. Config is in `scenetest/config.ts`.
+
+`pnpm scene:ci` runs `scenetest/support/run-teams.mjs`. If no app answers on port 5173, it builds the app in test mode (`pnpm build:scenes`, which keeps the inline checks) and serves the build for the run. If an app already answers there, it uses that app. See [Running scenes in parallel](#running-scenes-in-parallel).
 
 **Strong default: Markdown scenes + inline runtime checks.** Three authoring surfaces exist under `scenetest/scenes/` (see [reference](https://scenetest.msnook.xyz/reference/concurrent-and-classic.md)), but reach for them in this order:
 
@@ -36,7 +41,6 @@ cleanup: supabase.from('table').delete().eq('uid', '[learner.key]').eq('lang', '
 
 learner:
 
-- login
 - openTo /learn
 - see decks-list-grid
 - click deck-link
@@ -52,10 +56,10 @@ learner:
 | `see`      | selector       | Assert element is visible                                 |
 | `notSee`   | selector       | Assert element is NOT visible                             |
 | `seeText`  | text           | Assert text is visible                                    |
-| `seeToast` | selector       | Wait for toast to appear then disappear                   |
+| `seeToast` | selector       | Wait for a toast that the last action produced            |
 | `click`    | selector       | Click element                                             |
 | `typeInto` | selector value | Type text into input                                      |
-| `up`       | (none)         | Wait for page to settle (async ops, animations)           |
+| `up`       | (none)         | Wait two animation frames for the page to settle          |
 | `login`    | (none)         | Macro: navigates to /login, fills email/password, submits |
 
 **Selectors** resolve to `data-testid` attributes. For items inside lists, use space-separated selectors: `decks-list-grid hin deck-link` finds `[data-testid="deck-link"]` inside `[data-key="hin"]` inside `[data-testid="decks-list-grid"]`. See `scenetest/TEST_IDS.md` for the full registry.
@@ -66,13 +70,26 @@ learner:
 - `[actor.key]` — actor's UUID (e.g., `[learner.key]`, `[friend.key]`)
 - `[team.lang]` — team's language code (e.g., `'kan'`)
 
-**Actors** (defined in `scenetest/actors/default.ts`):
+**Actors** (defined in `scenetest/actors/default.ts`, and again for the second team in `scenetest/actors/team2.ts`):
 
 - `visitor` — not logged in
 - `new-user` — fresh account, needs onboarding
 - `learner` — main test user with decks and data
 - `friend` — secondary user for multi-actor flows
 - `learner2`, `learner3` — additional test users
+- `signed-out-learner`, `signed-out-new-user` — the same users as `learner` and `new-user`, but the browser starts signed out
+- `disposable-user` — not seeded: a scene creates this user in `setup:` and deletes it in `cleanup:`
+
+**An actor with an account starts signed in.** Each of these actors has `warmup: signedIn` (`scenetest/support/session.ts`). Once per run, the warmup gets a session from Supabase and saves it, and every later scene starts with that session in the browser. So a scene starts with `openTo`, not with `login`.
+
+Use a `signed-out-` role and the `login` macro when the scene does one of these things:
+
+- It tests the login form or a redirect to `/login`.
+- It signs out. The scene then ends a session of its own, not the session that the other scenes of the run share.
+
+Use `disposable-user` when the scene changes the password or the email address (`profile-credentials.spec.md`). A password change ends every other session of that user, so a `signed-out-` role does not protect the session that the other scenes share.
+
+A value that differs between teams goes in the team's `tags` and reaches the scene as `[team.<tag>]`. A scene that names a language, a phrase id or a user directly passes for one team and fails for the other.
 
 **Cleanup directives** run both before AND after the scene for idempotency. They execute Supabase JS expressions with the server client from `scenetest/config.ts`.
 
@@ -81,6 +98,27 @@ learner:
 **Custom macros** are defined in `scenetest/config.ts` via `defineMacro('name', [...steps])`. Use them as bare step names in specs.
 
 **Adding test IDs to components**: Use `data-testid` for unique elements, `data-key` for list items (on the item element, with `data-testid` on the container), and `data-name`+`data-key` for items without a wrapper. Register new IDs in `scenetest/TEST_IDS.md`.
+
+## Running scenes in parallel
+
+scenetest runs scenes one after another. `scenetest/support/run-teams.mjs` starts one scenetest process per team, so the scenes of two teams run at the same time. A team owns its users and its languages (`scenetest/actors/`, `supabase/seeds/seed-2-team1.sql`, `seed-2-team2.sql`), so one team's scene does not see the rows of the other.
+
+The script gives each team whole files, and merges the reports into one `report-<time>.json` in `scenetest/.reports`. Its options:
+
+| Option            | Purpose                                                           |
+| ----------------- | ----------------------------------------------------------------- |
+| `--serve`         | If no app answers on port 5173, build the app and serve the build |
+| `--no-build`      | With `--serve`, serve the build that `dist/` already holds        |
+| `--workers <n>`   | Use at most n teams                                               |
+| `--shard <i>/<n>` | Run the i-th of n shares of the files, for a CI matrix            |
+| `--merge <dir>`   | Run nothing, and merge every report under the directory into one  |
+| `--expect <n>`    | With `--merge`, fail unless the directory holds n reports         |
+
+Every scene has to pass for both teams, because the script decides which team runs a file. To check one team, run `pnpm scene --team "Sunlo Team 2 (FR/ES/EU)" <file>`.
+
+A served build is a production React build, so React does not render each component twice as the dev server's StrictMode does. An inline check in a render body runs about half as often there.
+
+`serverCheck()` works only against the dev server. The check posts to `/__scenetest/run`, a route that the scenetest Vite plugin adds to the dev server and not to `vite preview`. No `serverCheck()` exists in `src/` today. If you add one, run the scenes against the dev server (`pnpm dev:local`, then `pnpm scene:ci`) until the plugin serves that route in preview.
 
 ## Scene Navigation
 

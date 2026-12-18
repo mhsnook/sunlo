@@ -1,6 +1,7 @@
 {
 	"feature": "phrase-tags",
 	"title": "Sunlo phrase tags: one tag, one phrase, and the links between them",
+	"model": "77c9e5e9fa6c504eb13c63117bd296f08edc046b",
 	"states": {
 		"total": 48,
 		"ok": 16,

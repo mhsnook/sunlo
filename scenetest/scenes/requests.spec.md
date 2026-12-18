@@ -1,10 +1,10 @@
-# learner creates a new phrase request
+# learner creates a new phrase request and sends it to a friend
 
+cleanup: supabase.from('chat_message').delete().eq('sender_uid', '[learner.key]').eq('recipient_uid', '[friend.key]').eq('message_type', 'request').gte('created_at', '[testStart]')
 cleanup: supabase.from('phrase_request').delete().eq('requester_uid', '[learner.key]').eq('lang', '[team.lang_partial]').gte('created_at', '[testStart]')
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/new
 - up
 - see new-request-form
@@ -13,6 +13,11 @@ learner:
 - up
 - seeToast toast-success
 - see request-detail-page
+- click send-to-friend-button
+- click friend-picker friend-row [friend.key]
+- click friend-picker send-to-friends-button
+- seeToast toast-success
+- notSee friend-picker
 
 # learner edits their request
 
@@ -20,7 +25,6 @@ cleanup: supabase.from('phrase_request').upsert({ id: '[team.partial_crud_reques
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_crud_request]
 - up
 - see request-detail-page
@@ -39,7 +43,6 @@ cleanup: supabase.from('phrase_request').upsert({ id: '[team.partial_crud_reques
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/contributions
 - up
 - see contributions-page
@@ -65,7 +68,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_request_for_upvote]
 - up
 - see request-detail-page
@@ -80,7 +82,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_crud_request]
 - up
 - see request-detail-page

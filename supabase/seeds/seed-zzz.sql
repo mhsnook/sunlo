@@ -14,13 +14,20 @@ set
 	"value" = excluded."value";
 
 -- Every seed file sets session_replication_role = replica, which disables
--- the statement-level triggers that keep these materialized views in step
--- with source-table writes. Refresh them once at the end of seed loading.
--- (refresh materialized view is a direct command, not a trigger, so replica
--- mode doesn't block it.)
+-- the triggers that keep these in step with source-table writes. Rebuild
+-- them once at the end of seed loading. (A direct command or function call
+-- is not a trigger, so replica mode doesn't block it.)
 --   search_text_index — so trigram search has rows to match against.
---   meta_language     — so language lists (browse, chats) are non-empty;
---                       its refresh triggers fire on phrase / user_deck writes.
+--   language counts   — learners and phrases_to_learn, so language lists
+--                       (browse, chats) are right from the start.
 refresh materialized view "public"."search_text_index";
 
-refresh materialized view "public"."meta_language";
+select
+	"public"."recount_language" (
+		array(
+			select
+				"lang"
+			from
+				"public"."language"
+		)
+	);

@@ -1,10 +1,17 @@
-# learner creates a new deck
+# learner creates a new deck, and a visitor sees its learner count go up
 
 cleanup: supabase.from('user_deck').delete().eq('uid', '[learner.key]').eq('lang', '[team.lang_empty]')
 
+visitor:
+
+- openTo /browse
+- click language-browser-button
+- see language-browser-menu [team.lang_empty] learner-count 0
+- emit visitor-watching
+
 learner:
 
-- login
+- waitFor visitor-watching
 - openTo /learn
 - see deck-tile-[team.lang_full]
 - up
@@ -20,6 +27,12 @@ learner:
 - up
 - seeToast toast-success
 - see deck-feed-page
+- emit deck-started
+
+visitor:
+
+- waitFor deck-started
+- see language-browser-menu [team.lang_empty] learner-count 1
 
 # learner updates daily review goal
 
@@ -30,7 +43,6 @@ cleanup: supabase.from('user_deck').update({ daily_review_goal: 15 }).eq('uid', 
 
 learner:
 
-- login
 - go-to-deck
 - go-to-deck-settings
 - see review-goal-options
@@ -50,7 +62,6 @@ cleanup: supabase.from('user_deck').update({ learning_goal: 'moving' }).eq('uid'
 
 learner:
 
-- login
 - go-to-deck
 - go-to-deck-settings
 - see learning-goal-options
@@ -64,7 +75,6 @@ cleanup: supabase.from('user_deck').update({ archived: false }).eq('uid', '[lear
 
 learner:
 
-- login
 - go-to-deck
 - go-to-deck-settings
 - click archive-deck-button

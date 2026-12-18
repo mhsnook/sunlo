@@ -7,33 +7,13 @@
 
 import assert from 'node:assert/strict'
 import { test } from '@scenetest/scenes'
-import type { Page } from 'playwright'
 import {
 	clearReviewSession,
 	pollUntil,
 	supabase,
 	todayString,
 } from '../support/db'
-
-/** Reveal the current card if it is still face-down, then score it. */
-async function scoreCurrentCard(page: Page, ratingTestId: string) {
-	const reveal = page.getByTestId('reveal-answer-button')
-	if (await reveal.isVisible({ timeout: 3000 }).catch(() => false)) {
-		await reveal.click()
-	}
-	const ratingBtn = page.getByTestId(ratingTestId)
-	await ratingBtn.waitFor({ state: 'visible', timeout: 5000 })
-	await ratingBtn.click()
-	await page.waitForTimeout(600)
-}
-
-/** True once the review-complete screen has taken over from the flashcard. */
-function atCompleteScreen(page: Page) {
-	return page
-		.getByTestId('review-complete-page')
-		.isVisible({ timeout: 300 })
-		.catch(() => false)
-}
+import { scoreCurrentCard } from '../support/review'
 
 /** The stage of the newest milestone — the session's current stage. */
 async function latestMilestoneStage(uid: string, lang: string) {
@@ -48,62 +28,6 @@ async function latestMilestoneStage(uid: string, lang: string) {
 		.maybeSingle()
 	return data?.stage ?? null
 }
-
-test('learner completes a review session', async ({ actor, team }) => {
-	const lang = team.tags!.lang_full
-	const learner = await actor('learner')
-	const uid = learner.key
-	let testStart = ''
-
-	await learner
-		.do(async () => {
-			testStart = new Date().toISOString()
-			await clearReviewSession(uid, lang)
-		})
-		.openTo('/login')
-		.typeInto('email-input', learner.email!)
-		.typeInto('password-input', learner.password!)
-		.click('submit-button')
-		.notSee('login-form')
-		.openTo(`/learn/${lang}/review`)
-		.up()
-		.ifClick('review-intro-dismiss')
-		.see('review-setup-page')
-		.up()
-		.click('start-review-button')
-		.up()
-		.see('review-preview-page')
-		.click('start-review-from-preview-button')
-		.up()
-		.see('review-session-page')
-		.see('flashcard')
-		.do(async (page) => {
-			const { data: session } = await supabase
-				.from('user_review_session')
-				.select('manifest')
-				.eq('uid', uid)
-				.eq('lang', lang)
-				.eq('day_session', todayString())
-				.maybeSingle()
-			const manifest = (session?.manifest as string[]) ?? []
-			for (const _ of manifest) {
-				if (await atCompleteScreen(page)) break
-				await scoreCurrentCard(page, 'rating-good-button')
-			}
-		})
-		.see('review-complete-page')
-		.do(async () => {
-			await clearReviewSession(uid, lang)
-			if (testStart) {
-				await supabase
-					.from('user_card')
-					.delete()
-					.eq('uid', uid)
-					.eq('lang', lang)
-					.gte('created_at', testStart)
-			}
-		})
-})
 
 test('learner completes stage 1 then clears the again-cards round', async ({
 	actor,
@@ -125,11 +49,6 @@ test('learner completes stage 1 then clears the again-cards round', async ({
 			testStart = new Date().toISOString()
 			await clearReviewSession(uid, lang)
 		})
-		.openTo('/login')
-		.typeInto('email-input', learner.email!)
-		.typeInto('password-input', learner.password!)
-		.click('submit-button')
-		.notSee('login-form')
 		.openTo(`/learn/${lang}/review`)
 		.up()
 		.ifClick('review-intro-dismiss')
@@ -154,13 +73,13 @@ test('learner completes stage 1 then clears the again-cards round', async ({
 			againCount = 0
 			// Every third card gets "again" so the round has cards to clear.
 			for (let i = 0; i < manifest.length; i++) {
-				if (await atCompleteScreen(page)) break
 				const useAgain = (i + 1) % 3 === 0
-				if (useAgain) againCount++
-				await scoreCurrentCard(
+				const scored = await scoreCurrentCard(
 					page,
 					useAgain ? 'rating-again-button' : 'rating-good-button'
 				)
+				if (!scored) break
+				if (useAgain) againCount++
 			}
 		})
 		.see('review-complete-page')
@@ -214,8 +133,7 @@ test('learner completes stage 1 then clears the again-cards round', async ({
 			// Re-score each again-card as "good"; +2 iterations of slack in case
 			// the round opens on a card that was already cleared.
 			for (let i = 0; i < againCount + 2; i++) {
-				if (await atCompleteScreen(page)) break
-				await scoreCurrentCard(page, 'rating-good-button')
+				if (!(await scoreCurrentCard(page, 'rating-good-button'))) break
 			}
 		})
 		.see('review-complete-page')
@@ -288,11 +206,6 @@ test('learner re-scores a card and the review row is corrected in place', async 
 				.eq('uid', uid)
 				.eq('lang', lang)
 		})
-		.openTo('/login')
-		.typeInto('email-input', learner.email!)
-		.typeInto('password-input', learner.password!)
-		.click('submit-button')
-		.notSee('login-form')
 		.openTo(`/learn/${lang}/review`)
 		.up()
 		.ifClick('review-intro-dismiss')
@@ -382,7 +295,6 @@ test('learner re-scores a card and the review row is corrected in place', async 
 				'the previously-picked rating carries the ring indicator'
 			)
 			await page.getByTestId('rating-easy-button').first().click()
-			await page.waitForTimeout(600)
 		})
 		.do(async () => {
 			const corrected = await pollUntil(async () => {

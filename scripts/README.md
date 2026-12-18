@@ -112,10 +112,8 @@ To add a new table, add an entry to `TABLES` in the script with
 
 Populates the `search_corpus` table with denormalized phrase + translation
 
-- request + playlist text and BGE-M3 embeddings (1024d). Both `/chats`
-  and the semantic side of `/search` read from this table — without it,
-  `/chats/$lang` returns empty results and `/search` falls back to
-  trigram-only ranking.
+- request + playlist text and BGE-M3 embeddings (1024d). The semantic side of `/search` reads from this table — without it,
+  `/search` falls back to trigram-only ranking.
 
 Since the auto-sync triggers (`embed-corpus-row`) handle ongoing changes,
 this script's role downgrades to **initial population + disaster

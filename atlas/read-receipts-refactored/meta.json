@@ -1,0 +1,38 @@
+{
+	"module": "ReadReceiptsRefactored",
+	"title": "Sunlo read receipts, refactored: no receipt between people who are not friends",
+	"label": "read receipts (refactored)",
+	"replaces": "read-receipts",
+	"source": "The intended design, checked against what Sunlo's database does today",
+	"init": {
+		"fr": "friends",
+		"msg": "none",
+		"nt": "none"
+	},
+	"dims": [
+		{
+			"name": "fr",
+			"values": ["friends", "apart", "pending"],
+			"about": "are_friends(A, B), and otherwise whether the newest friend_request_action of the pair is A's invite"
+		},
+		{
+			"name": "msg",
+			"values": ["none", "unread", "read"],
+			"about": "A's chat_message to B, and whether its read_at is set"
+		},
+		{
+			"name": "nt",
+			"values": ["none", "unread", "read"],
+			"about": "B's notification that A translated B's phrase, and whether its read_at is set"
+		}
+	],
+	"constraints": [],
+	"invariants": [],
+	"guards": {},
+	"view": {
+		"x": "msg",
+		"y": "nt",
+		"z": "fr"
+	},
+	"note": "This is the intended design, with the same adapter as the current one, so every disagreement below is a place where today's database differs from the design. No read receipt is sent or stored while A and B are not friends, whether one removed the other or an invite is waiting. If they become friends again, opening the thread marks the messages then, so ReadB is enabled again once they are friends. InviteA and AcceptB are the friends machine's statements, scoped to the one state each starts from; their own guards are checked there. A notification is not between friends, so reading one has no guard on the friendship. The off-spec actions, column probes and probes are the current ones: a recipient can only mark a message read, and a notification update can only mark it read. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack: there is no PostgREST or Realtime."
+}

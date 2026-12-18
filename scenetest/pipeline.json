@@ -22,12 +22,12 @@
 				"*.config.*",
 				"tsconfig*.json"
 			],
-			"run": "pnpm build:test"
+			"run": "pnpm build:scenes"
 		},
 		{
 			"name": "serve",
 			"watch": [],
-			"run": "(pnpm preview --port 5173 &) && npx wait-on http://localhost:5173 --timeout 60000"
+			"run": "(pnpm preview:scenes &) && npx wait-on http://localhost:5173 --timeout 60000"
 		}
 	]
 }

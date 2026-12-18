@@ -2,7 +2,6 @@
 
 learner:
 
-- login
 - openTo /learn
 - up
 - see notification-bell
@@ -19,7 +18,7 @@ visitor:
 
 learner:
 
-- login
+- openTo /learn
 - click notification-bell
 - up
 - see notifications-page
@@ -30,7 +29,7 @@ cleanup: supabase.from('notification').delete().eq('uid', '[learner.key]')
 
 learner:
 
-- login
+- openTo /learn
 - click notification-bell
 - up
 - see notifications-empty-state

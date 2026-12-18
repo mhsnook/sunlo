@@ -30,6 +30,7 @@ import { authLifecycle } from '@/lib/auth-lifecycle'
 import { useDeck } from '@/features/deck/hooks'
 import { useSocialRealtime } from '@/features/social'
 import { languagesCollection } from '@/features/languages/collections'
+import { useLanguagesRealtime } from '@/features/languages'
 import { useNotificationsRealtime } from '@/features/notifications/hooks'
 import { useUserRealtime } from '@/hooks/use-user-realtime'
 import { useFontPreference } from '@/hooks/use-font-preference'
@@ -104,7 +105,7 @@ function UserLayout() {
 	}, [router])
 
 	// Ctrl+K / Cmd+K toggles the overlay on any route that opts into a search
-	// scope. Disabled on routes that don't, so /search itself, the legacy /chat,
+	// scope. Disabled on routes that don't, so /search itself
 	// etc. keep their own keybindings free.
 	useEffect(() => {
 		if (!searchScope) return
@@ -145,6 +146,8 @@ function UserLayout() {
 	useNotificationsRealtime()
 	// Realtime for the user-specific tables (upvotes, deck, cards, reviews)
 	useUserRealtime()
+	// Realtime for the language counts, signed in or not
+	useLanguagesRealtime()
 
 	return (
 		<div

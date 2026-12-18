@@ -1,6 +1,7 @@
 {
 	"feature": "message-tags",
 	"title": "Sunlo message tags: one tag, one message, and the links between them",
+	"model": "039ba3e546771170cf60b0612580c23f26237bcf",
 	"states": {
 		"total": 12,
 		"ok": 9,

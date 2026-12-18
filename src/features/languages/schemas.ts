@@ -30,10 +30,9 @@ export const LanguageSchema = z.object({
 	lang: LangSchema,
 	alias_of: z.string().length(3).nullable(),
 	name: z.string(),
-	learners: z.number().default(0),
-	phrases_to_learn: z.number().default(0),
-	rank: z.number().nullable(),
-	display_order: z.number().nullable(),
+	learners: z.number(),
+	phrases_to_learn: z.number(),
+	updated_at: z.string(),
 })
 
 export type LanguageType = z.infer<typeof LanguageSchema>

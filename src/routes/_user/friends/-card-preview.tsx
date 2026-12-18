@@ -21,6 +21,8 @@ export function CardPreview({ pid, isMine }: { pid: uuid; isMine: boolean }) {
 		<Link
 			to={'/learn/$lang/phrases/$id'}
 			params={{ lang: phrase.lang, id: pid }}
+			data-testid="chat-card-preview"
+			data-key={pid}
 		>
 			<CardlikeFlashcard
 				className={`relative z-10 mb-0 ${isMine ? 'rounded-br-none' : 'rounded-bl-none'}`}

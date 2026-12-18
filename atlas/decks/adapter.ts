@@ -1,4 +1,4 @@
-import type { Adapter, Actor, State } from 'state-atlas'
+import type { Adapter, Actor, State, Step } from 'state-atlas'
 
 const DATABASE =
 	process.env.ATLAS_DB ?? 'postgresql://postgres@127.0.0.1:54399/sunlo'
@@ -36,8 +36,18 @@ const SET_ARCHIVED = `update user_deck set archived = $3 where uid = $1 and lang
 // Both directions of a phrase, as the card dropdown and addPhrasesToDeck send them.
 const ADD_CARDS = `insert into user_card (id, uid, phrase_id, lang, status, direction)
 	values ($1, $3, $4, $5, 'active', 'forward'), ($2, $3, $4, $5, 'active', 'reverse')`
-const REFRESH = `select refresh_meta_language()`
+// The function the triggers call. Nobody outside the database may run it.
+const RECOUNT = `select recount_language(array['kok']::varchar[])`
+// A's share of language.learners: the stored count minus the other people
+// with an active deck in the language.
+const MINE = `select coalesce((select learners from language where lang = $2), 0)::int
+	- (select count(*) from user_deck where lang = $2 and uid <> $1 and not archived)::int as mine`
 const ADD_PHRASE = `insert into phrase (id, lang, text, only_reverse, draft, added_by) values ($1, $2, $3, false, false, $4)`
+
+const raceOrder = (waited: boolean) =>
+	waited
+		? "A's write runs; B's waits for the lock on the language row; A commits; B commits"
+		: "A's write runs; B's write runs and commits; A commits"
 
 export default {
 	database: DATABASE,
@@ -46,22 +56,17 @@ export default {
 
 	async stage(db, st) {
 		await db.withoutTriggers(async () => {
-			const insertDeck = () =>
-				db.query(
+			if (st.deck !== 'none')
+				await db.query(
 					`insert into user_deck (uid, lang, archived) values ($1, $2, $3)`,
 					[A, LANG, st.deck === 'archived']
 				)
-			// meta_language holds whatever its last refresh saw, so A is counted
-			// when A had a deck at that refresh.
-			if (st.counted === 'yes') {
-				await insertDeck()
-				await db.query(REFRESH)
-				if (st.deck === 'none')
-					await db.query(`delete from user_deck where uid = $1 and lang = $2`, [
-						A,
-						LANG,
-					])
-			} else if (st.deck !== 'none') await insertDeck()
+			// The triggers are off, so set the stored count to say what counted says.
+			await db.query(
+				`update language set learners = $3 + (select count(*) from user_deck where lang = $2 and uid <> $1 and not archived)
+					where lang = $2`,
+				[A, LANG, st.counted === 'yes' ? 1 : 0]
+			)
 			if (st.card === 'some')
 				await db.query(
 					`insert into user_card (id, uid, phrase_id, lang, status, direction) values ($1, $2, $3, $4, 'active', 'forward')`,
@@ -83,18 +88,9 @@ export default {
 				[A, LANG]
 			)
 		).rows[0].n as number
-		const { learners, others } = (
-			await db.query(
-				`select coalesce((select learners from meta_language where lang = $2), 0)::int as learners,
-					(select count(distinct uid) from user_deck where lang = $2 and uid <> $1)::int as others`,
-				[A, LANG]
-			)
-		).rows[0]
-		const mine = learners - others
+		const mine = (await db.query(MINE, [A, LANG])).rows[0].mine as number
 		if (mine !== 0 && mine !== 1)
-			throw new Error(
-				`meta_language counts ${learners} learners and ${others} other people have a deck, so A's share is ${mine}`
-			)
+			throw new Error(`language.learners gives A a share of ${mine}`)
 		return {
 			...before,
 			deck: deck ? (deck.archived ? 'archived' : 'active') : 'none',
@@ -135,20 +131,9 @@ export default {
 				return db(ADD_CARDS, [...ADDED, A, NEW_PHRASE, LANG])
 			},
 		},
-		OtherRefreshB: {
-			as: asB,
-			run: (db) =>
-				db(ADD_PHRASE, [B_PHRASE, 'hin', 'State atlas phrase by B', B]),
-		},
 	},
 
 	offSpec: {
-		RefreshAsGuestB: {
-			intent:
-				'Open question: refresh_meta_language is security definer and granted to anon and authenticated, so any visitor can refresh the view; the app never calls it. docs/database.md asks for an is_anonymous check in a security definer function that writes public content.',
-			as: () => ({ name: 'B', sub: B, anonymous: true }),
-			run: (db) => db(REFRESH),
-		},
 		EraseDeckA: {
 			intent:
 				'Users mark rows deleted or archived, never hard delete (docs/database.md).',
@@ -215,6 +200,62 @@ export default {
 	],
 
 	probes: [
+		...(
+			[
+				[memberB, 'A signed-in person'],
+				[{ name: 'B', sub: B, anonymous: true }, 'A guest'],
+			] as const
+		).flatMap(([actor, who]) => [
+			{
+				name: `${who} writes a language's learner count`,
+				intent: "Nobody but the triggers writes a language's counts.",
+				from: at(),
+				consequence: `${who} changed language.learners directly.`,
+				async run(step: Step) {
+					const out = await step(
+						actor,
+						'sets the learner count to 99',
+						`update language set learners = 99 where lang = $1`,
+						[LANG]
+					)
+					return !out.ok || out.rows === 0
+				},
+			},
+			{
+				name: `${who} runs the recount`,
+				intent:
+					'Nobody outside the database runs the recount; only the triggers do.',
+				from: at(),
+				consequence: `${who} ran recount_language().`,
+				async run(step: Step) {
+					const out = await step(actor, 'runs recount_language()', RECOUNT)
+					return !out.ok
+				},
+			},
+		]),
+		{
+			name: "A adds a phrase, and the language's phrase count follows",
+			intent: 'language.phrases_to_learn counts the phrases in the language.',
+			from: at(),
+			consequence:
+				'After the insert, phrases_to_learn differs from the number of phrases in the language.',
+			async run(step, db) {
+				const out = await step(memberA, 'adds a phrase', ADD_PHRASE, [
+					NEW_PHRASE,
+					LANG,
+					'State atlas phrase by A',
+					A,
+				])
+				const { stored, actual } = (
+					await db.query(
+						`select (select phrases_to_learn from language where lang = $1)::int as stored,
+							(select count(*) from phrase where lang = $1)::int as actual`,
+						[LANG]
+					)
+				).rows[0]
+				return out.ok && stored === actual
+			},
+		},
 		{
 			name: 'Move a deck with review sessions to another language',
 			intent:
@@ -280,51 +321,81 @@ export default {
 				`delete from user_deck where lang = $1 and uid = any($2::uuid[])`,
 				[LANG, [A, B]]
 			)
-			await admin.query(REFRESH)
+			await admin.query(`delete from phrase where id = any($1::uuid[])`, [
+				[NEW_PHRASE, B_PHRASE],
+			])
 		}
-		try {
-			await clean()
-			// A's insert refreshes meta_language and holds the view's lock until A
-			// commits; B's refresh waits for that lock.
+		const look = async () =>
+			(
+				await admin.query(
+					`select l.learners, l.phrases_to_learn,
+						(select count(*) from user_deck d where d.lang = l.lang and not d.archived)::int as decks,
+						(select count(*) from phrase p where p.lang = l.lang)::int as phrases,
+						l.learners - (select count(*) from user_deck d where d.lang = l.lang and d.uid <> $2 and not d.archived)::int as mine
+					from language l where l.lang = $1`,
+					[LANG, A]
+				)
+			).rows[0] as {
+				learners: number
+				phrases_to_learn: number
+				decks: number
+				phrases: number
+				mine: number
+			}
+		// Two writes in one language at once, A's first. If B's statement is
+		// still waiting after 300 ms, commit A so that B can finish.
+		const race = async (
+			first: [string, Array<unknown>],
+			second: [string, Array<unknown>]
+		) => {
 			await early.query('begin')
 			await become(early, memberA)
-			const o1 = await attempt(early, CREATE, [LANG])
+			const o1 = await attempt(early, ...first)
 			await late.query('begin')
 			await become(late, memberB)
 			let settled = false
-			const pending = attempt(late, CREATE, [LANG]).finally(
-				() => (settled = true)
-			)
+			const pending = attempt(late, ...second).finally(() => (settled = true))
 			await new Promise((r) => setTimeout(r, 300))
 			const waited = !settled
 			if (waited) await early.query('commit')
 			const o2 = await pending
 			await late.query('commit')
 			if (!waited) await early.query('commit')
-			const row = (
-				await admin.query(
-					`select (select learners from meta_language where lang = $1)::int as learners,
-						(select count(distinct uid) from user_deck where lang = $1)::int as decks`,
-					[LANG]
-				)
-			).rows[0]
-			const counted = (
-				await admin.query(
-					`select (select learners from meta_language where lang = $1)::int
-						- (select count(distinct uid) from user_deck where lang = $1 and uid <> $2)::int as mine`,
-					[LANG, A]
-				)
-			).rows[0].mine as number
+			return { o1, o2, waited, after: await look() }
+		}
+		try {
+			await clean()
+			const decks = await race([CREATE, [LANG]], [CREATE, [LANG]])
+			await clean()
+			const phrases = await race(
+				[ADD_PHRASE, [NEW_PHRASE, LANG, 'State atlas phrase by A', A]],
+				[ADD_PHRASE, [B_PHRASE, LANG, 'State atlas phrase by B', B]]
+			)
 			return [
 				{
 					title: 'A and B start a deck in the same language at once',
-					order: waited
-						? "A's insert runs; B's waits for the lock on meta_language; A commits; B commits"
-						: "A's insert runs; B's insert runs and commits; A commits",
-					outcomes: { A: say(o1), B: say(o2) },
-					after: at({ counted: counted === 1 ? 'yes' : 'no' }),
-					held: row.learners === row.decks,
-					consequence: `meta_language.learners is ${row.learners} and ${row.decks} people have a deck in the language.`,
+					order: raceOrder(decks.waited),
+					outcomes: { A: say(decks.o1), B: say(decks.o2) },
+					after: at({ counted: decks.after.mine === 1 ? 'yes' : 'no' }),
+					held:
+						decks.o1.ok &&
+						decks.o2.ok &&
+						decks.after.learners === decks.after.decks,
+					consequence: `language.learners is ${decks.after.learners} and ${decks.after.decks} people have an active deck in the language.`,
+				},
+				{
+					title: 'A and B add a phrase in the same language at once',
+					order: raceOrder(phrases.waited),
+					outcomes: { A: say(phrases.o1), B: say(phrases.o2) },
+					after: at({
+						deck: 'none',
+						counted: phrases.after.mine === 1 ? 'yes' : 'no',
+					}),
+					held:
+						phrases.o1.ok &&
+						phrases.o2.ok &&
+						phrases.after.phrases_to_learn === phrases.after.phrases,
+					consequence: `language.phrases_to_learn is ${phrases.after.phrases_to_learn} and the language has ${phrases.after.phrases} phrases.`,
 				},
 			]
 		} finally {

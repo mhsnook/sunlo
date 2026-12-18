@@ -1,0 +1,94 @@
+{
+	"feature": "review-session-refactored",
+	"title": "Review session, refactored: a forward-only stage on the session row, one review per card, the archived-deck wall in one place",
+	"model": "a30b369b8fec8e4f226c8d6b02c83a2168dadfd3",
+	"states": {
+		"total": 672,
+		"ok": 30,
+		"bad": 0,
+		"untested": 52,
+		"tested": 4,
+		"dbwall": 0,
+		"nopath": 0,
+		"db": 502,
+		"breach": 84
+	},
+	"invariants": [
+		{
+			"name": "StageNeverBack",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 84
+		},
+		{
+			"name": "NoReviewAfterDone",
+			"holds": true,
+			"reliesOn": "an untested app guard",
+			"brokenOnDatabase": 24
+		}
+	],
+	"database": {
+		"attempts": 2550,
+		"matchSpec": 2086,
+		"unnamedActions": 7,
+		"columnWrites": 11,
+		"probes": 6,
+		"races": 1
+	},
+	"findings": [
+		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: ScoreAgainA, ScoreGoodA, BeginA, GoBackA, SkipGoBackA, AgainRoundA"
+		},
+		{
+			"kind": "app-only wall",
+			"title": "StartA, ReReviewGoodA, ScoreGoodA, ScoreAgainA, GoBackA, SkipGoBackA, AgainRoundA, FinishA, SkipAgainRoundA, ReReviewAgainA, CorrectToAgainA, CorrectToGoodA, BeginA: stopped only by the app"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "NullStageA: The stage is a column on the session row and is never null (answer 4). Today a null milestone breaks the order."
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_card_review: id on update, created_at on update"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "user_review_session: created_at on update"
+		},
+		{
+			"kind": "probe",
+			"title": "A device whose clock is behind completes the session"
+		},
+		{
+			"kind": "probe",
+			"title": "A milestone stamped in the future"
+		},
+		{
+			"kind": "probe",
+			"title": "A review stamped in the future"
+		},
+		{
+			"kind": "probe",
+			"title": "Review a card whose phrase is archived"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a session to another language"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a review to another language"
+		}
+	],
+	"held": [
+		"Users mark rows deleted or archived, never hard delete (docs/database.md); the milestone log is append-only.",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"Users mark rows deleted or archived, never hard delete (docs/database.md).",
+		"Nobody starts a session in another person's name.",
+		"Nobody moves another person's session to a new stage.",
+		"Nobody changes another person's review.",
+		"8 undeclared column writes refused or overridden by the server",
+		"Race: A presses Start on two devices at once"
+	]
+}

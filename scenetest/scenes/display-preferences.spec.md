@@ -2,7 +2,6 @@
 
 learner:
 
-- login
 - openTo /profile
 - up
 - see profile-page
@@ -14,7 +13,6 @@ cleanup: supabase.from('user_profile').update({ font_preference: 'default' }).eq
 
 learner:
 
-- login
 - openTo /profile
 - up
 - see display-preferences-page
@@ -28,7 +26,6 @@ cleanup: supabase.from('user_profile').update({ review_answer_mode: '2-buttons' 
 
 learner:
 
-- login
 - openTo /profile
 - up
 - see display-preferences-page
@@ -42,7 +39,6 @@ cleanup: supabase.from('user_profile').update({ review_answer_mode: '4-buttons' 
 
 learner:
 
-- login
 - openTo /profile
 - up
 - see display-preferences-page

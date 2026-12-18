@@ -5,7 +5,6 @@ cleanup: supabase.from('notification').delete().eq('uid', '[learner.key]').eq('t
 
 friend:
 
-- login
 - openTo /learn/[team.lang_full]/requests/[team.full_request_for_comments]
 - up
 - see request-detail-page
@@ -19,7 +18,6 @@ friend:
 
 learner:
 
-- login
 - openTo /notifications
 - up
 - see notifications-page
@@ -33,7 +31,6 @@ cleanup: supabase.from('notification').delete().eq('type', 'comment_replied').gt
 
 learner2:
 
-- login
 - openTo /learn/[team.lang_full]/requests/[team.full_request_for_comments]
 - up
 - see request-detail-page
@@ -49,7 +46,6 @@ learner2:
 
 learner:
 
-- login
 - openTo /notifications
 - up
 - seeText commented on your request
@@ -62,7 +58,6 @@ cleanup: supabase.from('notification').delete().eq('type', 'phrase_referenced').
 
 learner3:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_request_for_answers]
 - up
 - see request-detail-page
@@ -89,7 +84,6 @@ cleanup: supabase.from('notification').delete().eq('type', 'request_upvoted').gt
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/requests/[team.partial_request_for_upvote]
 - up
 - see request-detail-page
@@ -105,7 +99,6 @@ learner:
 
 learner2:
 
-- login
 - openTo /notifications
 - up
 - seeText upvoted your request
@@ -117,7 +110,6 @@ learner2:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/contributions
 - up
 - see contributions-page

@@ -9,7 +9,6 @@ cleanup: supabase.from('admin_user').delete().eq('uid', '[learner.key]')
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/phrases/[team.partial_nocard_phrase]
 - up
 - see admin-gear-link
@@ -25,7 +24,6 @@ cleanup: supabase.from('admin_user').delete().eq('uid', '[learner.key]')
 
 learner:
 
-- login
 - openTo /admin/[team.lang_partial]/phrases
 - up
 - see admin-phrases-page
@@ -47,7 +45,6 @@ cleanup: supabase.from('phrase_translation').update({ archived: false }).eq('phr
 
 learner:
 
-- login
 - openTo /admin/[team.lang_partial]/phrases/[team.partial_nocard_phrase]
 - up
 - see admin-phrase-detail
@@ -58,7 +55,6 @@ learner:
 
 friend:
 
-- login
 - openTo /learn/[team.lang_partial]/phrases/[team.partial_nocard_phrase]
 - up
 - notSee admin-gear-link
@@ -71,7 +67,6 @@ friend:
 
 friend:
 
-- login
 - openTo /admin/[team.lang_partial]/phrases
 - up
 - see admin-phrases-page
@@ -95,7 +90,6 @@ cleanup: supabase.from('phrase').update({ archived: false }).eq('id', '[team.par
 
 learner:
 
-- login
 - openTo /admin/[team.lang_partial]/phrases/[team.partial_nocard_phrase]
 - up
 - see admin-phrase-detail

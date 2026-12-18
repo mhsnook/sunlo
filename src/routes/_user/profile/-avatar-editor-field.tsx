@@ -45,6 +45,7 @@ export function AvatarEditorField() {
 						className="absolute z-50 h-full cursor-pointer place-items-stretch justify-center opacity-0"
 						type="file"
 						id="avatarUploadInput"
+						data-testid="avatar-upload-input"
 						name="files[]"
 						accept="image/*"
 						onChange={sendImage.mutate}

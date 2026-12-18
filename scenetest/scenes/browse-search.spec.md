@@ -2,7 +2,6 @@
 
 learner:
 
-- login
 - openTo /browse
 - see browse-page
 - see browse-search-trigger
@@ -18,7 +17,6 @@ learner:
 
 learner:
 
-- login
 - openTo /browse?search=true
 - see browse-search-overlay
 - see browse-search-input

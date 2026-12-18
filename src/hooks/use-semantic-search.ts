@@ -6,8 +6,7 @@ import { MIN_QUERY_LENGTH, type SearchEntityType } from '@/hooks/search-config'
 
 // One layer of the search stack: calls the Worker's /api/search
 // (worker/search.ts) and returns raw entity results (phrases, requests,
-// playlists). Composed by `useHybridSearch` for the /search route and called
-// directly by the chat client (via runSemanticSearch in features/chat/api.ts).
+// playlists). Composed by `useHybridSearch` for the /search route.
 //
 // Two query modes:
 //   - 'text'   — caller passes a string; the Worker embeds it with BGE-M3
@@ -41,7 +40,7 @@ const EMPTY_RESULTS: Array<SemanticResult> = []
 
 /**
  * Plain async function — calls /api/search directly. Use for
- * imperative call sites (chat submit handlers, mutation onClick) where a
+ * imperative call sites (submit handlers, mutation onClick) where a
  * hook doesn't fit. For reactive search-as-you-type, use useSemanticSearch.
  */
 export async function runSemanticSearch(

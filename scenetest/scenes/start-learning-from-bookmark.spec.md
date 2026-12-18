@@ -13,7 +13,6 @@ setup: supabase.from('user_profile').update({ username: 'NewLearner1', languages
 
 new-user:
 
-- login
 - openTo /learn/[team.lang_full]/requests/[team.full_shared_chat_request]
 - up
 - see request-detail-page

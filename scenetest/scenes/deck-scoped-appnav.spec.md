@@ -9,7 +9,6 @@ cleanup: supabase.from('user_deck').delete().eq('uid', '[new-user.key]').eq('lan
 
 new-user:
 
-- login
 - openTo /learn/[team.lang_full]
 - up
 - see deck-feed-page
@@ -22,7 +21,6 @@ new-user:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]
 - up
 - see deck-feed-page

@@ -19,7 +19,7 @@ The skill documents and proposes only. In this repository that means it changes 
 
 - A and B are the two `new-user` accounts in `supabase/seeds/seed-0-auth.sql`: `d4e5f6a7-b8c9-4d0e-a1f2-b3c4d5e6f7a8` and `2e4e5f6a-7b8c-4d0e-a1f2-b3c4d5e6f7a8`.
 - An admin, where a machine needs one, is the seeded admin `a0a0a0a0-1d1d-4a0a-8a0a-a0a0a0a0a0a0`. It is in `admin_user` but has no `user_profile` row, so it cannot own a row with a foreign key to `user_profile`.
-- Each modelled row has a fixed uuid of the form `a71a5000-0000-4000-8000-000000000NNN` that no other feature uses. `requests` uses `001` to `004`, `playlists` `101` and `102`, `phrases` `201`, `translations` `301` to `303`, `read-receipts` `401` to `403`, `decks` `501` to `505`, `cards` `601` to `603`, `phrase-tags` `701` to `709`, `review-session` `901` to `913`, `comment-upvotes` `920` to `922`, `message-tags` `930` to `933` and `onboarding` `940` to `942`. The hundreds are nearly used up, so start a new feature at the next free ten above the highest number listed here, and add its range to this list.
+- Each modelled row has a fixed uuid of the form `a71a5000-0000-4000-8000-000000000NNN` that no other feature uses. `requests` uses `001` to `004`, `playlists` `101` and `102`, `phrases` `201`, `translations` `301` to `303`, `read-receipts` `401` to `403`, `decks` `501` to `506`, `cards` `601` to `604`, `phrase-tags` `701` to `711` (the `-refactored` folders use the ranges of the machines they replace), `review-session` `901` to `913`, `comment-upvotes` `920` to `922`, `message-tags` `930` to `933`, `onboarding` `940` to `942` and `friends-refactored` `950`. The shared rule probes in `cross-table-rules.ts` move a row to `9ff` and back. The hundreds are nearly used up, so start a new feature at the next free ten above the highest number listed here, and add its range to this list.
 - Foreign-key targets, such as a phrase and its language, come from the seeds.
 
 ## The throwaway database
@@ -27,7 +27,7 @@ The skill documents and proposes only. In this repository that means it changes 
 ```bash
 npx --yes pnpm@12.23.0 install
 scripts/db-native.sh reset                 # native Postgres 16 on 127.0.0.1:54399, database sunlo
-npx --yes pnpm@12.23.0 atlas run friends   # baseline: 4440/4440 attempts match the spec
+npx --yes pnpm@12.23.0 atlas run friends   # baseline: 64/64 attempts match the spec
 npx --yes pnpm@12.23.0 atlas run <feature> # check, hammer, report
 ```
 
@@ -65,11 +65,36 @@ npx tsc --noEmit -p atlas
 
 Commit the feature folder with the `results.json` from a real `atlas run`. `atlas/.out/` is generated and ignored.
 
+## The atlas in CI
+
+Two workflows run the atlas. Each one runs on a pull request, and on a push to `main` or `develop/**`, only when the files it depends on change.
+
+`State atlas cross-check` (`.github/workflows/atlas-cross-check.yaml`) runs every spec on TLC as well as on Quint's evaluator, and fails if the two find different state graphs. A difference means the evaluator read the spec wrongly. It runs when one of these changes, and needs Java but no database:
+
+- a spec: `atlas/**/*.qnt` or `atlas/**/meta.json`
+- the engine: `packages/state-atlas/lib/**`
+- the Quint version: `packages/state-atlas/package.json`
+
+`State atlas hammer` (`.github/workflows/atlas-hammer.yaml`) starts the throwaway database on Postgres 16, runs `atlas run`, and fails if any `results.json` differs from the committed one. A difference means the database now allows or refuses something it did not before, or a spec changed and its results were not re-run. It runs when `supabase/**`, `scripts/db-native.sh`, `atlas/**` or `packages/state-atlas/**` changes. The database is built from `supabase/schemas/base.sql`, not from the migrations, so a migration is tested only once `base.sql` holds it.
+
+If the change is intended, commit the new results:
+
+```bash
+scripts/db-native.sh reset
+npx --yes pnpm@12.23.0 atlas run
+```
+
+To run the cross-check locally, with Java 17 or later:
+
+```bash
+npx --yes pnpm@12.23.0 atlas check --cross-check
+```
+
 ## The worked examples
 
 - `friends`: a log the database validates.
 - `requests` and `playlists`: soft-deleted rows, app-only guards and a counter. `playlists` was documented by following the skill.
 - `phrases`, `translations` and `read-receipts`: flags that an RPC or an update policy guards, with a third person (an admin) who has no variable. `read-receipts` has no invariants, because the rules its section states are about which columns an update may change, so its findings come from the off-spec actions, the column probes and the probes.
 - `decks`, `cards` and `phrase-tags`: a materialized view read back as a variable (`decks`), invariants taken from unchecked Ideal items (`cards`), and a partial unique index built into the variables (`phrase-tags`).
-- `friends-refactored` and `requests-refactored`: redesigns. `requests-refactored/adapter.ts` shows how a redesign reuses the adapter of the machine it replaces.
-- `playlists/Playlists.tla` and `playlists/adapter.ts` are the shapes to copy for a new spec and adapter. `friends/adapter.ts` has the `races` to copy.
+- `requests-refactored`: a redesign. Its `adapter.ts` shows how a redesign reuses the adapter of the machine it replaces.
+- `friends/Friends.qnt` is the shape to copy for a new spec, with `commit` as in the package README where the tables enforce constraints of their own. `playlists/adapter.ts` is the shape to copy for an adapter, and `friends/adapter.ts` has the `races` to copy.

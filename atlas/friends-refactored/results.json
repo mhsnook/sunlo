@@ -1,0 +1,69 @@
+{
+	"feature": "friends-refactored",
+	"title": "Friend requests, refactored: messages and read receipts only between friends",
+	"model": "28ceb1cdbbbf3774d40947d9d9f4db5fe134ee9d",
+	"states": {
+		"total": 48,
+		"ok": 17,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 31,
+		"nopath": 0,
+		"db": 0,
+		"breach": 0
+	},
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"holds": true,
+			"reliesOn": "the database",
+			"brokenOnDatabase": 0
+		}
+	],
+	"database": {
+		"attempts": 256,
+		"matchSpec": 244,
+		"unnamedActions": 0,
+		"columnWrites": 30,
+		"probes": 13,
+		"races": 2
+	},
+	"findings": [
+		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: ReadB"
+		},
+		{
+			"kind": "undeclared write",
+			"title": "chat_message: created_at on insert/update, related_message_id on insert/update, request_id on insert/update, playlist_id on insert/update, read_at on insert, id on update, sender_uid on update, message_type on update, phrase_id on update, lang on update"
+		},
+		{
+			"kind": "probe",
+			"title": "Rewrite id or created_at"
+		},
+		{
+			"kind": "probe",
+			"title": "Stamp a new row in the future"
+		},
+		{
+			"kind": "probe",
+			"title": "Share an archived phrase"
+		}
+	],
+	"held": [
+		"16 undeclared column writes refused or overridden by the server",
+		"Forge the other person's accept",
+		"Invite yourself",
+		"Act for a pair you are not in",
+		"Leave the pair keys empty",
+		"Swap the pair keys",
+		"Send no action type",
+		"Post-date an accept, then get removed",
+		"Post-date an invite, then get declined",
+		"Chat without being friends",
+		"Remove a friend, then read the old messages",
+		"Race: A cancels while B accepts",
+		"Race: B accepts while A cancels"
+	]
+}

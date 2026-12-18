@@ -1,0 +1,56 @@
+{
+	"module": "FriendsRefactored",
+	"title": "Friend requests, refactored: messages and read receipts only between friends",
+	"source": "The owner's answers on #914 (7 and 9 Dec), checked against what Sunlo's database does today",
+	"init": {
+		"yesA": "no",
+		"yesB": "no",
+		"kindA": "guest",
+		"kindB": "guest",
+		"msg": "none"
+	},
+	"dims": [
+		{
+			"name": "yesA",
+			"values": ["no", "yes"],
+			"about": "whether A has a yes that counts: newer than every no in the pair"
+		},
+		{
+			"name": "yesB",
+			"values": ["no", "yes"],
+			"about": "whether B has a yes that counts: newer than every no in the pair"
+		},
+		{
+			"name": "kindA",
+			"values": ["guest", "member"],
+			"about": "is A an anonymous visitor or a signed-up member"
+		},
+		{
+			"name": "kindB",
+			"values": ["guest", "member"],
+			"about": "is B an anonymous visitor or a signed-up member"
+		},
+		{
+			"name": "msg",
+			"values": ["none", "unread", "read"],
+			"about": "A's chat_message to B; reading it sets read_at"
+		}
+	],
+	"constraints": [],
+	"invariants": [
+		{
+			"name": "GuestsStaySilent",
+			"says": "A guest has never said yes to anyone, or sent a message."
+		}
+	],
+	"guards": {},
+	"view": {
+		"x": "yesA",
+		"y": "yesB",
+		"z": "msg",
+		"w": "kindB"
+	},
+	"note": "This is the intended design, with the same database as the current one, so every disagreement is a place where today's database differs from the design. Answer 1 on #914 settles that removing a friend leaves the messages in place and that a read receipt needs a friendship; 11, 13 and 29 are the probes that apply to every table. The read-receipts model covers read_at in more detail; this one covers only how it depends on the friendship. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack.",
+	"replaces": "friends",
+	"label": "friends (refactored)"
+}

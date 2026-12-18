@@ -4,7 +4,6 @@ cleanup: supabase.from('phrase_translation').delete().eq('added_by', '[learner.k
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/phrases/[team.partial_attach_phrase]
 - up
 - click add-translations-trigger
@@ -21,7 +20,6 @@ cleanup: supabase.from('phrase_tag').delete().eq('uid', '[learner.key]').gte('cr
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/phrases/[team.partial_attach_phrase]
 - up
 - click add-tags-trigger

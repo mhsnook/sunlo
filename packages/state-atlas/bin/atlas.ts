@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// atlas check [feature]    model-check each feature's spec and classify every state
+// atlas check [feature]    explore each feature's spec and classify every state;
+//                           --cross-check also runs TLC and compares (needs Java)
 // atlas hammer [feature]   fire every action at the real database and compare
 // atlas report [feature]   print what was found
 // atlas view               open the explorer on the results
@@ -8,6 +9,7 @@
 import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { stopApalache } from '../lib/apalache.ts'
 import { check } from '../lib/check.ts'
 import { fold } from '../lib/fold.ts'
 import { hammer } from '../lib/hammer.ts'
@@ -47,7 +49,9 @@ const hasAdapter = (name: string) => existsSync(join(dir, name, 'adapter.ts'))
 
 const steps: Record<string, (name: string) => Promise<void>> = {
 	check: async (name) => {
-		await check(name, join(dir, name), out)
+		await check(name, join(dir, name), out, console.log, {
+			crossCheck: flags.has('cross-check'),
+		})
 		await fold(name, join(dir, name), out)
 	},
 	hammer: async (name) => {
@@ -61,16 +65,29 @@ const steps: Record<string, (name: string) => Promise<void>> = {
 	report: async (name) => console.log(await report(name, join(dir, name), out)),
 }
 
+// A signal sent to this process alone, not its group, would leave the Apalache
+// server running: stop it first, then exit as the signal would have.
+for (const [signal, code] of [
+	['SIGINT', 130],
+	['SIGTERM', 143],
+] as const)
+	process.once(signal, () => {
+		void stopApalache().finally(() => process.exit(code))
+	})
+
 if (command === 'view') await serve(dir, out, Number(flags.get('port') ?? 4173))
-else if (command === 'run')
-	for (const name of await features()) {
-		await steps.check(name)
-		await steps.hammer(name)
-		await steps.report(name)
+else if (command === 'run' || command in steps)
+	try {
+		for (const name of await features())
+			if (command === 'run') {
+				await steps.check(name)
+				await steps.hammer(name)
+				await steps.report(name)
+			} else await steps[command](name)
+	} finally {
+		await stopApalache()
 	}
-else if (command in steps)
-	for (const name of await features()) await steps[command](name)
 else
 	console.log(
-		'usage: atlas <check|hammer|report|run|view> [feature] [--dir=atlas] [--port=4173]'
+		'usage: atlas <check|hammer|report|run|view> [feature] [--dir=atlas] [--port=4173] [--cross-check]'
 	)

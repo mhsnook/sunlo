@@ -1,28 +1,9 @@
-# learner views activity feed with requests and playlists
-
-learner:
-
-- login
-- go-to-deck
-- see feed-item-list
-- see feed-item-playlist [team.full_playlist_for_edits]
-
-# learner switches to popular tab on feed
-
-learner:
-
-- login
-- go-to-deck
-- click feed-tab-popular
-- see feed-item-list
-
 # learner upvotes a playlist in feed
 
 cleanup: supabase.from('phrase_playlist_upvote').delete().eq('uid', '[learner.key]').eq('playlist_id', '[team.full_playlist_for_edits]')
 
 learner:
 
-- login
 - go-to-deck
 - see feed-item-playlist [team.full_playlist_for_edits]
 - up
@@ -43,7 +24,6 @@ cleanup: supabase.from('phrase_playlist_upvote').delete().eq('uid', '[learner.ke
 
 learner:
 
-- login
 - go-to-deck
 - click feed-item-playlist [team.full_playlist_for_edits] upvote-playlist-button
 - seeToast toast-success
@@ -56,7 +36,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn
 - see decks-list-grid
 - up
@@ -75,7 +54,6 @@ cleanup: supabase.from('chat_message').update({ read_at: null }).eq('sender_uid'
 
 learner:
 
-- login
 - openTo /learn
 - see decks-list-grid
 - up

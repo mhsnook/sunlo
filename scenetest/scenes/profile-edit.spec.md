@@ -4,7 +4,6 @@ cleanup: supabase.from('user_profile').update({ username: '[learner.username]' }
 
 learner:
 
-- login
 - openTo /profile
 - up
 - see profile-page
@@ -20,7 +19,6 @@ cleanup: supabase.from('user_profile').update({ languages_known: [{ lang: 'eng',
 
 learner:
 
-- login
 - openTo /profile
 - up
 - see update-profile-form

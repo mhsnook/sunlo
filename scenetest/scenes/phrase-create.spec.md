@@ -4,7 +4,6 @@ cleanup: supabase.from('phrase').delete().eq('added_by', '[learner.key]').gte('c
 
 learner:
 
-- login
 - openTo /learn/[team.lang_full]/phrases/new
 - up
 - see add-phrase-page

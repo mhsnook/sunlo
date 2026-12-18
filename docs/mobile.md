@@ -48,10 +48,9 @@ the phone, not your computer, so `VITE_SUPABASE_URL="http://localhost:54321"`
 fails on a device. Android also blocks cleartext HTTP from API 28 onward. Point
 a device build at https services.
 
-`VITE_API_ORIGIN` differs from `VITE_PUBLIC_ORIGIN` while Vercel still serves
-`sunlo.app`: Vercel has no `/api` routes, and the Worker lives on
-`workers.dev`. Once `sunlo.app` moves to the Worker (`docs/deployment.md`), the
-fallback is correct and you can drop the variable.
+The Worker serves `sunlo.app`, so the fallback reaches production's `/api`
+routes. Set `VITE_API_ORIGIN` only to point the app at a branch's Worker
+Preview.
 
 ## Test on a device
 
@@ -66,11 +65,11 @@ needs a run on a device or an emulator.
      `SUPABASE_ANON_KEY` pair from `wrangler.jsonc` `vars`. This is
      production data, the same data the Worker Previews use, so anything you
      write is real.
-   - `VITE_API_ORIGIN`: the production Worker, at
-     `https://sunlo.<account-subdomain>.workers.dev`. If the branch changes
-     `worker/` or `.flue/`, use the branch's Worker Preview instead, at
-     `https://<branch>-sunlo.<account-subdomain>.workers.dev`. The Cloudflare
-     workflow builds one for each pull request (`docs/deployment.md`).
+   - `VITE_API_ORIGIN`: leave it unset to use production's `/api` at
+     `https://sunlo.app`. If the branch changes `worker/` or `.flue/`, set it
+     to the branch's Worker Preview, a `*.sunlo.app` host. The Cloudflare
+     workflow builds one for each pull request and posts its URL on the pull
+     request (`docs/deployment.md`). Copy the URL from that comment.
 2. Start an emulator in Android Studio, or connect a phone with USB debugging
    on.
 3. Run `pnpm cap:run:android`. It builds, syncs, and asks which device to use.

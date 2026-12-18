@@ -11,7 +11,6 @@ cleanup: supabase.from('user_card').delete().eq('uid', '[learner.key]').eq('lang
 
 learner:
 
-- login
 - go-to-deck
 - click appnav-review
 - up

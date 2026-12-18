@@ -5,7 +5,6 @@ cleanup: supabase.from('user_review_session').delete().eq('uid', '[learner.key]'
 
 learner:
 
-- login
 - go-to-deck
 - click appnav-feed
 - up
@@ -27,7 +26,6 @@ learner:
 
 learner:
 
-- login
 - go-to-deck
 - click /learn
 - up
@@ -41,7 +39,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn
 - up
 - click sidebar-profile-settings-link
@@ -53,7 +50,6 @@ learner:
 
 learner:
 
-- login
 - go-to-deck
 - click navbar-search-button
 - scope browse-search-overlay
@@ -66,7 +62,6 @@ cleanup: supabase.from('user_card').delete().eq('uid', '[learner.key]').eq('phra
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/phrases/[team.partial_nocard_phrase]
 - up
 - see phrase-detail-page
@@ -81,7 +76,6 @@ learner:
 
 learner:
 
-- login
 - openTo /learn/[team.lang_partial]/phrases/[team.partial_phrase_with_card]
 - up
 - see phrase-detail-page
@@ -101,22 +95,10 @@ learner:
 - up
 - seeToast toast-success
 
-# learner opens add-phrase page from deck context menu
-
-learner:
-
-- login
-- go-to-deck
-- click top-right-context-menu
-- click phrases-new-menu-item
-- up
-- see add-phrase-page
-
 # learner navigates from add-phrase to bulk-add
 
 learner:
 
-- login
 - go-to-deck
 - click top-right-context-menu
 - click phrases-new-menu-item
@@ -135,7 +117,6 @@ cleanup: supabase.from('user_card').delete().eq('uid', '[learner.key]').eq('lang
 
 learner:
 
-- login
 - go-to-deck
 - click appnav-review
 - up

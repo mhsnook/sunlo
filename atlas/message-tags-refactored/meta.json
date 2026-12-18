@@ -1,0 +1,37 @@
+{
+	"module": "MessageTagsRefactored",
+	"title": "Message tags, refactored: removing a link deletes it",
+	"label": "message tags (refactored)",
+	"source": "The intended design, checked against what Sunlo's database does today",
+	"replaces": "message-tags",
+	"init": {
+		"tag": "none",
+		"link": "no"
+	},
+	"dims": [
+		{
+			"name": "tag",
+			"values": ["none", "live", "archived"],
+			"about": "the message_tag row with the model's slug, and its archived flag"
+		},
+		{
+			"name": "link",
+			"values": ["no", "yes"],
+			"about": "is there a message_tag_link from the message to the tag; a row marked deleted today reads as no"
+		}
+	],
+	"constraints": [
+		{
+			"name": "LinkNeedsTag",
+			"sql": "message_tag_link_tag_slug_fkey",
+			"says": "A link needs its tag."
+		}
+	],
+	"invariants": [],
+	"guards": {},
+	"view": {
+		"x": "tag",
+		"y": "link"
+	},
+	"note": "Answer 28 removed the chat prototype (#926), but this machine is not part of it. The message here is a request's message (phrase_request.message_id, made by create_orphan_message), and the admin messages pages and the admin request page still attach and detach tags. So the folder is redesigned rather than retired. Removing a link deletes the row. The owner's words, of phrase tags and then of these: removed tags can just be deleted, they carry no special meta data. This is a deliberate exception to the soft-delete convention of docs/database.md and to guard_soft_delete_only on message_tag_link. So a link is there or not, there is nothing to restore, tagging the message again is an ordinary insert, and one link per message and tag is a plain unique index, the Db guard on AttachAdmin. The adapter reads a row marked deleted as absent, as the app shows it. An archived tag cannot be linked (section 9); that is modelled as a database rule, and whether it should be is a question. A link to an archived tag can still be removed, so the screens must show it. Whether an archived tag keeps its soft state was not asked; it is left as it is, and an insert may create a tag that is already archived (answer 30). Rules every redesign states the same way: no update changes id or created_at (answer 13); created_at is never later than server time (answer 29). Probes try each; the column probes also report created_at. No row here references a phrase, so the archived-phrase rule (answer 11) does not arise. Deleting a tag stays off-spec (EraseTagAdmin), as do writes by a member and any update of a link. Left out, as in message-tags: other messages, the tag's label, description and sort order. Run against a local Postgres 16 with Sunlo's schema and seeds."
+}
