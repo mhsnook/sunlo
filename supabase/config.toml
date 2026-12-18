@@ -106,8 +106,7 @@ enabled = true
 site_url = "https://sunlo.app"
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
 additional_redirect_urls = [
-	"https://sunlo-tanstack-*-michaelsnook.vercel.app/*",
-	"https://sunlo-tanstack-*-michaelsnooks-projects.vercel.app/*",
+	"https://*.sunlo.app/**",
 	"https://www.sunlo.app/*",
 	"http://localhost:5173/*",
 	"https://www.sunlo.app/getting-started",

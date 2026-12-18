@@ -111,12 +111,8 @@ Workers Builds defaults to Node 24, which matches `engines`.
 | `SUPABASE_PROJECT_ID`   | variable | Production project ref; the CLI looks up preview branches under it.  |
 | `SUPABASE_ACCESS_TOKEN` | secret   | A Supabase personal access token.                                    |
 
-**Supabase Auth redirects.** Add the preview hostnames to Supabase Auth's redirect allow-list (`additional_redirect_urls` in `supabase/config.toml`) as `https://*-sunlo.<account-subdomain>.workers.dev/**`. Use the account's own subdomain, not a wildcard: anyone can create a `*.workers.dev` host. `config.toml` reaches the preview branches only. Previews on production data need the same pattern in the production project's Auth settings (Dashboard › Authentication › URL Configuration), or sign-in links there redirect to the wrong host.
+**Domains.** The `sunlo.app` custom domain is set on the `sunlo` Worker's Domains tab in the Cloudflare dashboard, enabled for Production and Preview. Production serves at `https://sunlo.app`. Each preview serves at `https://<preview-name>.sunlo.app`, and each upload also gets its own deployment URL on `sunlo.app`. The `workers.dev` hosts are off, and `wrangler.jsonc` sets `workers_dev` and `preview_urls` to `false` so that a deploy keeps them off. To manage the domain from `wrangler.jsonc` instead, remove it from the dashboard and add `"routes": [{ "pattern": "sunlo.app", "custom_domain": true, "previews_enabled": true }]` ([Custom domains for Previews](https://developers.cloudflare.com/workers/previews/custom-domains/)).
 
-### Moving sunlo.app from Vercel
+Cloudflare adds `X-Robots-Tag: noindex` to `workers.dev` previews but not to custom-domain previews, so search engines can index a `*.sunlo.app` preview.
 
-Until the move, Vercel still serves `sunlo.app`, and `middleware.ts` gives it the same Open Graph previews. To move:
-
-1. Check the Worker at `sunlo.<account-subdomain>.workers.dev`.
-2. Add `"routes": [{ "pattern": "sunlo.app", "custom_domain": true }]` to `wrangler.jsonc` and merge it to main.
-3. Disconnect the Vercel project, then delete `vercel.json` and `middleware.ts`.
+**Supabase Auth redirects.** Supabase Auth's redirect allow-list (`additional_redirect_urls` in `supabase/config.toml`) holds `https://*.sunlo.app/**` for the previews. `config.toml` reaches the preview branches only. Previews on production data need the same pattern in the production project's Auth settings (Dashboard › Authentication › URL Configuration), or sign-in links there redirect to the wrong host.

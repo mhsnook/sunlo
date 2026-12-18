@@ -61,11 +61,8 @@ talks to a third party.
 
 ```mermaid
 flowchart LR
-  subgraph V["Vercel"]
-    SPA["Sunlo SPA<br/>React + TanStack Router"]
-  end
-
   subgraph CF["Cloudflare"]
+    SPA["Sunlo SPA<br/>React + TanStack Router<br/>(Worker static assets)"]
     Search["Worker: POST /api/search<br/>(query → embed → similarity)"]
     WA["Workers AI<br/>BGE-M3 embedder"]
   end
@@ -86,8 +83,8 @@ flowchart LR
   Embed -- "upsert search_corpus" --> DB
 ```
 
-Hosting split: Vercel serves the SPA, Cloudflare hosts the embedding model,
-Supabase owns everything else (Postgres, RPCs, edge functions, auth). All
+Hosting split: one Cloudflare Worker serves the SPA and `/api`, Workers AI
+hosts the embedding model, and Supabase owns everything else (Postgres, RPCs, edge functions, auth). All
 the moving parts live inside Supabase — that's where the architectural
 weight is.
 
@@ -198,18 +195,13 @@ onSuccess: (data) => {
 
 ## Deployment
 
-The app is deployed to **Vercel**.
+One Cloudflare Worker serves the app at `https://sunlo.app`. Workers Builds deploys `main`,
+and each pull request gets a preview at `https://<branch>.sunlo.app`. Details:
+`worker/README.md`, "Deploying".
 
-### Vercel-Specific Features
-
-**Social Previews (Open Graph):** The app uses
-[Vercel Edge Middleware](https://vercel.com/docs/functions/edge-middleware)
-(`middleware.ts`) to serve Open Graph meta tags to social media crawlers. Since the app is
-a pure SPA with no SSR, this middleware intercepts crawler requests and returns a minimal
-HTML page with OG tags for link previews on Facebook, Twitter, LinkedIn, WhatsApp, etc.
-
-This feature **only works on Vercel** - if you deploy elsewhere, social link previews will
-not work without implementing an equivalent solution for your platform.
+**Social previews (Open Graph):** the app is a single-page app with no SSR, so the Worker
+runs for `/learn/*` and gives social crawlers a minimal HTML page with Open Graph tags
+(`worker/og.ts`). Every other path is a static file.
 
 ## Native Apps with Capacitor
 
