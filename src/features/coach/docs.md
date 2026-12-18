@@ -4,6 +4,12 @@ The coach is a chat that builds a learner's deck with them. It renders at `/coac
 
 The route sits outside `_user`, so it has none of the app's chrome. It is open to visitors without an account; for a signed-in learner, `src/routes/coach.tsx` loads the same user data `_user` loads.
 
+## Loading the coach
+
+The coach never loads with the first page. An eager module, such as a route's `loader`, may import one file: `preload.ts`. It holds no coach code, only `loadCoach()` (a dynamic import of the feature), `preloadLibrary()` and `preloadCoachData()`. An ESLint rule (`no-restricted-imports` in `eslint.config.js`) refuses a static import of anything else in the feature, from anywhere but the feature itself and the `coach*.lazy.tsx` routes. A route's `loader` runs from the entry chunk, so a static import there puts the whole coach, the Flue SDK and the request form in every first load.
+
+`CoachSocket` (`src/components/coach-socket.tsx`) is the frame another page shows the coach in. It renders a short invitation; pressing its button runs `preloadCoachData`, loads the code and mounts `CoachEmbed`, which asks for a language and then shows `CoachPage`. The front page has one (`routes/-homepage/coach-section.tsx`).
+
 ## The agent
 
 The coach is a [Flue](https://flueframework.com) agent, `.flue/agents/coach.ts`. Flue runs each conversation in its own Durable Object (`FlueCoachAgent`), which keeps the transcript, runs the model and the tools, and retries a turn that a deploy interrupts. `.flue/app.ts` mounts it at `/api/coach/agent/:id`, behind the Supabase token check and `requireOwnConversation` (`worker/coach-access.ts`).

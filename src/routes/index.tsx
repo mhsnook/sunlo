@@ -2,6 +2,7 @@ import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 
 import { Compass, LogIn } from 'lucide-react'
 import { HeroSection } from './-homepage/hero-section'
+import { CoachSection } from './-homepage/coach-section'
 import { CrowdSourcedSection } from './-homepage/crowd-sourced-section'
 import { SpacedRepetitionSection } from './-homepage/spaced-repetition-section'
 import { SocialLearningSection } from './-homepage/social-learning-section'
@@ -47,6 +48,7 @@ function Index() {
 				<ThemeToggle />
 			</div>
 			<HeroSection />
+			<CoachSection />
 			<CrowdSourcedSection />
 			<SpacedRepetitionSection />
 			<SocialLearningSection />
