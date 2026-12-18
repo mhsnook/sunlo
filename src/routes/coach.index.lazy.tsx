@@ -1,5 +1,5 @@
 import { createLazyFileRoute } from '@tanstack/react-router'
-import { CoachLanguageList } from '@/features/coach'
+import { CoachLanguageList } from '@/features/coach/components/coach-language-list'
 
 export const Route = createLazyFileRoute('/coach/')({
 	component: CoachIndexPage,

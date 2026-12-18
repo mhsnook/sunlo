@@ -8,9 +8,8 @@ export const loadCoach = () => import('./index')
 export const preloadLibrary = () =>
 	import('./library').then((library) => library.preloadLibrary())
 
-/** Everything the coach reads at first render, for a signed-in learner or a visitor. */
+/** What the coach needs before it renders, for a signed-in learner or a visitor. */
 export async function preloadCoachData(uid: string | null | undefined) {
-	void preloadLibrary()
 	await Promise.all([
 		languagesCollection.preload(),
 		uid ? authLifecycle.loadAllTheRequiredUserDataAfterNewLogin(uid) : null,

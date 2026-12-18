@@ -3,4 +3,3 @@
 
 export { CoachPage } from './components/coach-page'
 export { CoachEmbed } from './components/coach-embed'
-export { CoachLanguageList } from './components/coach-language-list'

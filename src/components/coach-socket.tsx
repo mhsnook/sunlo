@@ -2,7 +2,12 @@ import { lazy, Suspense, useState, useTransition } from 'react'
 import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Loader } from '@/components/ui/loader'
-import { loadCoach, preloadCoachData } from '@/features/coach/preload'
+import { toastError } from '@/components/ui/sonner'
+import {
+	loadCoach,
+	preloadCoachData,
+	preloadLibrary,
+} from '@/features/coach/preload'
 import { useAuth } from '@/lib/use-auth'
 import { cn } from '@/lib/utils'
 
@@ -22,8 +27,16 @@ export function CoachSocket({ className }: { className?: string }) {
 	const open = () =>
 		startOpening(async () => {
 			void loadCoach()
-			await preloadCoachData(userId)
-			setOpened(true)
+			void preloadLibrary()
+			try {
+				await preloadCoachData(userId)
+				setOpened(true)
+			} catch (error) {
+				console.error('coach: could not open', error)
+				toastError(
+					"Couldn't open the coach. Check your connection and try again."
+				)
+			}
 		})
 
 	return (
