@@ -1,6 +1,6 @@
-// Sunlo phrases, refactored: one phrase added by A, with its draft and
-// archived flags, and A and B, each of whom can confirm a draft once they
-// have declared the phrase's language at fluent. An admin is a third person
+// Sunlo phrases, refactored: one phrase added by A, with its draft flag, and
+// A and B, each of whom can confirm a draft once they have declared the
+// phrase's language at fluent. An admin is a third person
 // who is always an admin, so the admin has no variable of their own.
 // "final" is a phrase whose draft flag is false: one added as final and one
 // confirmed look the same in the row.
@@ -8,35 +8,31 @@
 // declared the language, as today, and only a draft can be confirmed. A
 // guest may declare a language. An admin can put a phrase back into draft.
 // Where a declaration was made, as a guest or after sign-up, decides
-// nothing.
+// nothing. Removing a phrase follows the rule for all public content, in
+// atlas/public-content, so it is not repeated here.
 module PhrasesRefactored {
 	// The defenses switched off: a subset of "db", "tested", "untested".
 	const Off: Set[str]
 
 	type State = {
 		ph: str, // "none", "draft" or "final"
-		arch: str, // "no" or "yes"
 		fluentA: str, // "no" or "yes"
 		kindB: str, // "guest" or "member"
 		fluentB: str, // "no" or "yes"
 	}
 	var s: State
 
-	// archived is a column of the phrase row.
-	pure def archivedNeedsPhrase(t: State): bool = t.ph == "none" implies t.arch == "no"
-	val ArchivedNeedsPhrase = archivedNeedsPhrase(s)
-
-	pure def dbOk(t: State): bool = archivedNeedsPhrase(t)
+	pure def dbOk(t: State): bool = true
 	val DBOk = dbOk(s)
 
 	pure def Db(p: bool): bool = Off.contains("db") or p
 	pure def Tested(p: bool): bool = Off.contains("tested") or p
 	pure def Untested(p: bool): bool = Off.contains("untested") or p
 
-	// No action here can produce a phrase-less archived flag, so every action
-	// assigns s' directly and there is no commit.
+	// Nothing here is kept out by the tables, so every action assigns s'
+	// directly and there is no commit.
 
-	action Init = s' = { ph: "none", arch: "no", fluentA: "no", kindB: "guest", fluentB: "no" }
+	action Init = s' = { ph: "none", fluentA: "no", kindB: "guest", fluentB: "no" }
 
 	action SignUpB = all {
 		s.kindB == "guest",
@@ -65,7 +61,6 @@ module PhrasesRefactored {
 		s.ph != "none",
 		Db(s.ph == "draft"), // confirm_draft_phrase confirms only a draft.
 		Db(s.fluentA == "yes"), // confirm_draft_phrase needs a caller who declared the language at fluent, or an admin.
-		Db(s.arch == "no"), // confirm_draft_phrase looks only among phrases that are not archived.
 		s' = { ...s, ph: "final" },
 	}
 
@@ -74,31 +69,18 @@ module PhrasesRefactored {
 		Db(s.ph == "draft"), // confirm_draft_phrase confirms only a draft.
 		Db(s.kindB == "member"), // confirm_draft_phrase raises for an anonymous caller.
 		Db(s.fluentB == "yes"), // confirm_draft_phrase needs a caller who declared the language at fluent, or an admin.
-		Db(s.arch == "no"), // confirm_draft_phrase looks only among phrases that are not archived.
 		s' = { ...s, ph: "final" },
 	}
 
 	action ConfirmAdmin = all {
 		s.ph != "none",
 		Db(s.ph == "draft"), // confirm_draft_phrase confirms only a draft.
-		Db(s.arch == "no"), // confirm_draft_phrase looks only among phrases that are not archived.
 		s' = { ...s, ph: "final" },
 	}
 
 	action UndraftAdmin = all {
 		s.ph == "final",
 		s' = { ...s, ph: "draft" },
-	}
-
-	action ArchiveAdmin = all {
-		s.ph != "none",
-		s.arch == "no",
-		s' = { ...s, arch: "yes" },
-	}
-
-	action UnarchiveAdmin = all {
-		s.arch == "yes",
-		s' = { ...s, arch: "no" },
 	}
 
 	action SetFluentA = all {
@@ -130,8 +112,6 @@ module PhrasesRefactored {
 		ConfirmB,
 		ConfirmAdmin,
 		UndraftAdmin,
-		ArchiveAdmin,
-		UnarchiveAdmin,
 		SetFluentA,
 		UnsetFluentA,
 		SetFluentB,

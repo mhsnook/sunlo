@@ -3,8 +3,24 @@ import current from '../phrases/adapter.ts'
 
 // The same database and the same statements as the current design. An admin
 // putting a phrase back into draft is an action here, so it moves out of the
-// list of things that should do nothing.
-const { UndraftAdmin, ...offSpec } = current.offSpec
+// list of things that should do nothing. Removing a phrase is the
+// public-content model's, so the actions and attempts about it, and the race
+// between removing and confirming, are left out, and the phrase is always
+// live here.
+const without = <T>(rows: Record<string, T>, names: Array<string>) =>
+	Object.fromEntries(
+		Object.entries(rows).filter(([name]) => !names.includes(name))
+	)
+const { UndraftAdmin } = current.offSpec
+const offSpec = without(current.offSpec, [
+	'UndraftAdmin',
+	'ArchiveB',
+	'ArchiveOwnA',
+	'UnarchiveOwnA',
+	'EraseA',
+	'EraseAdmin',
+])
+const actions = without(current.actions, ['ArchiveAdmin', 'UnarchiveAdmin'])
 
 const A = 'd4e5f6a7-b8c9-4d0e-a1f2-b3c4d5e6f7a8'
 const B = '2e4e5f6a-7b8c-4d0e-a1f2-b3c4d5e6f7a8'
@@ -15,15 +31,20 @@ const TEXT = 'State atlas phrase'
 const FLUENT = JSON.stringify([{ lang: LANG, level: 'fluent' }])
 const from = {
 	ph: 'draft',
-	arch: 'no',
 	fluentA: 'no',
 	kindB: 'member',
 	fluentB: 'no',
 }
 
 export default {
-	...current,
-	actions: { ...current.actions, UndraftAdmin },
+	database: current.database,
+	describe: current.describe,
+	stage: (db, st) => current.stage(db, { ...st, arch: 'no' }),
+	async read(db, before) {
+		const { arch: _, ...after } = await current.read(db, before)
+		return after
+	},
+	actions: { ...actions, UndraftAdmin },
 	offSpec,
 	tables: [
 		{

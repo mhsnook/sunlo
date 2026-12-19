@@ -1,0 +1,87 @@
+{
+	"feature": "links",
+	"title": "Removing links: phrases on comments and playlists, tags, and upvotes",
+	"model": "ec84d108d28c23a2b4505e1f5136facd9cfbc422",
+	"states": {
+		"total": 32,
+		"ok": 29,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 3,
+		"db": 0,
+		"breach": 0
+	},
+	"invariants": [],
+	"database": {
+		"attempts": 112,
+		"matchSpec": 91,
+		"unnamedActions": 1,
+		"columnWrites": 0,
+		"probes": 12,
+		"races": 4
+	},
+	"findings": [
+		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: AddA"
+		},
+		{
+			"kind": "disagreement",
+			"title": "The database forbids what the spec allows: RemoveAdmin, RemoveB, RemoveA"
+		},
+		{
+			"kind": "probe",
+			"title": "Add the same link twice"
+		},
+		{
+			"kind": "probe",
+			"title": "Tag a phrase with a tag of another language"
+		},
+		{
+			"kind": "probe",
+			"title": "Remove a comment that has a phrase"
+		},
+		{
+			"kind": "probe",
+			"title": "Attach a phrase to a comment under the wrong request"
+		},
+		{
+			"kind": "probe",
+			"title": "Attach more than four phrases"
+		},
+		{
+			"kind": "probe",
+			"title": "Move a phrase link onto someone else's playlist"
+		},
+		{
+			"kind": "probe",
+			"title": "Upvote your own comment"
+		},
+		{
+			"kind": "probe",
+			"title": "Count a new comment"
+		},
+		{
+			"kind": "probe",
+			"title": "Set a count by hand"
+		},
+		{
+			"kind": "probe",
+			"title": "Rewrite id or created_at"
+		},
+		{
+			"kind": "probe",
+			"title": "Stamp a new link in the future"
+		}
+	],
+	"held": [
+		"Guests cannot add public content.",
+		"Upvote and take it back",
+		"Race: Two tabs upvote for the first time at once, on a request",
+		"Race: Two tabs un-upvote at once, on a request",
+		"Race: Two tabs upvote for the first time at once, on a playlist",
+		"Race: Two tabs un-upvote at once, on a playlist"
+	]
+}

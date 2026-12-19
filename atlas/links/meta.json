@@ -1,0 +1,46 @@
+{
+	"module": "Links",
+	"title": "Removing links: phrases on comments and playlists, tags, and upvotes",
+	"label": "links",
+	"source": "The owner's three kinds of removal (19 Dec), checked against what Sunlo's database does today",
+	"init": {
+		"table": "none",
+		"parent": "live",
+		"link": "none"
+	},
+	"dims": [
+		{
+			"name": "table",
+			"values": [
+				"none",
+				"commentPhrase",
+				"playlistPhrase",
+				"phraseTag",
+				"messageTag",
+				"requestVote",
+				"playlistVote",
+				"commentVote"
+			],
+			"about": "which table A's link is in: comment_phrase_link, playlist_phrase_link, phrase_tag, message_tag_link, phrase_request_upvote, phrase_playlist_upvote or comment_upvote"
+		},
+		{
+			"name": "parent",
+			"values": ["live", "removed"],
+			"about": "the row the link hangs on: A's comment, B's playlist, B's phrase, the admin's message tag, or B's request, playlist or comment"
+		},
+		{
+			"name": "link",
+			"values": ["none", "there"],
+			"about": "A's link; a row marked deleted reads as none, as the app shows it"
+		}
+	],
+	"constraints": [],
+	"invariants": [],
+	"guards": {},
+	"view": {
+		"x": "link",
+		"y": "parent",
+		"z": "table"
+	},
+	"note": "One rule for every link, from the owner on 19 Dec: whoever added a link removes it, and so can an admin; removing it deletes the row, and it can be added again later. That a playlist's owner can also take a phrase off their playlist is the coordinator's reading. Upvotes were not sorted by the owner; they are treated as links here, because unvoting already deletes the row and the stored count stays. On a message, only an admin adds or removes a tag, so A stands for the admin there; whether the message_tag row itself, which an admin archives, is a link or something else was not sorted either, and here it is only the row a link hangs on. Removing the row a link hangs on leaves the link where it is, so an admin who undoes the removal gets the row back whole; nothing new is linked to a removed row. The adapter also probes the rules of the links themselves, from the earlier answers: one link joins two rows once, a comment carries at most four phrases, all on its own request, a phrase link stays on its playlist, a tag is in its phrase's language, a comment's author has an implicit upvote and so a new comment shows 1, the stored count follows the upvote rows and nobody sets it by hand, two tabs voting at once, guests add nothing, and the rules every table follows: no update changes id or created_at, and created_at is never later than server time. Run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack."
+}

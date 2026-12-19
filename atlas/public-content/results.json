@@ -1,0 +1,72 @@
+{
+	"feature": "public-content",
+	"title": "Removing public content: requests, playlists, comments, phrases and translations",
+	"model": "966a053987a2b071e87454bb58d95e3bf50e71fc",
+	"states": {
+		"total": 36,
+		"ok": 24,
+		"bad": 0,
+		"untested": 0,
+		"tested": 0,
+		"dbwall": 0,
+		"nopath": 4,
+		"db": 8,
+		"breach": 0
+	},
+	"invariants": [],
+	"database": {
+		"attempts": 112,
+		"matchSpec": 98,
+		"unnamedActions": 4,
+		"columnWrites": 0,
+		"probes": 7,
+		"races": 0
+	},
+	"findings": [
+		{
+			"kind": "disagreement",
+			"title": "The database allows what the spec forbids: AddChildB"
+		},
+		{
+			"kind": "disagreement",
+			"title": "The database forbids what the spec allows: RemoveAdmin, RestoreAdmin, RemoveA"
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "RestoreA: An owner does not restore their own removed row, so an admin's removal sticks."
+		},
+		{
+			"kind": "unnamed action accepted",
+			"title": "EraseA: Public content is removed, never erased."
+		},
+		{
+			"kind": "probe",
+			"title": "Rewrite id or created_at"
+		},
+		{
+			"kind": "probe",
+			"title": "Stamp a new row in the future"
+		},
+		{
+			"kind": "probe",
+			"title": "Point a new row at a removed phrase"
+		},
+		{
+			"kind": "probe",
+			"title": "Add a removed translation again"
+		},
+		{
+			"kind": "probe",
+			"title": "Change a playlist's language"
+		},
+		{
+			"kind": "probe",
+			"title": "Restore a removed comment"
+		}
+	],
+	"held": [
+		"Only its owner or an admin removes a row.",
+		"Guests cannot add public content.",
+		"Confirm a removed draft"
+	]
+}

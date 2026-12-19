@@ -1,0 +1,55 @@
+{
+	"module": "PublicContent",
+	"title": "Removing public content: requests, playlists, comments, phrases and translations",
+	"label": "public content",
+	"source": "The owner's three kinds of removal (19 Dec), checked against what Sunlo's database does today",
+	"init": {
+		"table": "none",
+		"row": "none",
+		"child": "none"
+	},
+	"dims": [
+		{
+			"name": "table",
+			"values": [
+				"none",
+				"request",
+				"playlist",
+				"comment",
+				"phrase",
+				"translation"
+			],
+			"about": "which table A's row is in: phrase_request, phrase_playlist, request_comment, phrase or phrase_translation"
+		},
+		{
+			"name": "row",
+			"values": ["none", "live", "removed"],
+			"about": "A's row; removing it sets its deleted flag (archived on phrases and translations)"
+		},
+		{
+			"name": "child",
+			"values": ["none", "live"],
+			"about": "a row B adds under A's row: a comment on the request, a phrase on the playlist, a reply to the comment, a translation of the phrase"
+		}
+	],
+	"constraints": [
+		{
+			"name": "ChildNeedsRow",
+			"sql": "request_comment_request_id_fkey, playlist_phrase_link_playlist_id_fkey, request_comment_parent_comment_id_fkey, phrase_translation_phrase_id_fkey",
+			"says": "A child row needs its parent."
+		},
+		{
+			"name": "TranslationsHaveNoChildren",
+			"sql": "none: no foreign key points at phrase_translation",
+			"says": "Nothing is added under a translation."
+		}
+	],
+	"invariants": [],
+	"guards": {},
+	"view": {
+		"x": "row",
+		"y": "child",
+		"z": "table"
+	},
+	"note": "One rule for all public content, from the owner on 19 Dec: an owner removes their own row and does not restore it; an admin removes any row and can undo a removal. The owner cannot restore in the database too, because otherwise an admin's removal would not stick, and that protects shared content. It replaces earlier answers: a removed comment can now be restored by an admin, the author of a phrase can remove it, and an owner no longer restores their own translation, so translations need no separate state for an admin's archive. The admin's undo is the owner's 'maybe', modelled as allowed. A row is removed, never erased, and nothing new goes under a removed row. Rows that link two others, and upvotes, are the links model's; a deck is private and the decks model's. The adapter also probes that no new row references a removed phrase, that a removed draft is not confirmed, that a removed translation does not block its text, that an admin's undo brings a comment back as it was, that a playlist's language is fixed, and the rules every table follows: no update changes id or created_at, and created_at is never later than server time. Run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack."
+}
