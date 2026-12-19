@@ -57,11 +57,11 @@
 		},
 		{
 			"kind": "probe",
-			"title": "Upvote your own comment"
+			"title": "Create a request, a playlist and a comment"
 		},
 		{
 			"kind": "probe",
-			"title": "Count a new comment"
+			"title": "Upvote or unvote your own"
 		},
 		{
 			"kind": "probe",

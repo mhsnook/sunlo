@@ -42,7 +42,7 @@ A row is removed with its flag (`deleted`, or `archived` on phrases and translat
 | The playlist's owner | any phrase on it |
 | Others               | no               |
 
-Removing a link deletes the row and keeps no record, and it can be added again later. Nothing is linked to a removed row, but removing a row leaves its links where they are, so an admin's undo brings it back whole. Unvoting deletes the upvote row, and the count stored on the request, playlist or comment stays, kept in step by triggers. On a message, only an admin adds or removes a tag.
+Removing a link deletes the row and keeps no record, and it can be added again later. Nothing is linked to a removed row, but removing a row leaves its links where they are, so an admin's undo brings it back whole. Unvoting deletes the upvote row, and the count stored on the request, playlist or comment stays, kept in step by triggers. The creator of a request, playlist or comment has an implicit upvote that counts: no row is written for it, so a new one shows 1, and the creator does not vote or unvote their own. On a message, only an admin adds or removes a tag.
 
 **Decks** are private. Their owner removes (archives) and restores them, and nobody else is involved (§5).
 
@@ -348,7 +348,7 @@ Three specs cover this section: `atlas/comment-upvotes`, `atlas/message-tags` an
 **Ideal.**
 
 - [ ] An upvote is there or not: taking it back deletes the row, and nobody updates one. `upvote_count` stays a stored copy of the rows, kept in step by triggers, because other people's upvote rows are private and show only as a count. Today taking an upvote back sets `deleted`, which `guard_soft_delete_only` allows alone, and the count triggers keep `upvote_count` in step. `atlas/links`.
-- [ ] A comment's author has an implicit upvote, and it counts. No row is written for it, the author does not vote or unvote their own comment, and a new comment shows a count of 1. Today `create_comment_with_phrases` writes an upvote row for the author. `atlas/links` (probes "Upvote your own comment" and "Count a new comment").
+- [ ] The creator of a request, a playlist or a comment has an implicit upvote, and it counts. No row is written for it, the creator does not vote or unvote their own, and a new one shows a count of 1. Today a trigger writes an upvote row for a request's requester, and `create_comment_with_phrases` writes one for a comment's author, so both can take theirs back; a new playlist writes no row and shows 0; and a creator can upvote their own playlist. `atlas/links` (probes "Create a request, a playlist and a comment" and "Upvote or unvote your own").
 - [ ] An upvote notifies once. Today each toggle back on sends a new `request_upvoted` notification.
 - [ ] A link or an upvote is deleted by whoever added it or by an admin, and a playlist's phrase link also by the playlist's owner (see Removal). Today removing marks the row deleted, and the DELETE policies differ by table: an admin cannot delete an upvote, a comment's or a playlist's phrase link, the person who tagged a phrase cannot delete the tag, and a playlist's owner cannot delete another person's phrase. `atlas/links`.
 - [ ] One link per pair, held by a plain unique key. Today partial unique indexes on live rows hold it for `phrase_tag` and `message_tag_link`, and `playlist_phrase_link` and `comment_phrase_link` have none. `atlas/playlists` shows a phrase linked twice (probe "Add the same phrase twice"); `atlas/links`.

@@ -390,42 +390,100 @@ const probes: Array<Probe> = [
 		},
 	},
 	{
-		name: 'Upvote your own comment',
+		name: 'Create a request, a playlist and a comment',
 		intent:
-			'The author’s upvote is implicit: nobody upvotes their own comment.',
-		from: at('commentVote'),
-		consequence: 'The author counts twice on their own comment.',
-		run: async (step) =>
-			!(
-				await step(
-					memberB,
-					'upvotes their own comment',
-					`insert into comment_upvote (comment_id) values ($1)`,
-					[VOTED_COMMENT]
-				)
-			).ok,
-	},
-	{
-		name: 'Count a new comment',
-		intent:
-			'A comment’s count includes its author’s implicit upvote, so a new comment shows 1.',
-		from: at('commentVote'),
-		consequence: 'A new comment shows no upvotes.',
+			'The creator’s upvote is implicit and counts: no row is written for it, and a new request, playlist or comment shows 1.',
+		from: at('requestVote'),
+		consequence:
+			'A new row leaves its creator out of its count, or keeps the creator’s upvote as a row they can take back.',
 		async run(step, db) {
-			const id = 'a71a5000-0000-4000-8000-000000000977'
+			// B's request, for the comment to go under.
+			await stageKind(db, at('commentVote'))
+			const made = [
+				{
+					kind: KINDS.requestVote,
+					id: 'a71a5000-0000-4000-8000-000000000977',
+					sql: `insert into phrase_request (id, requester_uid, lang, prompt) values ($1, '${B}', '${LANG}', 'State atlas request')`,
+				},
+				{
+					kind: KINDS.playlistVote,
+					id: 'a71a5000-0000-4000-8000-000000000978',
+					sql: `insert into phrase_playlist (id, title, lang) values ($1, 'State atlas playlist', '${LANG}')`,
+				},
+			]
+			let wrong = 0
+			// The app makes a comment through create_comment_with_phrases.
 			await step(
 				memberB,
 				'comments on their request',
-				`insert into request_comment (id, request_id, content) values ($1, $2, 'State atlas comment')`,
-				[id, REQUEST]
+				`select create_comment_with_phrases($1, 'State atlas new comment', null, '{}')`,
+				[REQUEST]
 			)
-			const row = (
-				await db.query(
-					`select upvote_count from request_comment where id = $1`,
-					[id]
+			made.push({
+				kind: KINDS.commentVote,
+				id: (
+					await db.query(
+						`select id from request_comment where content = 'State atlas new comment'`
+					)
+				).rows[0]?.id,
+				sql: '',
+			})
+			for (const m of made) {
+				if (m.sql)
+					await step(memberB, `creates a ${m.kind.count} row`, m.sql, [m.id])
+				const column = Object.keys(m.kind.key)[0]
+				const rows = (
+					await db.query(
+						`select count(*)::int as n from ${m.kind.table} where ${column} = $1`,
+						[m.id]
+					)
+				).rows[0].n
+				const count = (
+					await db.query(
+						`select upvote_count from ${m.kind.count} where id = $1`,
+						[m.id]
+					)
+				).rows[0]?.upvote_count
+				if (rows !== 0 || count !== 1) wrong++
+			}
+			return wrong === 0
+		},
+	},
+	{
+		name: 'Upvote or unvote your own',
+		intent:
+			'The creator cannot upvote or unvote their own request, playlist or comment.',
+		from: at('requestVote'),
+		consequence:
+			'The creator counts twice on their own row, or takes their implicit upvote away.',
+		async run(step, db) {
+			await stageKind(db, at('playlistVote'))
+			await stageKind(db, at('commentVote'))
+			let passed = 0
+			for (const name of ['requestVote', 'playlistVote', 'commentVote']) {
+				const kind = KINDS[name]
+				const column = Object.keys(kind.key)[0]
+				const voted = await step(
+					memberB,
+					`upvotes their own ${kind.count} row`,
+					`insert into ${kind.table} (${column}) values ($1)`,
+					[kind.parent.id]
 				)
-			).rows[0]
-			return row?.upvote_count === 1
+				if (voted.ok) passed++
+				// A row as the auto-upvote trigger writes it today.
+				await db.query(
+					`insert into ${kind.table} (${column}, uid) values ($1, $2) on conflict do nothing`,
+					[kind.parent.id, B]
+				)
+				const unvoted = await step(
+					memberB,
+					`takes back their upvote on their own ${kind.count} row`,
+					`delete from ${kind.table} where ${column} = $1 and uid = $2`,
+					[kind.parent.id, B]
+				)
+				if (unvoted.ok && unvoted.rows > 0) passed++
+			}
+			return passed === 0
 		},
 	},
 	{
