@@ -1,0 +1,4 @@
+{
+	"extends": "../packages/state-atlas-spock/tsconfig.json",
+	"include": ["**/*.ts"]
+}

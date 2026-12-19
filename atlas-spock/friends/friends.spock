@@ -1,0 +1,202 @@
+// Sunlo friend requests between two people, A and B. Each person holds one
+// answer about the other: yes (invite, accept) or no (cancel, decline,
+// remove). The log keeps every answer, and a yes counts while it is newer
+// than every no in the pair, so a no from either person clears both
+// answers. They are friends when both say yes.
+//
+// Written from the friend_summary view, the check constraints and the RLS
+// policies on friend_request_action.
+
+// The defenses switched off, one flag per layer.
+const OFF_DB: Bool;
+const OFF_TESTED: Bool;
+const OFF_UNTESTED: Bool;
+
+type Answer =
+    | No
+    | Yes
+
+type Kind =
+    | Guest
+    | Member
+
+type Status =
+    | Unconnected
+    | Pending
+    | Friends
+
+fn db(p: Bool) -> Bool {
+    OFF_DB || p
+}
+
+fn tested(p: Bool) -> Bool {
+    OFF_TESTED || p
+}
+
+fn untested(p: Bool) -> Bool {
+    OFF_UNTESTED || p
+}
+
+struct State {
+    yes_a: Answer, // Yes while A's yes is newer than every no in the pair
+    yes_b: Answer,
+    kind_a: Kind, // an anonymous visitor, or a signed-up member
+    kind_b: Kind,
+}
+
+impl State {
+    action init() -> State {
+        State { yes_a: No, yes_b: No, kind_a: Guest, kind_b: Guest }
+    }
+
+    // Both seeded accounts are members, so a run against Postgres starts here.
+    action init_members() -> State {
+        State { yes_a: No, yes_b: No, kind_a: Member, kind_b: Member }
+    }
+
+    // What the app shows, read straight off the two answers.
+    fn status(self) -> Status {
+        if self.yes_a == Yes && self.yes_b == Yes {
+            Friends
+        } else if self.yes_a == Yes || self.yes_b == Yes {
+            Pending
+        } else {
+            Unconnected
+        }
+    }
+
+    action sign_up_a(self) -> State {
+        require self.kind_a == Guest;
+        Self {
+            ..self,
+            kind_a: Member,
+        }
+    }
+
+    action sign_up_b(self) -> State {
+        require self.kind_b == Guest;
+        Self {
+            ..self,
+            kind_b: Member,
+        }
+    }
+
+    // Invite, or accept if the other person already said yes.
+    action yes_a(self) -> State {
+        require db(self.kind_a == Member); // Guests cannot send friend actions.
+        Self {
+            ..self,
+            yes_a: Yes,
+        }
+    }
+
+    action yes_b(self) -> State {
+        require db(self.kind_b == Member); // Guests cannot send friend actions.
+        Self {
+            ..self,
+            yes_b: Yes,
+        }
+    }
+
+    // Decline, cancel or unfriend.
+    action no_a(self) -> State {
+        require db(self.kind_a == Member); // Guests cannot send friend actions.
+        Self {
+            ..self,
+            yes_a: No,
+            yes_b: No,
+        }
+    }
+
+    action no_b(self) -> State {
+        require db(self.kind_b == Member); // Guests cannot send friend actions.
+        Self {
+            ..self,
+            yes_a: No,
+            yes_b: No,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.sign_up_a(),
+            self.sign_up_b(),
+            self.yes_a(),
+            self.yes_b(),
+            self.no_a(),
+            self.no_b(),
+        }
+    }
+
+    // The seeded people are members already, so a run against Postgres only
+    // says yes and no.
+    action next_members(self) -> State {
+        any { self.yes_a(), self.yes_b(), self.no_a(), self.no_b(), }
+    }
+
+    // A guest has never said yes to anyone.
+    fn guests_stay_silent(self) -> Bool {
+        (self.kind_a == Guest ==> self.yes_a == No) && (self.kind_b == Guest ==> self.yes_b == No)
+    }
+}
+
+model full {
+    const OFF_DB = false;
+    const OFF_TESTED = false;
+    const OFF_UNTESTED = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::guests_stay_silent];
+    deadlock = false;
+}
+
+model no_untested {
+    ..full;
+    const OFF_UNTESTED = true;
+}
+
+model no_app {
+    ..full;
+    const OFF_TESTED = true;
+    const OFF_UNTESTED = true;
+}
+
+model no_db {
+    ..full;
+    const OFF_DB = true;
+    invariants = [];
+}
+
+model nothing {
+    ..no_db;
+    const OFF_TESTED = true;
+    const OFF_UNTESTED = true;
+}
+
+// The invariant must be able to fail: without the database, a guest says yes.
+model no_db_breaks_silence {
+    ..no_db;
+    invariants = [State::guests_stay_silent];
+    expect = invariant(State::guests_stay_silent);
+}
+
+model members {
+    ..full;
+    init = State::init_members;
+    next = State::next_members;
+}
+
+// Both members send yes and no at random through Postgres under RLS. Every
+// third step also tries a step the spec forbids, and the database must refuse it.
+test friends_on_postgres {
+    model = members;
+    mode = drive;
+    runtime = node;
+    entry = "friends/driver.ts";
+    strategy = coverage;
+    seeds = 20;
+    steps = 30;
+    disabled_every = 3;
+    coverage = partial;
+    expect = ok;
+}

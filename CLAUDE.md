@@ -63,6 +63,9 @@ docs:
 - task: "Changing the state-atlas package itself — its read, explore, hammer and fold stages, the TLC cross-check, the files under atlas/.out, the viewer, or the hashes that tie them together"
   load: "packages/state-atlas/ARCHITECTURE.md"
 
+- task: "Writing or running a Spock spec in atlas-spock/<feature> — atlas-spock check, graph, cross or drive, or the cross-check against the Quint atlas"
+  load: "packages/state-atlas-spock/README.md"
+
 - task: "Running the state atlas on Sunlo — which machines to cover, where their rules live, the seed users and row ids, the native database, reproducing a finding with psql"
   load: "atlas/README.md"
 
