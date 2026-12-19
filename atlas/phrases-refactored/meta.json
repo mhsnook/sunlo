@@ -6,7 +6,6 @@
 	"source": "The intended design, checked against what Sunlo's database does today",
 	"init": {
 		"ph": "none",
-		"arch": "no",
 		"fluentA": "no",
 		"kindB": "guest",
 		"fluentB": "no"
@@ -16,11 +15,6 @@
 			"name": "ph",
 			"values": ["none", "draft", "final"],
 			"about": "A's phrase row and its draft flag; final means draft is false, whether it was added that way or confirmed"
-		},
-		{
-			"name": "arch",
-			"values": ["no", "yes"],
-			"about": "the phrase's archived flag, which only an admin changes"
 		},
 		{
 			"name": "fluentA",
@@ -38,20 +32,14 @@
 			"about": "does B's user_profile.languages_known list the phrase's language at fluent"
 		}
 	],
-	"constraints": [
-		{
-			"name": "ArchivedNeedsPhrase",
-			"sql": "archived is a column of phrase",
-			"says": "Without a phrase row there is no archived flag."
-		}
-	],
+	"constraints": [],
 	"invariants": [],
 	"guards": {},
 	"view": {
 		"x": "ph",
-		"y": "arch",
+		"y": "kindB",
 		"z": "fluentB",
 		"w": "fluentA"
 	},
-	"note": "This is the intended design, with the same adapter as the current one, so every disagreement below is a place where today's database differs from the design. Confirming needs an account that has declared the language at fluent, and the phrase must be a draft that is not archived. A guest may declare a language; it counts once they sign up, and where it was declared decides nothing. Confirming in a language the member has not declared is the app asking first and then setting the language: SetFluentA or SetFluentB, then the confirm. The column probes declare only the columns each person is meant to write, so a kept write to id, created_at or updated_at is a place where today's database lets a row's history be rewritten. Not modelled: \"a phrase cannot skip confirmation\". The row does not record whether its text was typed or read from a photo, so the rule has no column to check. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack."
+	"note": "This is the intended design, with the same adapter as the current one, so every disagreement below is a place where today's database differs from the design. Confirming needs an account that has declared the language at fluent, and the phrase must be a draft. Removing a phrase, and that a removed phrase takes nothing new, is the public-content model's. A guest may declare a language; it counts once they sign up, and where it was declared decides nothing. Confirming in a language the member has not declared is the app asking first and then setting the language: SetFluentA or SetFluentB, then the confirm. The column probes declare only the columns each person is meant to write, so a kept write to id, created_at or updated_at is a place where today's database lets a row's history be rewritten. Not modelled: \"a phrase cannot skip confirmation\". The row does not record whether its text was typed or read from a photo, so the rule has no column to check. Classes and paths come from atlas check. Everything marked observed was run against a local Postgres 16 loaded with Sunlo's schema and seeds, not against production or a real Supabase stack."
 }

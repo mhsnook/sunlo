@@ -19,6 +19,33 @@ Where a section has a redesign, `atlas/<feature>-refactored` holds the intended 
 
 References name a file and a symbol rather than a line, because lines move. `base.sql` means `supabase/schemas/base.sql`.
 
+## Removal
+
+Every removable thing in Sunlo is one of three kinds, and each kind has one rule. The redesigns of the features leave removal out and point here. `atlas/public-content` and `atlas/links` each run their rule against every table of their kind, and `atlas/decks-refactored` holds the deck's.
+
+**Public content**: requests, playlists, comments, phrases and translations. Other people see it and build on it.
+
+| Who       | Removes   | Restores             |
+| --------- | --------- | -------------------- |
+| Its owner | their own | no                   |
+| An admin  | any       | yes, an admin's undo |
+| Others    | no        | no                   |
+
+A row is removed with its flag (`deleted`, or `archived` on phrases and translations), never erased. A removed row takes nothing new: no comment, reply, phrase, translation, upvote, tag or confirmation. The owner cannot restore in the database too, not only in the app, so that an admin's removal sticks. The admin's undo was a "maybe", and it is modelled as allowed.
+
+**Links**: a phrase on a comment, a phrase on a playlist, a tag on a phrase, a tag on a request's message, and an upvote on a request, a playlist or a comment.
+
+| Who                  | Removes          |
+| -------------------- | ---------------- |
+| Whoever added it     | their own        |
+| An admin             | any              |
+| The playlist's owner | any phrase on it |
+| Others               | no               |
+
+Removing a link deletes the row and keeps no record, and it can be added again later. Nothing is linked to a removed row, but removing a row leaves its links where they are, so an admin's undo brings it back whole. Unvoting deletes the upvote row, and the count stored on the request, playlist or comment stays, kept in step by triggers. The creator of a request, playlist or comment has an implicit upvote that counts: no row is written for it, so a new one shows 1, and the creator does not vote or unvote their own. On a message, only an admin adds or removes a tag.
+
+**Decks** are private. Their owner removes (archives) and restores them, and nobody else is involved (§5).
+
 ## Summary
 
 | Machine                                                            | Now                                                    | Ideal                                                           | Enforced by                      |
@@ -252,34 +279,35 @@ Two independent flags on `phrase`.
 **Ideal.**
 
 - [x] Only an admin, or a caller fluent in the phrase's language, confirms a draft. `confirm_draft_phrase`.
-- [x] Only an admin archives a phrase, and an archived phrase leaves the feed and search. RLS and triggers.
+- [x] An archived phrase leaves the feed and search. Triggers.
+- [ ] A phrase's author can remove it, and an admin can remove any phrase and undo that (see Removal). Today only an admin archives a phrase. `atlas/public-content`.
 - [ ] A phrase cannot skip confirmation. Today the client chooses `draft` on insert, and the INSERT policy does not constrain it.
 - [ ] `confirm_draft_phrase` confirms only drafts. Today it does not check `draft = true`. `atlas/phrases` shows it (probe "Confirm a phrase that is not a draft"); `atlas/phrases-refactored`.
 - [x] An admin can set `draft` back to true. The admin UPDATE policy allows it.
 - [ ] An admin can change a phrase's columns, except `only_reverse`, `id` and `created_at`. Today the admin UPDATE policy pins no columns. `atlas/phrases` shows it (column probes).
-- [ ] An archived phrase keeps its children: cards, playlist links, comment links and translations stay, and where its card was, the app says "archived" and does not render its content. No new reference to an archived phrase can be made, and the database refuses one. Today nothing cascades and nothing refuses a new reference, and `phrase_stats` still counts learners. Every redesign probes this rule (§20).
+- [ ] An archived phrase keeps its children: cards, playlist links, comment links and translations stay, and where its card was, the app says "archived" and does not render its content. No new reference to an archived phrase can be made, and the database refuses one. Today nothing cascades and nothing refuses a new reference, and `phrase_stats` still counts learners. `atlas/public-content` probes it (probe "Point a new row at a removed phrase").
 - [ ] Confirm rights need an account that has declared the phrase's language at fluent. Where the declaration was made, as a guest or after sign-up, decides nothing. A guest may declare one language, and it counts as their fluent language; the rest come after sign-up. Today the database rule holds, and a guest can declare languages with an update of `languages_known`. `atlas/phrases-refactored`.
 - [ ] The confirm button is offered to any member. Confirming a phrase in a language the member has not declared brings up a challenge, not a refusal: do you speak this language, and do you promise to be good. Saying yes declares the language, then confirms the phrase. A guest signs up before confirming anything. Today the button shows only to an admin or a fluent speaker.
 
 ## 7. Translation archive
 
-`atlas/translations` models one phrase and A's and B's translations of it, and checks them against the database (`pnpm atlas run translations`). `atlas/translations-refactored` models the intended design: nothing new on an archived phrase, and an admin's archive sticks.
+`atlas/translations` models one phrase and A's and B's translations of it, and checks them against the database (`pnpm atlas run translations`). Removing a translation follows the rule for public content (see Removal), in `atlas/public-content`.
 
 **Storage.** `phrase_translation.archived`. Live ↔ archived, by the owner or an admin (`src/components/card-pieces/add-translations.tsx`). An archived translation is visible only to its owner and admins.
 
 **Ideal.**
 
 - [x] Only the owner or an admin archives a translation. RLS.
-- [ ] An admin's archive sticks until an admin restores it, so the row records that an admin archived it. Today the owner can unarchive a translation that an admin archived, and nothing records who archived it. `atlas/translations` shows it (probe "An admin's archive sticks"); `atlas/translations-refactored`.
-- [ ] A translation's `phrase_id` and `lang` are fixed. Today the owner UPDATE policy lets the owner change both. `atlas/translations` shows it (column probes); `atlas/translations-refactored`.
-- [ ] No new translation is added to an archived phrase. Archiving and restoring a translation of an archived phrase are the app's to allow. Today a translation can be added, and it sends the phrase's author a `phrase_translated` notification about a phrase they cannot see. `atlas/translations-refactored`.
-- [x] An archived translation keeps blocking the same text, so nobody adds it to that phrase in that language again. `unique_text_phrase_lang` covers archived rows; `atlas/translations` probes it.
+- [ ] An owner does not restore their own translation, so an admin's archive sticks without recording who archived it. Today the owner can unarchive any translation of theirs. `atlas/translations` shows it (probe "An admin's archive sticks"); `atlas/public-content`.
+- [ ] A translation's `phrase_id` and `lang` are fixed. Today the owner UPDATE policy lets the owner change both. `atlas/translations` shows it (column probes).
+- [ ] No new translation is added to an archived phrase. Archiving and restoring a translation of an archived phrase are the app's to allow. Today a translation can be added, and it sends the phrase's author a `phrase_translated` notification about a phrase they cannot see. `atlas/public-content`.
+- [ ] A removed translation does not block the same text. Its owner cannot restore it, so if it kept blocking, the text would be gone for good unless an admin restored it. Today `unique_text_phrase_lang` covers archived rows. `atlas/public-content` shows it (probe "Add a removed translation again").
 
 ## 8. Soft delete: requests, playlists, comments
 
 All three use a boolean `deleted`. No table has `deleted_at`.
 
-Two specs cover this section. `atlas/requests` models one request, its upvotes, one comment and that comment's phrase link (`pnpm atlas run requests`). `atlas/playlists` models one playlist, one phrase link and its upvotes (`pnpm atlas run playlists`). `atlas/requests-refactored` and `atlas/playlists-refactored` model the intended design. A removed request or comment is frozen: it takes no new upvotes, comments or phrases. A playlist takes phrases from anyone, and a removed playlist is closed to additions. Their links and upvotes are deleted when removed (§9).
+Two specs cover this section. `atlas/requests` models one request, its upvotes, one comment and that comment's phrase link (`pnpm atlas run requests`). `atlas/playlists` models one playlist, one phrase link and its upvotes (`pnpm atlas run playlists`). Removing them follows the rule for public content (see Removal), in `atlas/public-content`, and their links and upvotes are in `atlas/links` (§9). A removed request, playlist or comment takes no new upvotes, comments or phrases. A playlist takes phrases from anyone.
 
 The old phrase-request lifecycle (`pending`, `fulfilled`, `cancelled`) was dropped from the database. `PhraseRequestStatusEnumSchema` in `src/features/requests/schemas.ts` is still exported, but nothing uses it.
 
@@ -294,39 +322,40 @@ A removed comment is a tombstone: it keeps its place in the thread with empty co
 **Ideal.**
 
 - [x] A removed comment keeps its place in the thread, with blank content. Triggers.
-- [ ] An owner update changes only the columns it means to. Today the owner UPDATE policies pin no columns: a requester can set `upvote_count`, and a commenter can move a comment to another request or parent. `atlas/requests` and `atlas/playlists` show it (column probes); `atlas/requests-refactored` and `atlas/playlists-refactored`.
-- [ ] A removed comment stays removed, and the database refuses a restore. Today a commenter can set `deleted` back to false, and the content stays blank and the links stay deleted. `atlas/requests` shows it (`RestoreCommentB`); `atlas/requests-refactored`.
+- [ ] An owner update changes only the columns it means to. Today the owner UPDATE policies pin no columns: a requester can set `upvote_count`, and a commenter can move a comment to another request or parent. `atlas/requests` and `atlas/playlists` show it (column probes); `atlas/links` shows a count set by hand (probe "Set a count by hand").
+- [ ] A commenter does not restore their own removed comment, and an admin can. Today a commenter can set `deleted` back to false, and no policy lets an admin. `atlas/public-content`.
+- [ ] An admin who undoes a removal gets the comment back as it was. Today removing a comment blanks its text and marks its phrase links deleted, so an undo brings back an empty comment without its phrases. `atlas/public-content` and `atlas/links` show it (probes "Restore a removed comment" and "Remove a comment that has a phrase").
 - [ ] A tombstone cannot take new content. Today the blanking trigger fires only on false → true, so a later update can write new content onto it. `atlas/requests` shows it (probe "Write on a removed comment").
 - [ ] Removing a comment never removes its replies. Today a hard delete of a comment cascades to every reply. `atlas/requests` shows it (probe "Erase a comment that has other people's replies").
 - [ ] Requests, playlists and comments are never hard-deleted, as `docs/database.md` says. Today playlists and comments have hard DELETE policies. `atlas/playlists` and `atlas/requests` show it (`ErasePlaylistA`, `EraseCommentB`).
-- [ ] A removed request is closed to everyone, its owner included: no new comments, no upvotes on it or on its comments, and no new phrase links on its existing comments. The database refuses them, and the app does not show the controls. Today all of these can still be added, and a new comment or upvote sends a notification. `atlas/requests` shows them stopped only by the app, and `atlas/comment-upvotes` shows an upvote on a comment of a removed request; `atlas/requests-refactored` and `atlas/comment-upvotes-refactored`.
-- [ ] A comment carries at most four phrases, all on its own request. The database holds the rules `create_comment_with_phrases` holds today. Today a direct insert can link more phrases, or name another request. `atlas/requests` shows both (probes); `atlas/requests-refactored`.
-- [ ] A playlist takes phrases from people other than its owner. Its owner can remove any phrase on it, and whoever added a phrase can remove that one. Today any member can add a phrase to another person's playlist, the owner cannot remove it, and the app shows the phrase controls to the owner only. `atlas/playlists` shows it (`LinkB`); `atlas/playlists-refactored`.
-- [ ] A removed playlist is closed to new phrases and upvotes. Removing a phrase and taking back an upvote stay allowed. Today a removed playlist still accepts upvotes. `atlas/playlists-refactored`.
-- [x] Nobody restores a removed playlist. `phrase_playlist` has no admin UPDATE policy, and the owner's is one way.
-- [ ] A playlist's language is fixed after creation, for the same reason as a deck's. Today the owner can change it. `atlas/playlists` shows it (column probes); `atlas/playlists-refactored`.
+- [ ] A removed request is closed to everyone, its owner included: no new comments, no upvotes on it or on its comments, and no new phrase links on its existing comments. The database refuses them, and the app does not show the controls. Today all of these can still be added, and a new comment or upvote sends a notification. `atlas/requests` shows them stopped only by the app, and `atlas/comment-upvotes` shows an upvote on a comment of a removed request; `atlas/public-content` and `atlas/links`.
+- [ ] A comment carries at most four phrases, all on its own request. The database holds the rules `create_comment_with_phrases` holds today. Today a direct insert can link more phrases, or name another request. `atlas/requests` shows both (probes); `atlas/links`.
+- [ ] A playlist takes phrases from people other than its owner. Its owner can remove any phrase on it, and whoever added a phrase can remove that one. Today any member can add a phrase to another person's playlist, the owner cannot remove it, and the app shows the phrase controls to the owner only. `atlas/playlists` shows it (`LinkB`); `atlas/links`.
+- [ ] A removed playlist is closed to new phrases and upvotes. Removing a phrase and taking back an upvote stay allowed. Today a removed playlist still accepts phrases and upvotes. `atlas/public-content` and `atlas/links`.
+- [ ] An admin can undo a playlist's removal, and its owner cannot. Today the owner's policy is one way, and `phrase_playlist` has no admin UPDATE policy, so an admin can neither remove nor restore a playlist. `atlas/public-content`.
+- [ ] A playlist's language is fixed after creation, for the same reason as a deck's. Today the owner can change it. `atlas/playlists` shows it (column probes); `atlas/public-content` (probe).
 
 ## 9. Upvotes, links and tags
 
-Three specs cover this section: `atlas/comment-upvotes`, `atlas/message-tags` and `atlas/phrase-tags` (`pnpm atlas run <feature>`). Request upvotes and comment links are in `atlas/requests`, and playlist links and upvotes in `atlas/playlists` (§8). `atlas/comment-upvotes-refactored`, `atlas/message-tags-refactored` and `atlas/phrase-tags-refactored` model the intended design, with the §8 redesigns for the rest.
+Three specs cover this section: `atlas/comment-upvotes`, `atlas/message-tags` and `atlas/phrase-tags` (`pnpm atlas run <feature>`). Request upvotes and comment links are in `atlas/requests`, and playlist links and upvotes in `atlas/playlists` (§8). `atlas/links` models the intended design for every link and upvote (see Removal).
 
 **Upvotes.** `phrase_request_upvote`, `phrase_playlist_upvote` and `comment_upvote`. States: none → upvoted ↔ not upvoted. The client toggles `deleted` (`upvote-request-button.tsx` and its siblings). The trigger `guard_soft_delete_only` allows only `deleted` to change. Count triggers keep `upvote_count` in step.
 
 **Links and tags.** `comment_phrase_link`, `playlist_phrase_link`, `phrase_tag` and `message_tag_link`: live ↔ deleted. A partial unique index on live rows blocks a restore that would duplicate a live `phrase_tag` or `message_tag_link`.
 
-**In the intended design, removing deletes the row.** Taking back an upvote, or removing a phrase tag, a message-tag link, a comment's phrase link or a playlist's phrase link, deletes the row. These rows carry nothing worth keeping, so there is nothing to restore, and adding one again is an ordinary insert under the same rules as any new row. One row per pair is a plain unique key. A phrase added to a playlist again goes to the end, without its old position and link. This is a deliberate exception to the soft-delete convention in `docs/database.md`. Requests, playlists and comments stay soft-deleted (§8). Tag removal is cleanup, not moderation, so a member may tag a phrase again after an admin removed the tag.
+**In the intended design, removing deletes the row.** Taking back an upvote, or removing a phrase tag, a message-tag link, a comment's phrase link or a playlist's phrase link, deletes the row. These rows carry nothing worth keeping, so there is nothing to restore, and adding one again is an ordinary insert under the same rules as any new row. One row per pair is a plain unique key. A phrase added to a playlist again goes to the end, without its old position and link. This is a deliberate exception to the soft-delete convention in `docs/database.md`. Requests, playlists, comments, phrases and translations stay soft-deleted (§8). Tag removal is cleanup, not moderation, so a member may tag a phrase again after an admin removed the tag. An admin may delete any link, an upvote included.
 
 **Ideal.**
 
-- [ ] An upvote is there or not: taking it back deletes the row, and nobody updates one. `upvote_count` stays a stored copy of the rows, kept in step by triggers, because other people's upvote rows are private and show only as a count. Today taking an upvote back sets `deleted`, which `guard_soft_delete_only` allows alone, and the count triggers keep `upvote_count` in step. `atlas/comment-upvotes-refactored`, `atlas/requests-refactored` and `atlas/playlists-refactored`.
-- [ ] A comment's author has an implicit upvote, and it counts. No row is written for it, the author does not vote or unvote their own comment, and a new comment shows a count of 1. Today `create_comment_with_phrases` writes an upvote row for the author. `atlas/comment-upvotes-refactored`.
+- [ ] An upvote is there or not: taking it back deletes the row, and nobody updates one. `upvote_count` stays a stored copy of the rows, kept in step by triggers, because other people's upvote rows are private and show only as a count. Today taking an upvote back sets `deleted`, which `guard_soft_delete_only` allows alone, and the count triggers keep `upvote_count` in step. `atlas/links`.
+- [ ] The creator of a request, a playlist or a comment has an implicit upvote, and it counts. No row is written for it, the creator does not vote or unvote their own, and a new one shows a count of 1. Today a trigger writes an upvote row for a request's requester, and `create_comment_with_phrases` writes one for a comment's author, so both can take theirs back; a new playlist writes no row and shows 0; and a creator can upvote their own playlist. `atlas/links` (probes "Create a request, a playlist and a comment" and "Upvote or unvote your own").
 - [ ] An upvote notifies once. Today each toggle back on sends a new `request_upvoted` notification.
-- [ ] A link or an upvote is deleted only by the people who may remove it: an upvote by its voter, a phrase tag by an admin or the person who added it, a message-tag link by an admin, a comment's phrase link by the comment's author, and a playlist's phrase link by the playlist's owner or the person who added it. Today removing marks the row deleted, and hard DELETE policies also remain on the upvote tables and on all four link tables. `atlas/requests`, `atlas/playlists`, `atlas/comment-upvotes`, `atlas/phrase-tags` and `atlas/message-tags` show the hard deletes (their `Erase` actions); the `-refactored` specs model who may remove.
-- [ ] One link per pair, held by a plain unique key. Today partial unique indexes on live rows hold it for `phrase_tag` and `message_tag_link`, and `playlist_phrase_link` and `comment_phrase_link` have none. `atlas/playlists` shows a phrase linked twice (probe "Add the same phrase twice"); the `-refactored` specs.
-- [ ] A link cannot move to another phrase, tag, comment or playlist. Today `playlist_phrase_link` has no `guard_soft_delete_only`. `atlas/playlists` shows it (column probes, and probe "Move a phrase link onto someone else's playlist"); `atlas/playlists-refactored`.
-- [ ] A removed comment has no phrase links: removing it deletes them, and it takes no new ones. Today they are marked deleted and can be restored. `atlas/requests` shows it: the database reaches states that break `LinksDieWithComment`; `atlas/requests-refactored`.
-- [ ] A phrase's tags are in the phrase's language. Today a tag of one language can be linked to a phrase of another. `atlas/phrase-tags` shows it (probe); `atlas/phrase-tags-refactored`.
-- [ ] An archived `message_tag` cannot be linked. Today it can. `atlas/message-tags` shows it (probe "Link an archived tag"); `atlas/message-tags-refactored`.
+- [ ] A link or an upvote is deleted by whoever added it or by an admin, and a playlist's phrase link also by the playlist's owner (see Removal). Today removing marks the row deleted, and the DELETE policies differ by table: an admin cannot delete an upvote, a comment's or a playlist's phrase link, the person who tagged a phrase cannot delete the tag, and a playlist's owner cannot delete another person's phrase. `atlas/links`.
+- [ ] One link per pair, held by a plain unique key. Today partial unique indexes on live rows hold it for `phrase_tag` and `message_tag_link`, and `playlist_phrase_link` and `comment_phrase_link` have none. `atlas/playlists` shows a phrase linked twice (probe "Add the same phrase twice"); `atlas/links`.
+- [ ] A link cannot move to another phrase, tag, comment or playlist. Today `playlist_phrase_link` has no `guard_soft_delete_only`. `atlas/playlists` shows it (column probes, and probe "Move a phrase link onto someone else's playlist"); `atlas/links`.
+- [ ] Removing a comment leaves its phrase links, so an admin's undo brings the comment back whole, and a removed comment takes no new ones. Today removing it marks them deleted. `atlas/links` (probe "Remove a comment that has a phrase").
+- [ ] A phrase's tags are in the phrase's language. Today a tag of one language can be linked to a phrase of another. `atlas/phrase-tags` shows it (probe); `atlas/links`.
+- [ ] An archived `message_tag` cannot be linked. Today it can. `atlas/message-tags` shows it (probe "Link an archived tag"); `atlas/links`.
 
 ## 10. Read receipts
 
@@ -522,7 +551,7 @@ These patterns explain most of the unchecked items above. Fixing a pattern once 
 - **localStorage not scoped to a user.** `sunlo-review:*` and `sunlo-intro-*`.
 - **Navigation before the write persists.** Getting-started and the "already registered" signup path navigate on the optimistic state.
 
-**Rules every redesign holds.** Each `-refactored` spec states three rules for every table it touches, and probes them with the helpers in `atlas/cross-table-rules.ts`:
+**Rules every redesign holds.** `atlas/public-content`, `atlas/links` and the `-refactored` specs state three rules for every table they touch, and probe them with the helpers in `atlas/cross-table-rules.ts`:
 
 - No update changes a row's `id` or `created_at`.
 - `created_at` is never later than the server's time. `updated_at` is capped the same way on most tables, `user_profile` among them.
