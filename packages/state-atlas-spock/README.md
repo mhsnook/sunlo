@@ -19,7 +19,7 @@ The `spock-cli` package holds every platform's binary, ≈190 MB, so the workspa
 
 ## A feature's spec
 
-A feature is a folder `atlas-spock/<feature>/` with a spec `<feature>.spock`. `atlas-spock/cards/cards.spock` and `atlas-spock/friends/friends.spock` are the worked examples. A spec follows these conventions:
+A feature is a folder `atlas-spock/<feature>/` with a spec `<feature>.spock`. `atlas-spock/cards/cards.spock`, `atlas-spock/friends/friends.spock` and `atlas-spock/requests/requests.spock` are the worked examples. A spec follows these conventions:
 
 - The state is one struct. Each field is an enum without fields, or a `Bool`.
 - Three `Bool` constants switch the defenses off: `OFF_DB`, `OFF_TESTED` and `OFF_UNTESTED`. A guard wraps its condition in `db(..)`, `tested(..)` or `untested(..)`, which pass when that layer is off.
@@ -28,6 +28,7 @@ A feature is a folder `atlas-spock/<feature>/` with a spec `<feature>.spock`. `a
 - Five models set the layers: `full`, `no_untested`, `no_app`, `no_db` and `nothing`. `graph` adds two graphs that start from every state `db_ok` allows: `universe` follows `full`, and `universe_db` follows `no_app`. `cross` compares these seven with the Quint atlas. Do not name a model `universe` or `universe_db`.
 - Each invariant is a `fn` of the state, listed in a model's `invariants`. A model whose invariant must break says so with `expect = invariant(..)`, as `no_db_splits_status` in cards does.
 - Other models are free, such as a model for a `test` block.
+- An enum value used in two types, such as `None`, needs its type name wherever the field's type does not settle it: `Row::None`.
 
 A `test` block with `mode = drive` runs a driver against Postgres. Spock resolves `entry` from `atlas-spock/`, where `spock.toml` is, so the friends driver is `entry = "friends/driver.ts"`. The driver reads one request per line on stdin (`reset`, `step`, `quit`) and answers with the state it observes in the database.
 
@@ -35,17 +36,17 @@ A `test` block with `mode = drive` runs a driver against Postgres. Spock resolve
 
 There is no metadata file. The tool reads these facts from Spock:
 
-| Fact                              | Source                                                                                                   |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| fields and their values           | `spock x types`                                                                                          |
-| action names                      | `spock x types`, for every model                                                                         |
-| each model's starting states      | a session per lattice state on a copy of the model without invariants                                    |
-| each model's graph                | a session per lattice state on a copy of the model that starts anywhere                                  |
-| where each invariant breaks       | one session per lattice state on a model with a step for each state `fn`, enabled where the `fn` is true |
-| which states the database refuses | the same session, for `db_ok`                                                                            |
-| which layer blocks each action    | the five layer models' graphs, compared state by state                                                   |
-| that invariants hold or break     | `spock check`, against each model's `expect`                                                             |
-| actions that no state enables     | `spock lint` (`dead-action`)                                                                             |
+| Fact                              | Source                                                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| fields and their values           | `spock x types`                                                                                                                             |
+| action names                      | `spock x types`, for every model                                                                                                            |
+| each model's starting states      | one session on a copy of the model that only stutters, so each step leads to a starting state                                               |
+| each model's graph                | a session per state on a copy of the model that starts anywhere: every lattice state for a layer model, the states it reaches for any other |
+| where each invariant breaks       | one session per lattice state on a model with a step for each state `fn`, enabled where the `fn` is true                                    |
+| which states the database refuses | the same session, for `db_ok`                                                                                                               |
+| which layer blocks each action    | the five layer models' graphs, compared state by state                                                                                      |
+| that invariants hold or break     | `spock check`, against each model's `expect`                                                                                                |
+| actions that no state enables     | `spock lint` (`dead-action`)                                                                                                                |
 
 Prose stays in the spec as comments: what a field means, what a guard protects, and where the rule lives in the schema.
 
@@ -63,13 +64,16 @@ Prose stays in the spec as comments: what a field means, what a guard protects, 
 
 ## The viewer
 
-`view` lays each feature's lattice on a grid: the first half of the fields number the columns, the rest the rows. A dot is a state, filled when the chosen model reaches it, red with `!` when it breaks an invariant, and a dashed square when the database refuses it. Pick a model above the graph. Click an invariant to light the states that break it, an action to light its steps, or a state to light its steps out. **Table** lists every state.
+`view` lays each feature's lattice on a grid: the first fields number the columns and the rest the rows, split to keep the grid closest to square. A dot is a state, filled when the chosen model reaches it, red with `!` when it breaks an invariant, and a dashed square when the database refuses it. Pick a model above the graph. Click an invariant to light the states that break it, an action to light its steps, or a state to light its steps out. **Table** lists every state.
 
 ## Cost
 
-Each lattice state costs 7 MCP calls per model (4 for its steps, 3 for whether it starts there) and 4 for the state functions. One `spock mcp` process runs about 4 calls at once, so `graph` starts 4 and keeps 96 states in flight; the `spockd` daemon behind them holds at most 128 open sessions. A call then costs ≈1 ms. Friends (16 states, 7 models) and cards (75 states, 6 models) take ≈7 s together, most of it start-up. A feature with 1,000 states and 7 models needs ≈50,000 calls, about a minute.
+A layer model costs 4 MCP calls per lattice state, and the state functions cost 4 more. Any other model costs 4 calls per state it reaches, and finding a model's starting states costs 3. One `spock mcp` process runs about 4 calls at once, so `graph` starts 4 and keeps 96 states in flight. The `spockd` daemon behind them holds at most 128 open sessions.
+
+A call costs ≈1–3 ms, depending on the machine. On a 4-core cloud container, `run` takes ≈85 s for all three features: friends (16 states), cards (75 states) and requests (972 states, ≈24,000 calls).
 
 ## Limits
 
 - The lattice takes enums without fields and `Bool` only.
+- A session lists at most 256 steps. `graph` stops with an error if one state, or one model's set of starting states, reaches that.
 - `drive` covers the paths the model reaches from its starting state, with shrinking. It does not stage states the model cannot reach, try writes off the spec, probe undeclared columns, or race two writers. `atlas hammer` in the Quint atlas still does those.

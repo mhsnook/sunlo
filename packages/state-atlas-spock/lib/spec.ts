@@ -103,7 +103,8 @@ const model = (name: string, base: string, lines: Array<string>) =>
 // A copy of the spec with models that a session can push any lattice state
 // into, all without invariants:
 // - sweep__<model> starts anywhere, so its steps from each state are read;
-// - start__<model> keeps the model's init, so a push matches only its starts;
+// - start__<model> keeps the model's init and only stutters, so a fresh
+//   session's steps lead to its starting states;
 // - probe__ starts anywhere and only stutters, once for each state function
 //   that is true there.
 export function sweepSource(spec: Spec, probed: Array<string>) {
@@ -126,12 +127,17 @@ ${picks}
         ${struct} { ${dims.map((d) => d.name).join(', ')} }
     }
 
+    action stay__(self) -> ${struct} {
+        self
+    }
 ${probeBlock}}
 `,
 		...spec.models.map((m) =>
 			model(sweepModel(m), m, [`init = ${struct}::sweep_any;`])
 		),
-		...spec.models.map((m) => model(startModel(m), m, [])),
+		...spec.models.map((m) =>
+			model(startModel(m), m, [`next = ${struct}::stay__;`])
+		),
 		...(probed.length
 			? [
 					model(probeModel, spec.models[0], [

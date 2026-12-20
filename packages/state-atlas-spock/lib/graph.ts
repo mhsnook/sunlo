@@ -1,6 +1,6 @@
-// Reads every model's transition graph through `spock mcp`. For each lattice
-// state it opens sessions that ask which steps each model takes from there,
-// whether each model may start there, and which state functions hold there.
+// Reads every model's transition graph through `spock mcp`: one session per
+// model for its starting states, then one per state for the steps a model
+// takes from there, and one per lattice state for the state functions.
 import { writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { inBatches, startMcp, type SpockMcp } from './mcp.ts'
@@ -73,36 +73,47 @@ export async function graph(
 		return index
 	}
 	const tables = new Map(spec.models.map((m): [string, Table] => [m, []]))
-	const starts = new Map(
-		spec.models.map((m): [string, Array<boolean>] => [m, []])
-	)
+	const starts = new Map<string, Array<number>>()
 	const holding: Array<Set<string>> = []
 	const states = [...Array(total).keys()]
+	// The layer tables cover every state, for the universe graphs and the
+	// blocks. Other models only need the states they reach.
+	const swept = spec.models.filter((m) => layerModels.includes(m))
 	const pool = await Promise.all(
 		Array.from({ length: mcpProcesses }, () => startMcp(spockBin(), root))
 	)
+	const fillRow = async (model: string, n: number) => {
+		const steps = await stepsFrom(
+			pool[n % pool.length],
+			sweepSpec,
+			sweepModel(model),
+			decode(n)
+		)
+		if (!steps) throw new Error(`${sweepModel(model)} refused state ${n}`)
+		tables.get(model)![n] = steps.map((s) => [
+			encode(s.next_state),
+			actionIndex(s.action),
+		])
+	}
 	try {
-		await inBatches(states, statesInFlight, async (n) => {
-			const mcp = pool[n % pool.length]
-			const state = decode(n)
-			for (const model of spec.models) {
-				const steps = await stepsFrom(mcp, sweepSpec, sweepModel(model), state)
-				if (!steps) throw new Error(`${sweepModel(model)} refused state ${n}`)
-				tables.get(model)![n] = steps.map((s) => [
-					encode(s.next_state),
-					actionIndex(s.action),
-				])
-				const startSteps = await stepsFrom(
-					mcp,
-					sweepSpec,
-					startModel(model),
-					state,
-					false
+		for (const model of spec.models) {
+			const init = await stepsFrom(pool[0], sweepSpec, startModel(model))
+			starts.set(
+				model,
+				[...new Set(init!.map((s) => encode(s.next_state)))].toSorted(
+					(a, b) => a - b
 				)
-				starts.get(model)![n] = startSteps !== null
-			}
+			)
+		}
+		await inBatches(states, statesInFlight, async (n) => {
+			for (const model of swept) await fillRow(model, n)
 			const probes = probed.length
-				? await stepsFrom(mcp, sweepSpec, probeModel, state)
+				? await stepsFrom(
+						pool[n % pool.length],
+						sweepSpec,
+						probeModel,
+						decode(n)
+					)
 				: []
 			holding[n] = new Set(
 				probed.filter((fn) =>
@@ -110,17 +121,25 @@ export async function graph(
 				)
 			)
 		})
+		for (const model of spec.models.filter((m) => !swept.includes(m))) {
+			const table = tables.get(model)!
+			let frontier = starts.get(model)!
+			while (frontier.length) {
+				await inBatches(frontier, statesInFlight, (n) => fillRow(model, n))
+				frontier = [
+					...new Set(frontier.flatMap((n) => table[n].map(([to]) => to))),
+				].filter((n) => !table[n])
+			}
+		}
 	} finally {
 		for (const mcp of pool) mcp.close()
 	}
 
 	const legal = spec.hasDbOk ? states.map((n) => holding[n].has('db_ok')) : null
-	const startsOf = (ok: Array<boolean>) => states.filter((n) => ok[n])
 	const models: Record<string, ModelGraph> = {}
-	for (const m of spec.models)
-		models[m] = walk(tables.get(m)!, startsOf(starts.get(m)!))
+	for (const m of spec.models) models[m] = walk(tables.get(m)!, starts.get(m)!)
 	// The universe graphs start from every state the database allows.
-	const legalStates = startsOf(legal ?? states.map(() => true))
+	const legalStates = legal ? states.filter((n) => legal[n]) : states
 	for (const [name, layer] of [
 		['universe', 'full'],
 		['universe_db', 'no_app'],
@@ -157,30 +176,36 @@ export async function graph(
 
 type Step = { action: string; next_state: StateValue }
 
+const stepLimit = 256
+
 // The steps the model takes from the state, or null if the model refuses to
-// be in that state. Asks for the steps only when they are wanted.
+// be in that state. Without a state, the steps from the model's starts.
 async function stepsFrom(
 	mcp: SpockMcp,
 	spec: string,
 	model: string,
-	state: StateValue,
-	wantSteps = true
+	state?: StateValue
 ): Promise<Array<Step> | null> {
 	const { session_id } = await mcp.call<{ session_id: string }>(
 		'spock_session_open',
 		{ spec, model }
 	)
 	try {
-		const pushed = await mcp.call<{ outcome: string }>('spock_session_push', {
-			session_id,
-			event_json: JSON.stringify({ state }),
-		})
-		if (pushed.outcome !== 'matches') return null
-		if (!wantSteps) return []
+		if (state) {
+			const pushed = await mcp.call<{ outcome: string }>('spock_session_push', {
+				session_id,
+				event_json: JSON.stringify({ state }),
+			})
+			if (pushed.outcome !== 'matches') return null
+		}
 		const { steps } = await mcp.call<{ steps: Array<Step> }>(
 			'spock_session_steps',
-			{ session_id, include_next_state: true }
+			{ session_id, include_next_state: true, limit: stepLimit }
 		)
+		if (steps.length >= stepLimit)
+			throw new Error(
+				`${model}: ${stepLimit} or more steps from one state, more than a session lists`
+			)
 		return steps
 	} finally {
 		await mcp.call('spock_session_finish', { session_id })

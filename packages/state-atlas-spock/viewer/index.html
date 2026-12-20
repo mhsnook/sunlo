@@ -233,13 +233,18 @@
 				return b
 			}
 
-			// The first half of the fields numbers the columns and the rest the
-			// rows, each in mixed radix like the state numbers.
+			// The first fields number the columns and the rest the rows, each in
+			// mixed radix like the state numbers. The split keeps the grid closest
+			// to square.
 			function layout(dims) {
-				const split = Math.ceil(dims.length / 2)
+				const size = (ds) => ds.reduce((a, d) => a * d.values.length, 1)
+				const imbalance = (k) =>
+					Math.abs(size(dims.slice(0, k)) - size(dims.slice(k)))
+				let split = 1
+				for (let k = 2; k < dims.length; k++)
+					if (imbalance(k) < imbalance(split)) split = k
 				const xDims = dims.slice(0, split)
 				const yDims = dims.slice(split)
-				const size = (ds) => ds.reduce((a, d) => a * d.values.length, 1)
 				const index = (ds, digits) =>
 					digits.reduce((a, d, i) => a * ds[i].values.length + d, 0)
 				const left = 16 + yDims.length * 70

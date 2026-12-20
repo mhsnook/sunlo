@@ -56,12 +56,19 @@ const steps: Record<string, (name: string) => Promise<boolean>> = {
 			console.log(
 				`${r.passed ? 'ok  ' : 'FAIL'}  ${name} ${r.model.padEnd(24)} ${String(r.distinct).padStart(6)} states  ${r.outcome.kind}${r.outcome.name ? ` ${r.outcome.name}` : ''}${r.passed ? '' : ` (expected ${r.expected})`}`
 			)
-		const lints = lintModels(specOf(name)).filter((r) => r.lints.length)
-		for (const r of lints)
-			for (const lint of r.lints)
-				console.log(
-					`lint  ${name} ${r.model} ${lint.code ?? ''}: ${lint.message ?? JSON.stringify(lint)}`
-				)
+		const lintModelsByLine = Map.groupBy(
+			lintModels(specOf(name)).flatMap((r) =>
+				r.lints.map((lint) => ({
+					model: r.model,
+					line: `${lint.code ?? ''}: ${lint.message ?? JSON.stringify(lint)}`,
+				}))
+			),
+			(l) => l.line
+		)
+		for (const [line, found] of lintModelsByLine)
+			console.log(
+				`lint  ${name} ${found.map((l) => l.model).join(', ')} ${line}`
+			)
 		const tidy = formatted(specOf(name))
 		if (!tidy) console.log(`fmt   ${name}: run \`spock fmt ${specOf(name)}\``)
 		return tidy && results.every((r) => r.passed)

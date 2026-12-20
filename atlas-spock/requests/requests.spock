@@ -1,0 +1,295 @@
+// Sunlo phrase requests: one request by A, the two people's upvotes on it,
+// one comment on it by B, and one phrase link on that comment.
+//
+// Written from RLS and triggers on phrase_request, phrase_request_upvote,
+// request_comment and comment_phrase_link, and from the statements the
+// client sends.
+
+// The defenses switched off, one flag per layer.
+const OFF_DB: Bool;
+const OFF_TESTED: Bool;
+const OFF_UNTESTED: Bool;
+
+// A row whose removal sets its deleted flag.
+type Row =
+    | None
+    | Live
+    | Deleted
+
+// An upvote row: un-upvoting sets its deleted flag.
+type Vote =
+    | None
+    | On
+    | Off
+
+// Does phrase_request.upvote_count equal the number of upvote rows that are on.
+type Count =
+    | Right
+    | Wrong
+
+type Kind =
+    | Guest
+    | Member
+
+fn db(p: Bool) -> Bool {
+    OFF_DB || p
+}
+
+fn tested(p: Bool) -> Bool {
+    OFF_TESTED || p
+}
+
+fn untested(p: Bool) -> Bool {
+    OFF_UNTESTED || p
+}
+
+struct State {
+    req: Row, // A's phrase_request row
+    up_a: Vote, // A's phrase_request_upvote row
+    up_b: Vote, // B's phrase_request_upvote row
+    count: Count,
+    com: Row, // B's request_comment row on the request
+    link: Row, // the comment_phrase_link row attaching a phrase to B's comment
+    kind_b: Kind, // is B an anonymous visitor or a signed-up member
+}
+
+impl State {
+    action init() -> State {
+        State {
+            req: Row::None,
+            up_a: Vote::None,
+            up_b: Vote::None,
+            count: Right,
+            com: Row::None,
+            link: Row::None,
+            kind_b: Guest,
+        }
+    }
+
+    // The foreign keys, and upvote_count is a column of phrase_request.
+    fn db_ok(self) -> Bool {
+        (self.req == Row::None ==> (self.up_a == Vote::None && self.up_b == Vote::None))
+        && (self.req == Row::None ==> self.com == Row::None)
+        && (self.com == Row::None ==> self.link == Row::None)
+        && (self.req == Row::None ==> self.count == Right)
+    }
+
+    action sign_up_b(self) -> State {
+        require self.kind_b == Guest;
+        Self {
+            ..self,
+            kind_b: Member,
+        }
+    }
+
+    // The auto-upvote trigger gives the requester the first vote.
+    action post_a(self) -> State {
+        require self.req == Row::None;
+        Self {
+            ..self,
+            req: Live,
+            up_a: On,
+        }
+    }
+
+    action delete_request_a(self) -> State {
+        require self.req != Row::None;
+        // A removed request can no longer be changed by its owner.
+        require db(self.req == Live);
+        Self {
+            ..self,
+            req: Deleted,
+        }
+    }
+
+    // Nothing stops this: the owner can still open a removed request by its
+    // link, and the page shows the upvote button.
+    action upvote_a(self) -> State {
+        let next = Self {
+            ..self,
+            up_a: On,
+        };
+        require db(next.db_ok());
+        next
+    }
+
+    action upvote_b(self) -> State {
+        // Guests cannot add public content.
+        require db(self.kind_b == Member);
+        // The app stops showing a removed request, so its upvote button is gone.
+        require untested(self.req != Deleted);
+        let next = Self {
+            ..self,
+            up_b: On,
+        };
+        require db(next.db_ok());
+        next
+    }
+
+    action unvote_a(self) -> State {
+        require self.up_a == On;
+        Self {
+            ..self,
+            up_a: Off,
+        }
+    }
+
+    action unvote_b(self) -> State {
+        require self.up_b == On;
+        Self {
+            ..self,
+            up_b: Off,
+        }
+    }
+
+    action comment_b(self) -> State {
+        require self.com == Row::None;
+        // Guests cannot add public content.
+        require db(self.kind_b == Member);
+        // The app stops showing a removed request, so its comment box is gone.
+        require untested(self.req != Deleted);
+        let next = Self {
+            ..self,
+            com: Live,
+        };
+        require db(next.db_ok());
+        next
+    }
+
+    action comment_phrase_b(self) -> State {
+        require self.com == Row::None;
+        // Guests cannot add public content.
+        require db(self.kind_b == Member);
+        // The app stops showing a removed request, so its comment box is gone.
+        require untested(self.req != Deleted);
+        let next = Self {
+            ..self,
+            com: Live,
+            link: Live,
+        };
+        require db(next.db_ok());
+        next
+    }
+
+    action attach_b(self) -> State {
+        require self.link == Row::None;
+        // Guests cannot add public content.
+        require db(self.kind_b == Member);
+        // The app offers no edit button on a removed comment.
+        require untested(self.com != Deleted);
+        let next = Self {
+            ..self,
+            link: Live,
+        };
+        require db(next.db_ok());
+        next
+    }
+
+    action detach_b(self) -> State {
+        require self.link == Live;
+        Self {
+            ..self,
+            link: Deleted,
+        }
+    }
+
+    // The cascade trigger flags the comment's links in the same statement.
+    action delete_comment_b(self) -> State {
+        require self.com == Live;
+        Self {
+            ..self,
+            com: Deleted,
+            link: if self.link == Live { Deleted } else { self.link },
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.sign_up_b(),
+            self.post_a(),
+            self.delete_request_a(),
+            self.upvote_a(),
+            self.upvote_b(),
+            self.unvote_a(),
+            self.unvote_b(),
+            self.comment_b(),
+            self.comment_phrase_b(),
+            self.attach_b(),
+            self.detach_b(),
+            self.delete_comment_b(),
+        }
+    }
+
+    // The number shown on a request is the number of people upvoting it.
+    fn count_is_right(self) -> Bool {
+        self.count == Right
+    }
+
+    // A removed comment shows no phrases.
+    fn links_die_with_comment(self) -> Bool {
+        self.com == Deleted ==> self.link != Live
+    }
+
+    // A guest has never voted or commented.
+    fn guests_stay_silent(self) -> Bool {
+        self.kind_b == Guest ==> (self.up_b == Vote::None && self.com == Row::None)
+    }
+}
+
+model full {
+    const OFF_DB = false;
+    const OFF_TESTED = false;
+    const OFF_UNTESTED = false;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::count_is_right,
+        State::links_die_with_comment,
+        State::guests_stay_silent,
+    ];
+    deadlock = false;
+}
+
+model no_untested {
+    ..full;
+    const OFF_UNTESTED = true;
+    invariants = [
+        State::count_is_right,
+        State::guests_stay_silent,
+    ];
+}
+
+model no_app {
+    ..no_untested;
+    const OFF_TESTED = true;
+}
+
+model no_db {
+    ..full;
+    const OFF_DB = true;
+    invariants = [
+        State::count_is_right,
+        State::links_die_with_comment,
+    ];
+}
+
+model nothing {
+    ..no_db;
+    const OFF_TESTED = true;
+    const OFF_UNTESTED = true;
+    invariants = [State::count_is_right];
+}
+
+// Only the app keeps links off a removed comment.
+model no_untested_links_outlive_comment {
+    ..no_untested;
+    invariants = [State::links_die_with_comment];
+    expect = invariant(State::links_die_with_comment);
+}
+
+// Without the database, a guest can upvote and comment.
+model no_db_breaks_silence {
+    ..no_db;
+    invariants = [State::guests_stay_silent];
+    expect = invariant(State::guests_stay_silent);
+}
