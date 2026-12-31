@@ -1,0 +1,22 @@
+{
+	"name": "state-atlas-spock",
+	"version": "0.0.1",
+	"private": true,
+	"description": "Check each feature's Spock spec, read every model's graph through spock mcp, and compare it with the Quint atlas",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/mhsnook/sunlo.git",
+		"directory": "packages/state-atlas-spock"
+	},
+	"bin": {
+		"atlas-spock": "./bin/atlas-spock.ts"
+	},
+	"type": "module",
+	"scripts": {
+		"typecheck": "tsc -p . --noEmit"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0",
+		"typescript": "^6.0.3"
+	}
+}

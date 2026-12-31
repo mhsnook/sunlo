@@ -29,7 +29,12 @@
 	"overrides": [
 		{
 			// One connection, one transaction at a time: these loops must stay serial.
-			"files": ["packages/state-atlas/**/*.ts", "atlas/**/*.ts"],
+			"files": [
+				"packages/state-atlas/**/*.ts",
+				"atlas/**/*.ts",
+				"packages/state-atlas-spock/**/*.ts",
+				"atlas-spock/**/*.ts"
+			],
 			"rules": { "no-await-in-loop": "off" }
 		},
 		{

@@ -436,6 +436,9 @@ importers:
       state-atlas:
         specifier: workspace:*
         version: link:packages/state-atlas
+      state-atlas-spock:
+        specifier: workspace:*
+        version: link:packages/state-atlas-spock
       tailwind-merge:
         specifier: ^2.6.0
         version: 2.6.1
@@ -488,6 +491,15 @@ importers:
       '@types/pg':
         specifier: ^8.11.10
         version: 8.23.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
+  packages/state-atlas-spock:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
