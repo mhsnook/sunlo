@@ -185,6 +185,7 @@ const languages: { [key: string]: string } = {
 	ton: 'Tonga',
 	tso: 'Tsonga',
 	tsn: 'Tswana',
+	tul: 'Tulu',
 	tur: 'Turkish',
 	tuk: 'Turkmen',
 	twi: 'Twi',
